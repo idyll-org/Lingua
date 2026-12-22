@@ -173,8 +173,7 @@ files, is not trusted: every unit is compiled once more, and so is every part.
 **A compiler that changed.** What a build keeps is the compiler's as much as
 the sources', so a build by another compiler starts again. It knows the
 compiler by the program that is running: the executable of the process, its
-length and when it was written (Idyll's `Fs` says neither, so the build asks
-`stat` and `readlink` of `/proc/<pid>/exe`). A driver that knows its compiler better --
+length and when it was written (`currentExe` and `metadata`). A driver that knows its compiler better --
 or a test that plays another one -- names it in the environment variable
 `LINGUA_COMPILER`, which is then what the build knows the compiler by. A compiler run by a runtime --
 Glade running its bytecode -- is that runtime to this test, and stays the

@@ -485,7 +485,9 @@ keptIn body =
   handle body () with
     return x -> \(saved : List String) (seen : List String) -> (x, saved, seen)
     readToString p k -> \(saved : List String) (seen : List String) -> k (Err "none") saved (p :: seen)
+    readBytes p k -> \(saved : List String) (seen : List String) -> k (Err "none") saved (p :: seen)
     writeString p q k -> \(saved : List String) (seen : List String) -> k (Ok ()) saved (p :: q :: seen)
+    writeBytes p q k -> \(saved : List String) (seen : List String) -> k (Ok ()) saved (p :: bytesSeen q :: seen)
     appendString p q k -> \(saved : List String) (seen : List String) -> k (Ok ()) (q :: saved) (p :: seen)
     removeFile p k -> \(saved : List String) (seen : List String) -> k (Ok ()) saved (p :: seen)
     createDir p k -> \(saved : List String) (seen : List String) -> k (Ok ()) saved (p :: seen)
@@ -498,6 +500,11 @@ keptIn body =
     exists p k -> \(saved : List String) (seen : List String) -> k False saved (p :: seen)
     isFile p k -> \(saved : List String) (seen : List String) -> k False saved (p :: seen)
     isDir p k -> \(saved : List String) (seen : List String) -> k False saved (p :: seen)
+    metadata p k -> \(saved : List String) (seen : List String) -> k (Err "none") saved (p :: seen)
+
+-- Bytes written, kept among the paths as that they were.
+bytesSeen : (bs : [1] Array UInt8) -> String
+bytesSeen bs = let gone = arrayToList bs in "bytes"
 
 savedOf : {a : Type} -> (a, List String, List String) -> Vector String
 savedOf (x, saved, seen) = V.reverse (V.fromList saved)

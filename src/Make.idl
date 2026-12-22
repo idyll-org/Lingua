@@ -51,7 +51,6 @@ use Std.Path as Path
 use Std.Json as J
 use Std.Json (Json)
 use Std.Thread as Thread
-use Std.Process as P
 use Std.Sort (sortBy)
 use Std.Collections.List as L
 use Std.Num.Int (max)
@@ -309,9 +308,8 @@ loadState root sub = case readJson (statePath root sub) of
 
 -- The compiler running this build, as far as it can tell: the program the
 -- process is, how long it is, and when it was written, which a rebuilt
--- compiler always changes. Idyll's `Fs` says neither, so `stat` is asked of
--- the process's own executable. A driver that knows better -- or a test
--- that plays another compiler -- says so in `LINGUA_COMPILER`.
+-- compiler always changes. A driver that knows better -- or a test that
+-- plays another compiler -- says so in `LINGUA_COMPILER`.
 @pub
 compilerId : () -> String ! Runtime
 compilerId u = case getEnv "LINGUA_COMPILER" of
@@ -321,12 +319,11 @@ compilerId u = case getEnv "LINGUA_COMPILER" of
 runningCompiler : () -> String ! Runtime
 runningCompiler u =
   let
-    exe = "/proc/" ++ showI (currentPid ()) ++ "/exe"
-  in case P.runOk "stat" #["-L", "-c", "%s#%Y", exe] of
-    Err _ -> ""
-    Ok said -> case P.runOk "readlink" #["-f", exe] of
-      Ok path -> S.trim path ++ "#" ++ S.trim said
-      Err _ -> S.trim said
+    exe = currentExe ()
+  in if S.isEmpty exe then ""
+    else case metadata exe of
+      Ok m -> exe ++ "#" ++ showI m.len ++ "#" ++ showI m.modified
+      Err _ -> ""
 
 builtOf : Json -> Maybe Built
 builtOf j = case (M.andThen J.asInt (J.get "sources" j), M.andThen J.asArray (J.get "against" j), M.andThen J.asInt (J.get "fingerprint" j)) of
@@ -1269,7 +1266,9 @@ refusingFs : {a : Type} -> String -> (() -> a ! Building) -> a ! Building
 refusingFs why act = handle act () with
   return x -> x
   readToString p k -> k (Err (p ++ " " ++ why))
+  readBytes p k -> k (Err (p ++ " " ++ why))
   writeString p t k -> k (Err (p ++ " " ++ why ++ dropText t))
+  writeBytes p bs k -> k (Err (p ++ " " ++ why ++ dropBytes bs))
   appendString p t k -> k (Err (p ++ " " ++ why ++ dropText t))
   removeFile p k -> k (Err (p ++ " " ++ why))
   createDir p k -> k (Err (p ++ " " ++ why))
@@ -1282,12 +1281,17 @@ refusingFs why act = handle act () with
   exists p k -> k (if exists p then False else False)
   isFile p k -> k (if isFile p then False else False)
   isDir p k -> k (if isDir p then False else False)
+  metadata p k -> k (Err (p ++ " " ++ why))
 
 -- A text taken and left out of what is said. It is the prelude's, to be
 -- used once, and dropped by nothing: asking whether a file is there by
 -- that name uses it, and changes nothing.
 dropText : (t : [1] String) -> String ! Fs
 dropText t = if isFile t then "" else ""
+
+-- Bytes taken and left out of what is said, as `dropText` leaves a text.
+dropBytes : (bs : [1] Array UInt8) -> String
+dropBytes bs = let gone = arrayToList bs in ""
 
 heldList : (String -> Bool) -> String -> String -> Result String (List String) ! Fs
 heldList readable why p = if not (readable p) then refused p why

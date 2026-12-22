@@ -116,11 +116,12 @@ callOf pub name prog about parts cs = (M.isJust pub, fst name, (prog, about), pa
 -- --- the macro ---------------------------------------------------------------
 
 -- `cli! { … }`: the spec, the records and the type of a program's command
--- line, and the functions that read it.
+-- line, and the functions that read it. The spec has no blocks of its own:
+-- a line after `with Build` is the next command, not a block of `with`'s.
 @pub
 cli : List MacroP.TokenTree -> List MacroP.TokenTree ! Expand
 cli call =
-  case parseTokens cliCall (fromMacro call) of
+  case parseTokens cliCall (fromMacro (MacroP.unlaid call)) of
     Err (at, why) -> failAtByte at why
     Ok (pub, name, (prog, about), parts, cs) -> case cliProblems parts cs of
       Just (at, why) -> failAtByte (startOf at) why
