@@ -1,5 +1,6 @@
 # What `main` has to pass: the package's tests on each of Idyll's runtimes,
-# Glade (the default) and Silo (`--release`), and each example's tests.
+# Glade (the default) and Silo (`--release`), and each example's tests,
+# each example a job of its own so that they run side by side.
 # The formatter is not checked yet: `idyll fmt` breaks strings with holes
 # and the bodies of macro calls, which most of Lingua is written in.
 
@@ -19,10 +20,14 @@ permissions:
   contents: read
 
 jobs:
-  check:
-    name: check
+  library:
+    name: library (${{ matrix.runtime }})
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [glade, silo]
     steps:
       - uses: actions/checkout@v4
 
@@ -34,13 +39,28 @@ jobs:
       - name: Versions
         run: idyll --version
 
-      - name: Test (Glade)
-        run: idyll test
-      - name: Test (Silo)
-        run: idyll test --release
+      - name: Test
+        run: idyll test ${{ matrix.runtime == 'silo' && '--release' || '' }}
 
-      - name: Examples
+  example:
+    name: example (${{ matrix.example }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        example: [Calc, Session, Tool, Format, Build, MiniML]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Idyll
         run: |
-          for e in examples/*/; do
-            (cd "$e" && idyll test) || exit 1
-          done
+          curl -fsSL https://raw.githubusercontent.com/idyll-org/Idyll/master/scripts/install.sh | sh
+          echo "$HOME/.idyll/bin" >> "$GITHUB_PATH"
+
+      - name: Versions
+        run: idyll --version
+
+      - name: Test
+        working-directory: examples/${{ matrix.example }}
+        run: idyll test
