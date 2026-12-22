@@ -104,7 +104,7 @@ cli! {
 
 -- What the command line runs with: every command's.
 @pub
-effect Running = {Console, Stdin, Terminal, Fs, Process, Net, Random, Time, Test, Log, Mut, Thread, Div, Abort}
+effect Running = {Console, Stdin, Terminal, Fs, Process, Net, Random, Entropy, Time, Test, Log, Mut, Thread, Div, Abort}
 
 @pub
 main : () -> () ! Running
@@ -124,7 +124,7 @@ failure e = case e of
   QueryError.Cycle ks -> "miniml: ${V.len ks} queries need each other\n"
   QueryError.Interrupted -> "miniml: a query was stopped before it answered\n"
 
-command : Cli -> () ! {Console, Stdin, Terminal, Fs, Process, Net, Random, Time, Test, Log, Mut, Thread, Div, Abort, Exn (QueryError SessionKey)}
+command : Cli -> () ! {Console, Stdin, Terminal, Fs, Process, Net, Random, Entropy, Time, Test, Log, Mut, Thread, Div, Abort, Exn (QueryError SessionKey)}
 command cli = case cli of
   Cli.Check r -> finish (checkFiles r.files)
   Cli.Run r -> finish (runFile r.file)

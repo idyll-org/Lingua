@@ -74,7 +74,13 @@ pass! {
 -- operators it lowers, with `Std.State`.
 pass! {
   pub lowerCounting : Surface -> Core ! State Int
-    | Bin { lhs, op, rhs } -> (let u = put (get {Int} () + 1) in Prim { op, args = V.fromList #[lhs, rhs] })
+    | Bin { lhs, op, rhs } ->
+        (let
+           counted = get {Int} () + 1
+           u = put counted
+         in case counted of
+              0 -> Prim { op, args = V.fromList #[lhs, rhs] }
+              _ -> Prim { op, args = V.fromList #[lhs, rhs] })
 }
 
 -- A case that looks at a child before translating it: `0 + e` is `e`, and
