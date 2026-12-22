@@ -130,8 +130,9 @@ usesOf prelude =
 
 -- --- reading a language ------------------------------------------------------
 
--- A change `extends` makes: a production taken out of a sort, or one put in.
-data Delta = Minus String String | Plus String String (Vector (String, Int, Int))
+-- A change `extends` makes: a production taken out of a sort, one put in, or
+-- fields put on every production of a sort (`Expr * { ty : Type }`).
+data Delta = Minus String String | Plus String String (Vector (String, Int, Int)) | Star String (Vector (String, Int, Int))
 
 use Delta.*
 
@@ -148,7 +149,9 @@ delta : Parser Delta
 delta =
   bind ident (\(s : (String, Loc)) -> alt
     (bind (punct "-") (\(l : Loc) -> map (\(p : (String, Loc)) -> Minus (fst s) (fst p)) ident))
-    (bind (punct "+") (\(l : Loc) -> bind ident (\(p : (String, Loc)) -> map (\(fs : Vector (String, Int, Int)) -> Plus (fst s) (fst p) fs) (group Brace (many fieldDecl))))))
+    (alt
+      (bind (punct "+") (\(l : Loc) -> bind ident (\(p : (String, Loc)) -> map (\(fs : Vector (String, Int, Int)) -> Plus (fst s) (fst p) fs) (group Brace (many fieldDecl)))))
+      (bind (punct "*") (\(l : Loc) -> map (\(fs : Vector (String, Int, Int)) -> Star (fst s) fs) (group Brace (many fieldDecl))))))
 
 -- Where a language comes from: a grammar's, or another language's.
 data Source = From String Int | Extends String Int
@@ -196,7 +199,8 @@ applied text ds l =
   let
     names = V.foldl (\(acc : Vector String) (d : Delta) -> case d of
       Plus srt _ _ -> if V.any (\(x : String) -> x == srt) acc then acc else V.pushBack acc srt
-      Minus _ _ -> acc) (V.map sortName (langSorts l)) ds
+      Minus _ _ -> acc
+      Star _ _ -> acc) (V.map sortName (langSorts l)) ds
   in V.foldl (\(acc : Result (Int, String) Lang) (d : Delta) -> changed text names acc d) (Ok l) ds
 
 -- The root of a language written from nothing: its first sort.
@@ -205,6 +209,7 @@ firstSort ds =
   case V.get ds 0 of
     Just (Plus srt _ _) -> srt
     Just (Minus srt _) -> srt
+    Just (Star srt _) -> srt
     Nothing -> ""
 
 withOptions : Vector String -> Lang -> Lang
@@ -241,6 +246,11 @@ changed text names (Ok (Lang n root sorts g ps k w)) (Plus s p fs) =
     has = V.any (\(x : Sort) -> sortName x == s) sorts
     sorts2 = if has then V.map (\(x : Sort) -> if sortName x == s then Sort s (V.pushBack (sortProds x) prod) else x) sorts else V.pushBack sorts (Sort s (V.singleton prod))
   in Ok (Lang n root sorts2 "" ps k w)
+
+changed text names (Ok (Lang n root sorts g ps k w)) (Star s fs) =
+  let
+    more = V.map (\(f : (String, Int, Int)) -> fieldOfDecl text names f) fs
+  in Ok (Lang n root (V.map (\(x : Sort) -> if sortName x == s then Sort s (V.map (\(q : Prod) -> Prod (prodName q) (V.append (prodFields q) more)) (sortProds x)) else x) sorts) "" ps k w)
 
 fieldOfDecl : String -> Vector String -> (String, Int, Int) -> Field
 fieldOfDecl text names (n, a, b) = Field n (tyOf names (S.trim (S.slice text a b))) "" False
@@ -317,7 +327,7 @@ valueTy l (TPrim n) = paren n
 -- What a column's type reads where there is nothing: an arena's column is
 -- read only where a row says, so this is never seen.
 defaultOf : String -> String
-defaultOf t = if t == "String" then "\"\"" else if t == "Float" then "0.0" else "(arrayGetOr ${t})"
+defaultOf t = if t == "String" then "\"\"" else if t == "Float" then "0.0" else "(LinguaL.blank ())"
 
 isWordTy : Ty -> Bool
 isWordTy (TSort _) = True
@@ -375,7 +385,7 @@ tablesCode l =
   in S.concatAll (V.toList (V.concat (V.fromList #[
     V.singleton "-- --- the language `${n}` ${S.repeat "-" (60 - S.byteLength n)}\n\n-- `${n}`'s tables, as a program's are kept: its rows (`Lingua.Lang`), and the\n-- columns the fields that are neither nodes, numbers nor truths are kept in.\n${pub}data ${n}Arena = ${n}Arena LangTables${colTys}\n\n-- The same, being written.\n${pub}data ${n}Builder = ${n}Builder LangWriting${colBufs}\n\n-- A `${n}` program: its tables, and its root.\n${pub}data ${n}Program = ${n}Program ${n}Arena Int\n\n${pub}${lower}Arena : ${n}Program -> ${n}Arena\n${lower}Arena (${n}Program a _) = a\n\n${pub}${lower}Root : ${n}Program -> Int\n${lower}Root (${n}Program _ r) = r\n\nlingua_${n}_t : ${n}Arena -> LangTables\nlingua_${n}_t (${n}Arena t${unbound}) = t\n\n",
     V.map (\(k : Int) -> "lingua_${n}_c${k} : ${n}Arena -> Array ${paren (V.getOr "" cols k)}\nlingua_${n}_c${k} (${n}Arena _${S.concatAll (V.toList (V.map (\(i : Int) -> if i == k then " x" else " _") ks))}) = x\n\n") ks,
-    V.singleton "-- Empty tables, to write a program into.\n${pub}new${n}Builder : () -> ${n}Builder\nnew${n}Builder u = new${n}BuilderFor 0\n\n-- The same, for a program of about `rows` nodes.\n${pub}new${n}BuilderFor : Int -> ${n}Builder\nnew${n}BuilderFor lingua_rows = ${n}Builder (LinguaL.writingFor lingua_rows)${bufs}\n\n-- What has been written, as a program's tables.\n${pub}freeze${n} : ${n}Builder -> ${n}Arena\nfreeze${n} (${n}Builder lingua_w${bound}) = ${n}Arena (LinguaL.frozen lingua_w)${frozen}\n\n-- A `${n}` program being written: the tables so far, as an effect of its own\n-- (a pass may use `State` for itself).\n${pub}effect ${n}Writing where\n  lingua_${n}_get : () -> ${n}Builder\n  lingua_${n}_put : (b : ${n}Builder) -> ()\n\nlingua_${n}_threaded : {a : Type} -> (body : (u : ()) -> a ! {${n}Writing | e}) -> ((b : ${n}Builder) -> (a, ${n}Builder) ! e) ! e\nlingua_${n}_threaded body = handle body () with\n  return x -> \\(b : ${n}Builder) -> (x, b)\n  lingua_${n}_get u k -> \\(b : ${n}Builder) -> k b b\n  lingua_${n}_put new k -> \\(b : ${n}Builder) -> k () new\n\n-- A program written by `body`, whose answer is its root.\n${pub}written${n} : (body : (u : ()) -> Int ! {${n}Writing | e}) -> ${n}Program ! e\nwritten${n} body =\n  case lingua_${n}_threaded body (new${n}Builder ()) of\n    (r, b) -> ${n}Program (freeze${n} b) r\n\n-- What `body` answers, and the tables it wrote: for a body that answers\n-- something other than one root.\n${pub}writing${n} : {lingua_a : Type} -> (body : (u : ()) -> lingua_a ! {${n}Writing | e}) -> (lingua_a, ${n}Arena) ! e\nwriting${n} body =\n  case lingua_${n}_threaded body (new${n}Builder ()) of\n    (r, b) -> (r, freeze${n} b)\n\n-- Where a node starts and ends.\n${pub}${lower}Start : ${n}Arena -> Int -> Int\n${lower}Start a e = LinguaL.startOf (lingua_${n}_t a) e\n\n${pub}${lower}End : ${n}Arena -> Int -> Int\n${lower}End a e = LinguaL.endOf (lingua_${n}_t a) e\n\n",
+    V.singleton "-- Empty tables, to write a program into.\n${pub}new${n}Builder : () -> ${n}Builder\nnew${n}Builder u = new${n}BuilderFor 0\n\n-- The same, for a program of about `rows` nodes.\n${pub}new${n}BuilderFor : Int -> ${n}Builder\nnew${n}BuilderFor lingua_rows = ${n}Builder (LinguaL.writingFor lingua_rows)${bufs}\n\n-- What has been written, as a program's tables.\n${pub}freeze${n} : ${n}Builder -> ${n}Arena\nfreeze${n} (${n}Builder lingua_w${bound}) = ${n}Arena (LinguaL.frozen lingua_w)${frozen}\n\n-- A `${n}` program being written: the tables so far, as an effect of its own\n-- (a pass may use `State` for itself).\n${pub}effect ${n}Writing where\n  lingua_${n}_get : () -> ${n}Builder\n  lingua_${n}_put : (b : ${n}Builder) -> ()\n\nlingua_${n}_threaded : {a : Type} -> (body : (u : ()) -> a ! {${n}Writing | e}) -> ((b : ${n}Builder) -> (a, ${n}Builder) ! e) ! e\nlingua_${n}_threaded body = handle body () with\n  return x -> \\(b : ${n}Builder) -> (x, b)\n  lingua_${n}_get u k -> \\(b : ${n}Builder) -> k b b\n  lingua_${n}_put new k -> \\(b : ${n}Builder) -> k () new\n\n-- A program written by `body`, whose answer is its root.\n${pub}written${n} : (body : (u : ()) -> Int ! {${n}Writing | e}) -> ${n}Program ! e\nwritten${n} body =\n  case lingua_${n}_threaded body (new${n}Builder ()) of\n    (r, b) -> ${n}Program (freeze${n} b) r\n\n-- What `body` answers, and the tables it wrote: for a body that answers\n-- something other than one root.\n${pub}writing${n} : {lingua_a : Type} -> (body : (u : ()) -> lingua_a ! {${n}Writing | e}) -> (lingua_a, ${n}Arena) ! e\nwriting${n} body =\n  case lingua_${n}_threaded body (new${n}Builder ()) of\n    (r, b) -> (r, freeze${n} b)\n\n-- What has been written so far, as a program's tables: for a pass's case\n-- that reads a node it has just written.\n${pub}sofar${n} : () -> ${n}Arena ! ${n}Writing\nsofar${n} u = freeze${n} (lingua_${n}_get ())\n\n-- Where a node starts and ends.\n${pub}${lower}Start : ${n}Arena -> Int -> Int\n${lower}Start a e = LinguaL.startOf (lingua_${n}_t a) e\n\n${pub}${lower}End : ${n}Arena -> Int -> Int\n${lower}End a e = LinguaL.endOf (lingua_${n}_t a) e\n\n",
     V.map (\(t : Ty) -> readHelper l t) (elementTys l),
     V.map (\(t : Ty) -> putHelper l t) (putTys l),
     V.singleton (sameCode l),

@@ -1,0 +1,219 @@
+-- The command line of a compiler like Idyll's own (MiniML's `Tool`).
+
+-- A command line with everything `cli!` can say, and tests that it reads as
+-- it says: flags with dashes, letters and other names, an option given again
+-- and again, one of a few values, one that is something where it is not
+-- given, options several commands take, options every command takes, a
+-- version, what follows a `--`, and a command for when there is none, which
+-- has no name.
+
+use Std.Collections.Vector as V
+use Std.Collections.Vector (Vector)
+use Std.Collections.List as L
+use Std.Maybe as M
+use Std.String as S
+use Std.Test (assertEq)
+use Lingua.CliMacro (cli)
+use Lingua.Cli (Asked)
+use Lingua.Cli.Asked.*
+use Lingua.Diagnostic (message)
+
+cli! {
+  pub Tool "tool" "A compiler's command line, for the tests"
+  version "1.2.0"
+  default repl unnamed
+  options {
+    offline : Flag "Never fetch a dependency"
+    locked : Flag "Refuse to change the lock file"
+  }
+  options Build {
+    release : Flag "Build with the release profile"
+    optLevel : Option Int "How hard to optimise" short "O" value "LEVEL"
+    runtime : Option ("glade" | "silo") = "glade" "The runtime system"
+    cfg : Option [String] "Turn on a flag" value "FLAG"
+    emit : Option [String] "What to write" split ","
+    workspace : Flag "Every member of the workspace" alias "all"
+    noPrune : Flag "Compile every definition"
+  }
+  | build "Build a package" { path : Maybe String "the package" } with Build
+  | run "Build a package and run it" {
+      path : Maybe String "the package"
+      rest : [String] "what the program is given" after "--"
+    } with Build
+  | fmt "Set files out" {
+      files : [String] "the files"
+      width : Option Int = 100 "How wide a line may be"
+      check : Flag "Say what would change, and change nothing"
+    }
+  | lsp "Be a language server" {
+      stdio : Flag "Speak on standard input and output, as it always does"
+      clientProcessId : Option Int "The editor's process" as "clientProcessId"
+    }
+  | repl "Read entries and evaluate them" {}
+}
+
+-- --- tests -------------------------------------------------------------------
+
+showBool : Bool -> String
+showBool b = if b then "True" else "False"
+
+showMaybe : Maybe Int -> String
+showMaybe m = case m of
+  Just n -> "Just(${n})"
+  Nothing -> "None"
+
+joined : String -> Vector String -> String
+joined sep xs = S.join sep (V.toList xs)
+
+-- What a command line came to, in a line: the options every command takes,
+-- then the command and what it holds.
+built : ToolBuild -> String
+built b = "release=${showBool b.release} O=${showMaybe b.optLevel} runtime=${b.runtime} cfg=${joined "+" b.cfg} emit=${joined "+" b.emit} workspace=${showBool b.workspace} noPrune=${showBool b.noPrune}"
+
+said : Vector String -> String
+said args = case askTool args of
+  Ok (o, c) -> commandSaid "offline=${showBool o.offline} locked=${showBool o.locked}" c
+  Err (Help h) -> M.withDefault "" (L.head (S.split "\n" h))
+  Err (Complete c) -> "completions"
+  Err (Wrong d line) -> message d
+  Err (Ran _ _) -> "?"
+
+commandSaid : String -> Tool -> String
+commandSaid every c = case c of
+  Tool.Build r -> "${every} | build ${M.withDefault "." (ToolBuildArgs.path r)} | ${built (ToolBuildArgs.build r)}"
+  Tool.Run r -> "${every} | run ${M.withDefault "." (ToolRunArgs.path r)} [${joined " " r.rest}] | ${built (ToolRunArgs.build r)}"
+  Tool.Fmt r -> "${every} | fmt [${joined " " r.files}] width=${showInt r.width} check=${showBool r.check}"
+  Tool.Lsp r -> "${every} | lsp stdio=${showBool r.stdio} pid=${showMaybe r.clientProcessId}"
+  Tool.Repl -> "${every} | repl"
+
+saidAll : List (List String) -> Vector String
+saidAll lines = V.fromList (L.map (\(l : List String) -> said (V.fromList l)) lines)
+
+plain : String
+plain = "release=False O=None runtime=glade cfg= emit= workspace=False noPrune=False"
+
+@test
+aFlagIsItsFieldsNameWithDashes : () -> () ! Test
+aFlagIsItsFieldsNameWithDashes u =
+  assertEq (saidAll #[#["build", "--no-prune"], #["build", "--opt-level", "2"], #["build", "--noPrune"]]) (V.fromList #[
+    "offline=False locked=False | build . | release=False O=None runtime=glade cfg= emit= workspace=False noPrune=True",
+    "offline=False locked=False | build . | release=False O=Just(2) runtime=glade cfg= emit= workspace=False noPrune=False",
+    "`build` has no flag `--noPrune`"
+  ]) "a capital in the field is a dash on the line, and only that is the flag"
+
+@test
+aFlagHasALetterAndOtherNames : () -> () ! Test
+aFlagHasALetterAndOtherNames u =
+  assertEq (saidAll #[#["build", "-O", "2"], #["build", "-O2"], #["build", "-O=2"], #["build", "--all"], #["build", "-x"], #["build", "-O"]]) (V.fromList #[
+    "offline=False locked=False | build . | release=False O=Just(2) runtime=glade cfg= emit= workspace=False noPrune=False",
+    "offline=False locked=False | build . | release=False O=Just(2) runtime=glade cfg= emit= workspace=False noPrune=False",
+    "offline=False locked=False | build . | release=False O=Just(2) runtime=glade cfg= emit= workspace=False noPrune=False",
+    "offline=False locked=False | build . | release=False O=None runtime=glade cfg= emit= workspace=True noPrune=False",
+    "`build` has no flag `-x`",
+    "`-O` needs a value"
+  ]) "its letter with the value after it or on it, and its other name"
+
+@test
+aNameCanBeSaidExactly : () -> () ! Test
+aNameCanBeSaidExactly u =
+  assertEq (saidAll #[#["lsp", "--stdio", "--clientProcessId", "4242"], #["lsp", "--client-process-id", "1"]]) (V.fromList #[
+    "offline=False locked=False | lsp stdio=True pid=Just(4242)",
+    "`lsp` has no flag `--client-process-id`"
+  ]) "as an editor writes it, capitals and all"
+
+@test
+anOptionOfSeveralHoldsEachAndAnyOtherIsGivenOnce : () -> () ! Test
+anOptionOfSeveralHoldsEachAndAnyOtherIsGivenOnce u =
+  assertEq (saidAll #[#["build", "--cfg", "fast", "--cfg=gpu"], #["build", "--emit", "core,cut", "--emit", "expanded"], #["build", "-O", "1", "--opt-level", "2"], #["build", "--release", "--release"]]) (V.fromList #[
+    "offline=False locked=False | build . | release=False O=None runtime=glade cfg=fast+gpu emit= workspace=False noPrune=False",
+    "offline=False locked=False | build . | release=False O=None runtime=glade cfg= emit=core+cut+expanded workspace=False noPrune=False",
+    "`--opt-level` is given twice",
+    "offline=False locked=False | build . | release=True O=None runtime=glade cfg= emit= workspace=False noPrune=False"
+  ]) "each of them kept, parted where it says; and a second value for one that takes one is a mistake, not the answer"
+
+@test
+anOptionOfAFewValuesTakesNoOther : () -> () ! Test
+anOptionOfAFewValuesTakesNoOther u =
+  assertEq (saidAll #[#["build", "--runtime", "silo"], #["build", "--runtime", "jvm"], #["fmt"], #["fmt", "--width", "80"]]) (V.fromList #[
+    "offline=False locked=False | build . | release=False O=None runtime=silo cfg= emit= workspace=False noPrune=False",
+    "`jvm` is not one of `glade`, `silo`",
+    "offline=False locked=False | fmt [] width=100 check=False",
+    "offline=False locked=False | fmt [] width=80 check=False"
+  ]) "one of them, or it is said which there are; and what is not given is what it says it is"
+
+@test
+optionsSeveralCommandsTakeAreOneType : () -> () ! Test
+optionsSeveralCommandsTakeAreOneType u =
+  assertEq (saidAll #[#["run", "--release", "app"], #["run", "-O2"]]) (V.fromList #[
+    "offline=False locked=False | run app [] | release=True O=None runtime=glade cfg= emit= workspace=False noPrune=False",
+    "offline=False locked=False | run . [] | release=False O=Just(2) runtime=glade cfg= emit= workspace=False noPrune=False"
+  ]) "`run` takes what `build` does, read by the one function"
+
+@test
+whatFollowsTheDashesIsKeptApart : () -> () ! Test
+whatFollowsTheDashesIsKeptApart u =
+  assertEq (saidAll #[#["run", "app", "--", "a", "--release"], #["run", "--", "a", "b"], #["run", "app", "a"], #["run", "--release", "--"]]) (V.fromList #[
+    "offline=False locked=False | run app [a --release] | ${plain}",
+    "offline=False locked=False | run . [a b] | ${plain}",
+    "`run` takes nothing more",
+    "offline=False locked=False | run . [] | release=True O=None runtime=glade cfg= emit= workspace=False noPrune=False"
+  ]) "after `--` nothing is a flag and nothing is the package; before it, nothing is the program's"
+
+@test
+whatEveryCommandTakesComesBeforeItOrAfter : () -> () ! Test
+whatEveryCommandTakesComesBeforeItOrAfter u =
+  assertEq (saidAll #[#["--offline", "build"], #["build", "--offline", "--locked"], #["--locked", "fmt", "--offline", "a.idl"], #["--offline", "--offline"]]) (V.fromList #[
+    "offline=True locked=False | build . | ${plain}",
+    "offline=True locked=True | build . | ${plain}",
+    "offline=True locked=True | fmt [a.idl] width=100 check=False",
+    "offline=True locked=False | repl"
+  ]) "on either side of the command, or both"
+
+@test
+aProgramGivenNoCommandRunsTheOneItSays : () -> () ! Test
+aProgramGivenNoCommandRunsTheOneItSays u =
+  assertEq (saidAll #[Nil, #["--offline"], #["--version"], #["-V"], #["help"], #["bild"], #["repl"]]) (V.fromList #[
+    "offline=False locked=False | repl",
+    "offline=True locked=False | repl",
+    "tool 1.2.0",
+    "tool 1.2.0",
+    "tool -- A compiler's command line, for the tests",
+    "there is no command `bild`",
+    "there is no command `repl`"
+  ]) "none, or only what every command takes; its version; a word that is no command is still a mistake -- and so is the name of the one run when there is none, which has no name"
+
+helpOf : Vector String -> String
+helpOf args = case askTool args of
+  Err (Help h) -> h
+  _ -> ""
+
+scriptOf : Vector String -> String
+scriptOf args = case askTool args of
+  Err (Complete c) -> c
+  _ -> ""
+
+@test
+aCommandWithNoNameIsNotListed : () -> () ! Test
+aCommandWithNoNameIsNotListed u =
+  let
+    help = helpOf (V.fromList #["help"])
+    script = scriptOf (V.fromList #["completions", "bash"])
+  in assertEq (S.contains "\n  repl" help, S.contains "With no command: Read entries and evaluate them" help, S.contains "compgen -W \"build run fmt lsp help completions\"" script) (False, True, True) "not among the commands, in help or in what is completed; help says what happens with none"
+
+lineStarting : List String -> String -> String
+lineStarting help start = case L.find (\(l : String) -> S.startsWith start (S.trimStart l)) help of
+  Just l -> S.trimEnd (S.trimStart l)
+  Nothing -> ""
+
+@test
+helpSaysHowAFlagIsWritten : () -> () ! Test
+helpSaysHowAFlagIsWritten u =
+  let
+    help = S.split "\n" (helpOf (V.fromList #["help", "build"]))
+  in assertEq (V.fromList (L.map (\(l : String) -> lineStarting help l) #["-O,", "--runtime", "--workspace", "--cfg", "--offline"])) (V.fromList #[
+    "-O, --opt-level <LEVEL>   How hard to optimise",
+    "--runtime <runtime>       The runtime system [possible values: glade, silo] [default: glade]",
+    "--workspace               Every member of the workspace [alias: --all]",
+    "--cfg <FLAG>              Turn on a flag",
+    "--offline   Never fetch a dependency"
+  ]) "its letter, what it takes, what that may be, what it is otherwise, its other name -- and what every command takes, apart"

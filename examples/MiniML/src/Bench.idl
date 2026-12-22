@@ -1,0 +1,58 @@
+-- How fast the compiler is: a program of a few thousand lines, generated --
+-- a front end's work at the size a real one does it. (Timing each phase
+-- with a benchmark harness is not written yet.)
+
+use MiniLanguage.Syntax
+use MiniLanguage.Types
+use MiniLanguage.Typing
+use MiniLanguage.Work
+use Std.Collections.Vector as V
+use Std.Collections.Vector (Vector)
+use Std.String as S
+use Std.Result (isOk)
+use Std.Test (assertEq)
+
+-- A program of `n` `let`s, each defining a function from the one before it:
+-- arithmetic, a conditional, a closure used at two types -- which inference
+-- generalizes -- and a recursive function, in turn. Each is used, so running
+-- it goes through all of them -- and each hands the next the argument it was
+-- given, so that the recursive ones count down from the same small number and
+-- running is as much work as the program is long.
+@pub
+program : Int -> String
+program n = S.concatAll (V.toList (V.pushBack (V.map line (V.range 0 n)) "f${n - 1} 10\n"))
+
+line : Int -> String
+line i =
+  let
+    k = S.fromInt i
+    prev = if i == 0 then "(fun x -> x)" else "f${i - 1}"
+    kind = i - (i / 4) * 4
+  in if kind == 0
+    then "let f${k} = fun x -> ${prev} x + ${k} in\n"
+    else if kind == 1
+      then "let f${k} = fun x -> if x < ${k} then ${prev} x else ${prev} (x - 1) in\n"
+      else if kind == 2
+        then "let f${k} = let id = fun y -> y in fun x -> if id true then ${prev} (id x) else 0 in\n"
+        else "let rec f${k} n = if n < 2 then ${prev} n else f${k} (n - 1) in\n"
+
+-- A file's type by the passes alone: what the `typed` query answers, with
+-- nothing remembered.
+@pub
+straight : String -> String
+straight src =
+  case compile V.empty (parseMini src) of
+    (Just f, _, _) -> (case typed f of
+      Ok t -> typeName (programType t)
+      Err _ -> "?")
+    _ -> "?"
+
+-- --- tests -------------------------------------------------------------------
+
+@test
+theGeneratedProgramTypesAndRuns : () -> () ! Test
+theGeneratedProgramTypesAndRuns u =
+  let
+    src = program 40
+    _ = assertEq (typeOfSource src) (Ok "Int") "an `Int`"
+  in assertEq (isOk (runSource src)) True "and runs"

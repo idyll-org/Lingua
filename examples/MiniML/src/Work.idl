@@ -1,0 +1,226 @@
+-- (The original's `Compiler`: named `Work` so that it is checked after the
+-- modules whose instances it needs -- the compiler looks for instances in
+-- the modules checked before, in the order of their names.)
+--
+-- The compiler, as queries (`database!`). Each file's text is an input;
+-- everything else is worked out from it. An editor's session (`newSession`)
+-- remembers it, and re-runs only what read something that has changed; a
+-- command that reads its files once asks the same queries of a batch
+-- (`batchSession`), which runs each pass once and keeps nothing else.
+
+use Lingua.Database (database)
+use Lingua.Green (Green)
+use Lingua.Diagnostic (Diagnostic, message, parseErrors, collect, renderAll)
+use Lingua.Table (tabled)
+use Lingua.Query as Q
+use Lingua.Query (Db, QueryError)
+use MiniLanguage.Syntax
+use MiniLanguage.Names
+use MiniLanguage.Desugar
+use MiniLanguage.Types
+use MiniLanguage.Typing
+use MiniLanguage.Eval
+use Std.Collections.Vector as V
+use Std.Collections.Vector (Vector)
+use Std.String as S
+use Std.Maybe as M
+use Std.Tuple (fst, snd)
+use Std.Exn (toResult)
+use Std.Test (assertEq)
+
+database! {
+  pub Session
+    | input source (file : Int) : String
+    | input place (file : Int) : String
+    | query parsed (file : Int) : (Green Mini, Vector (Int, String)) = parseMini (querySource file)
+    | query program (file : Int) : (Maybe CoreProgram, Vector Binder, Vector Diagnostic) =
+        compile V.empty (queryParsed file)
+    | query elaborated (file : Int) : Result (Vector Diagnostic) TypedProgram =
+        elaboratedOf (queryProgram file)
+    | query typed (file : Int) : Result (Vector Diagnostic) String = typeNameOf (queryElaborated file)
+    | query result (file : Int) : Result (Vector Diagnostic) String =
+        resultOf (queryTyped file) (queryProgram file)
+    | query shown (file : Int) : String = shownOf (querySource file) (queryResult file)
+    | persisted query signatures (files : Vector Int) : Vector String = V.map signature (queryTypedEach files)
+    | query names (file : Int) : Vector Binder = bindersOf (queryProgram file)
+    | input imports (unit : Int) : Vector (String, Ty)
+    | query linked (file : Int) : Result (Vector Diagnostic) Ty =
+        linkedOf (queryImports 0) (queryParsed file)
+    | query exported (files : Vector Int) : Vector (Maybe Ty) =
+        V.map okType (queryLinkedEach files)
+}
+
+okType : Result (Vector Diagnostic) Ty -> Maybe Ty
+okType r = case r of
+  Ok t -> Just t
+  Err _ -> Nothing
+
+bindersOf : (Maybe CoreProgram, Vector Binder, Vector Diagnostic) -> Vector Binder
+bindersOf (_, bs, _) = bs
+
+-- The `Core` program a parse makes, with `imports` in scope; its binders, the
+-- table name resolution filled; and what was said making it: the parse's
+-- errors, each at its token, or what the passes reported. A program with
+-- errors in it goes no further.
+@pub
+compile : Vector String -> (Green Mini, Vector (Int, String)) -> (Maybe CoreProgram, Vector Binder, Vector Diagnostic)
+compile imports (g, errs) =
+  if V.isEmpty errs
+    then (case surfaceFromMini g of
+      Just s -> compiled (collect (\(u : ()) -> tabled (\(w : ()) -> desugar (resolved imports s))))
+      Nothing -> (Nothing, V.empty, V.empty))
+    else (Nothing, V.empty, parseErrors g errs)
+
+compiled : ((CoreProgram, Vector Binder), Vector Diagnostic) -> (Maybe CoreProgram, Vector Binder, Vector Diagnostic)
+compiled ((p, bs), ds) = (if V.isEmpty ds then Just p else Nothing, bs, ds)
+
+-- A file's type, with what the units it depends on export in scope.
+linkedOf : Vector (String, Ty) -> (Green Mini, Vector (Int, String)) -> Result (Vector Diagnostic) Ty
+linkedOf imports parsed =
+  case compile (V.map (\(i : (String, Ty)) -> fst i) imports) parsed of
+    (Just f, _, _) -> (case typedIn (V.map (\(i : (String, Ty)) -> snd i) imports) f of
+      Ok t -> Ok (programType t)
+      Err d -> Err (V.singleton d))
+    (Nothing, _, ds) -> Err ds
+
+elaboratedOf : (Maybe CoreProgram, Vector Binder, Vector Diagnostic) -> Result (Vector Diagnostic) TypedProgram
+elaboratedOf p = case p of
+  (Just f, _, _) -> (case typed f of
+    Ok t -> Ok t
+    Err d -> Err (V.singleton d))
+  (Nothing, _, ds) -> Err ds
+
+-- The program's type, read off its elaboration: a change that moves nothing
+-- but where things are -- a comment -- stops here.
+typeNameOf : Result (Vector Diagnostic) TypedProgram -> Result (Vector Diagnostic) String
+typeNameOf e = case e of
+  Ok t -> Ok (typeName (programType t))
+  Err ds -> Err ds
+
+-- The value and its type, or everything that went wrong on the way.
+resultOf : Result (Vector Diagnostic) String -> (Maybe CoreProgram, Vector Binder, Vector Diagnostic) -> Result (Vector Diagnostic) String
+resultOf typed p = case (typed, p) of
+  (Err ds, _) -> Err ds
+  (Ok ty, (Just f, _, _)) -> (case run f of
+    Ok v -> Ok "${v} : ${ty}"
+    Err d -> Err (V.singleton d))
+  (Ok _, (Nothing, _, ds)) -> Err ds
+
+-- What MiniML's REPL prints for a program: its value and type, or its
+-- diagnostics drawn against its text.
+shownOf : String -> Result (Vector Diagnostic) String -> String
+shownOf text r = case r of
+  Ok out -> out
+  Err ds -> renderAll "input.ml" text ds
+
+signature : Result (Vector Diagnostic) String -> String
+signature t = case t of
+  Ok ty -> ty
+  Err _ -> "?"
+
+-- One program through the whole compiler: what MiniML's REPL prints for a line.
+@pub
+replLine : String -> String ! {Thread, Mut, Div}
+replLine src =
+  let
+    db = batchSession ()
+    _ = setSessionSource db 0 src
+  in case toResult (\(u : ()) -> sessionShown db 0) of
+    Ok out -> out
+    Err e -> debug e
+
+-- --- for the tests -----------------------------------------------------------
+
+messages : Vector Diagnostic -> String
+messages ds = S.join "; " (V.toList (V.map message ds))
+
+-- A program's type, or the message of the first thing wrong with it.
+@pub
+typeOfSource : String -> Result String String
+typeOfSource src =
+  case compile V.empty (parseMini src) of
+    (Just f, _, _) -> (case typeOf f of
+      Ok t -> Ok t
+      Err d -> Err (message d))
+    (Nothing, _, ds) -> Err (messages ds)
+
+-- A program's value, or the message of the first thing wrong with it.
+@pub
+runSource : String -> Result String String
+runSource src =
+  case compile V.empty (parseMini src) of
+    (Just f, _, _) -> (case typeOf f of
+      Ok _ -> (case run f of
+        Ok v -> Ok v
+        Err d -> Err (message d))
+      Err d -> Err (message d))
+    (Nothing, _, ds) -> Err (messages ds)
+
+-- Each expression of a program with its type, outermost first.
+@pub
+annotatedSource : String -> Vector String
+annotatedSource src =
+  case compile V.empty (parseMini src) of
+    (Just f, _, _) -> (case typed f of
+      Ok t -> annotated src t
+      Err d -> V.singleton (message d))
+    (Nothing, _, ds) -> V.map message ds
+
+-- --- tests: the queries ------------------------------------------------------
+
+vec : {a : Type} -> List a -> Vector a
+vec xs = V.fromList xs
+
+signaturesOf : Db SessionKey SessionValue -> Result (QueryError SessionKey) (Vector String) ! {Thread, Mut, Div}
+signaturesOf db = toResult (\(u : ()) -> sessionSignatures db (vec #[1, 2]))
+
+resultOf2 : Db SessionKey SessionValue -> Result (QueryError SessionKey) (Result (Vector Diagnostic) String) ! {Thread, Mut, Div}
+resultOf2 db = toResult (\(u : ()) -> sessionResult db 2)
+
+twoFiles : () -> Db SessionKey SessionValue ! {Thread, Mut, Div}
+twoFiles u =
+  let
+    db = newSession ()
+    _ = setSessionSource db 1 "let id = fun x -> x in id"
+    _ = setSessionSource db 2 "let rec fact n = if n < 2 then 1 else n * fact (n - 1) in fact 5"
+    _ = signaturesOf db
+    _ = resultOf2 db
+    _ = Q.takeLog db
+  in db
+
+@test
+eachFileIsCompiledOnce : () -> () ! {Test, Thread, Mut, Div}
+eachFileIsCompiledOnce u =
+  let
+    db = twoFiles ()
+    _ = assertEq (signaturesOf db) (Ok (vec #["(t0 -> t0)", "Int"])) "both typed"
+    _ = assertEq (resultOf2 db) (Ok (Ok "120 : Int")) "and the second run"
+  in assertEq (Q.takeLog db) V.empty "nothing ran again"
+
+@test
+anEditReCompilesOnlyItsFile : () -> () ! {Test, Thread, Mut, Div}
+anEditReCompilesOnlyItsFile u =
+  let
+    db = twoFiles ()
+    _ = setSessionSource db 2 "let rec fact n = if n < 2 then 1 else n * fact (n - 1) in fact 6"
+    _ = assertEq (resultOf2 db) (Ok (Ok "720 : Int")) "the new answer"
+  in assertEq
+    (Q.takeLog db)
+    (vec #[SessionKey.Parsed 2, SessionKey.Program 2, SessionKey.Elaborated 2, SessionKey.Typed 2, SessionKey.Result 2])
+    "file 1 untouched, and its type too"
+
+-- The comment is in the tree and inside the file's `meta`, so both are
+-- worked out again, and the elaboration from them. But it is inside no
+-- expression: the elaborated program is the one it was, and nothing that
+-- reads it -- the type, the signatures -- runs again.
+@test
+aCommentStopsAtTheElaboration : () -> () ! {Test, Thread, Mut, Div}
+aCommentStopsAtTheElaboration u =
+  let
+    db = twoFiles ()
+    _ = setSessionSource db 1 "let id = fun x -> x in id -- the identity"
+    _ = assertEq (signaturesOf db) (Ok (vec #["(t0 -> t0)", "Int"])) "the same types"
+  in assertEq
+    (Q.takeLog db)
+    (vec #[SessionKey.Parsed 1, SessionKey.Program 1, SessionKey.Elaborated 1])
+    "cut off at the elaboration"

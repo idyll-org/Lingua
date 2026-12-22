@@ -1,0 +1,428 @@
+-- Hindley-Milner, Algorithm J, as an elaboration. (The original's `Infer`:
+-- named `Typing` so that it is checked after `Types`, whose instances its
+-- languages need.)
+--
+-- MiniML's checker is Algorithm J, and so is this one: a type variable is a
+-- cell, and unifying two types writes into cells instead of building up a
+-- substitution. A `let` generalizes by levels, as OCaml's checker does, and
+-- a failure is `Std.Exn`.
+--
+-- It runs inside a query, where nothing anyone could see may be mutated. So
+-- the cells are an effect, `Cells`, handled inside `typedIn` and gone by the
+-- time it returns, which is what lets `typed` be pure while every step of it
+-- writes. Lingua's passes are ordinary Idyll, effects and all, and these two
+-- perform `Cells` as the functions they call do:
+--
+--   infer    `Core` to `Inferring` -- `Core` with each expression's type as
+--            inference holds it, cells and all
+--   settle   `Inferring` to `Typed`, reading every cell once all are written
+
+use Lingua.Macros (lang, pass)
+use Lingua.Lang (Meta, metaStart, metaEnd, Blank)
+use Lingua.Diagnostic (Diagnostic, errorAt)
+use MiniLanguage.Desugar
+use MiniLanguage.Types
+use Std.Exn (Exn, throw, toResult)
+use Std.Collections.Vector as V
+use Std.Collections.Vector (Vector)
+use Std.Collections.List as L
+use Std.Maybe as M
+use Std.String as S
+use Std.Tuple (fst, snd)
+use Std.Test (assertEq)
+
+-- A type while it is inferred: a variable is a cell, by its number.
+@pub
+@derive(Debug, PartialEq)
+data MType = Int | Bool | Fun MType MType | Var Int
+
+instance Blank MType where
+  blank u = MType.Int
+
+-- What a variable's cell holds: nothing yet -- the level of the `let` it was
+-- made under -- or the type it was unified with.
+@derive(Debug, PartialEq)
+data TyVar = Unbound Int | Bound MType
+
+use TyVar.*
+
+-- The cells, as an effect: inference reads and writes them, and nothing
+-- outside `typedIn` sees one.
+@pub
+effect Cells where
+  cellAt : (i : Int) -> TyVar
+  setCell : (p : (Int, TyVar)) -> ()
+  newCell : (v : TyVar) -> Int
+
+celledFrom : {a : Type} -> (body : (u : ()) -> a ! {Cells | e}) -> ((cs : Vector TyVar) -> a ! e) ! e
+celledFrom body = handle body () with
+  return x -> \(cs : Vector TyVar) -> x
+  cellAt i k -> \(cs : Vector TyVar) -> k (V.getOr (Unbound 0) cs i) cs
+  setCell p k -> \(cs : Vector TyVar) -> k () (V.set cs (fst p) (snd p))
+  newCell v k -> \(cs : Vector TyVar) -> k (V.len cs) (V.pushBack cs v)
+
+celled : {a : Type} -> (body : (u : ()) -> a ! {Cells | e}) -> a ! e
+celled body = celledFrom body V.empty
+
+-- The level of a variable a `let` has generalized: deeper than any.
+generic : Int
+generic = 1000000000
+
+-- What inference carries down the tree: the binders in scope, by id, and
+-- their types, and how many `let`s deep it is.
+@pub
+data Ctx = Ctx (List (Int, MType)) Int
+
+envOf : Ctx -> List (Int, MType)
+envOf (Ctx env _) = env
+
+levelOf : Ctx -> Int
+levelOf (Ctx _ l) = l
+
+-- `c` with binder `n` at type `t`.
+bind : Ctx -> Int -> MType -> Ctx
+bind (Ctx env l) n t = Ctx ((n, t) :: env) l
+
+-- `c` one `let` deeper: where a `let`'s value is inferred.
+deeper : Ctx -> Ctx
+deeper (Ctx env l) = Ctx env (l + 1)
+
+lookupId : Int -> List (Int, MType) -> Maybe MType
+lookupId id env = M.map snd (L.find (\(p : (Int, MType)) -> fst p == id) env)
+
+-- A new variable, at the context's level.
+fresh : Ctx -> MType ! Cells
+fresh c = MType.Var (newCell (Unbound (levelOf c)))
+
+-- `t`, past every variable that is bound -- each one on the way made to hold
+-- the end directly, so that the next walk is short.
+@terminating
+repr : MType -> MType ! Cells
+repr t = case t of
+  MType.Var r -> reprVar t r (cellAt r)
+  _ -> t
+
+@terminating
+reprVar : MType -> Int -> TyVar -> MType ! Cells
+reprVar t r cell = case cell of
+  Bound u -> holding r (repr u)
+  Unbound _ -> t
+
+holding : Int -> MType -> MType ! Cells
+holding r v = let
+  _ = setCell (r, Bound v)
+in v
+
+-- Make `a` and `b` one type, by writing into their variables, or say why not
+-- -- about the node at `at`.
+@terminating
+unify : Meta -> MType -> MType -> () ! {Cells, Exn Diagnostic}
+unify at a b = unifyRepr at (repr a) (repr b)
+
+@terminating
+unifyRepr : Meta -> MType -> MType -> () ! {Cells, Exn Diagnostic}
+unifyRepr at x y = case (x, y) of
+  (MType.Int, MType.Int) -> ()
+  (MType.Bool, MType.Bool) -> ()
+  (MType.Fun a1 b1, MType.Fun a2 b2) -> let
+    _ = unify at a1 a2
+  in unify at b1 b2
+  (MType.Var r, t) -> bindVar at r t
+  (t, MType.Var r) -> bindVar at r t
+  _ -> throw (errorAt at "cannot unify ${typeName (frozen x)} with ${typeName (frozen y)}")
+
+-- Write `t` into unbound variable `r` -- unless `t` is `r`. What `t` holds is
+-- made no deeper than `r`: a `let` that cannot generalize `r` cannot
+-- generalize what `r` now is either.
+@terminating
+bindVar : Meta -> Int -> MType -> () ! {Cells, Exn Diagnostic}
+bindVar at r t = case cellAt r of
+  Unbound level -> if isVar r t
+    then ()
+    else let
+      _ = adjust at r level t
+    in setCell (r, Bound t)
+  Bound u -> unify at u t
+
+isVar : Int -> MType -> Bool
+isVar r t = case t of
+  MType.Var q -> q == r
+  _ -> False
+
+@terminating
+adjust : Meta -> Int -> Int -> MType -> () ! {Cells, Exn Diagnostic}
+adjust at id level t = case repr t of
+  MType.Var r -> (case cellAt r of
+    Unbound l -> if r == id
+      then throw (errorAt at "occurs check: a type would contain itself")
+      else if l > level then setCell (r, Unbound level) else ()
+    Bound _ -> ())
+  MType.Fun a b -> let
+    _ = adjust at id level a
+  in adjust at id level b
+  _ -> ()
+
+-- Generalize what `t` holds that was made deeper than `c`: those variables
+-- belong to the `let` whose value `t` is, and nothing outside it can see them.
+@terminating
+generalize : Ctx -> MType -> () ! Cells
+generalize c t = case repr t of
+  MType.Var r -> (case cellAt r of
+    Unbound l -> if l > levelOf c then setCell (r, Unbound generic) else ()
+    Bound _ -> ())
+  MType.Fun a b -> let
+    _ = generalize c a
+  in generalize c b
+  _ -> ()
+
+-- `t` with a new variable for each generalized one -- the same new one
+-- wherever the same one was.
+instantiate : Ctx -> MType -> MType ! Cells
+instantiate c t = fst (copy c t V.empty)
+
+@terminating
+copy : Ctx -> MType -> Vector (Int, MType) -> (MType, Vector (Int, MType)) ! Cells
+copy c t seen = let
+  u = repr t
+in case u of
+  MType.Var r -> (case cellAt r of
+    Unbound l -> if l == generic
+      then (case V.find (\(p : (Int, MType)) -> fst p == r) seen of
+        Just p -> (snd p, seen)
+        Nothing -> let
+          v = fresh c
+        in (v, V.pushBack seen (r, v)))
+      else (u, seen)
+    Bound _ -> (u, seen))
+  MType.Fun a b -> copyFun c b (copy c a seen)
+  _ -> (u, seen)
+
+@terminating
+copyFun : Ctx -> MType -> (MType, Vector (Int, MType)) -> (MType, Vector (Int, MType)) ! Cells
+copyFun c b (a2, s1) = case copy c b s1 of
+  (b2, s2) -> (MType.Fun a2 b2, s2)
+
+-- `t` as it stands, every variable read out of its cell.
+@terminating
+frozen : MType -> Ty ! Cells
+frozen t = case repr t of
+  MType.Int -> Ty.Int
+  MType.Bool -> Ty.Bool
+  MType.Fun a b -> Ty.Fun (frozen a) (frozen b)
+  MType.Var r -> (case cellAt r of
+    Unbound _ -> Ty.Var r
+    Bound u -> frozen u)
+
+-- `Core`, every expression holding its type as inference has it so far.
+lang! {
+  pub Inferring extends Core
+  Expr * { ty : MType }
+}
+
+-- `Core`, every expression holding its type.
+lang! {
+  pub Typed extends Core
+  Expr * { ty : Ty }
+}
+
+-- Algorithm J, written as the cases of a pass. The context is carried down
+-- the tree: every child is inferred in the one its parent is, but a binder's
+-- body is taken `later` and inferred with the name bound, and a `let`'s value
+-- one level deeper, so that what it makes and nothing else is generalized. A
+-- node's type is worked out from its children's, which it already holds
+-- (`tyOf`, reading what the pass has written).
+pass! {
+  pub infer : Core -> Inferring with ctx : Ctx ! Cells, Exn Diagnostic
+    | Int { value } -> Int { value, ty = MType.Int }
+    | Bool { value } -> Bool { value, ty = MType.Bool }
+    | Var { id } ->
+        (case lookupId id (envOf ctx) of {
+           Just t -> Var { id, ty = instantiate ctx t };
+           Nothing -> throw (errorAt here ("no type for binder " ++ S.fromInt id ++ ": it was not resolved")) })
+    | Lam { param, later body } ->
+        (let a = fresh ctx in
+         let b = body (bind ctx param a) in
+         Lam { param, body = b, ty = MType.Fun a (tyOf b) })
+    | App { func, arg } ->
+        (let out = fresh ctx in
+         let u = unify here (tyOf func) (MType.Fun (tyOf arg) out) in
+         App { func, arg, ty = out })
+    | Let { id, later value, later body } ->
+        (let v = value (deeper ctx) in
+         let u = generalize ctx (tyOf v) in
+         let b = body (bind ctx id (tyOf v)) in
+         Let { id, value = v, body = b, ty = tyOf b })
+    | LetRec { id, param, later value, later body } ->
+        (let inner = deeper ctx in
+         let tf = fresh inner in
+         let ta = fresh inner in
+         let v = value (bind (bind inner id tf) param ta) in
+         let u = unify here tf (MType.Fun ta (tyOf v)) in
+         let w = generalize ctx tf in
+         let b = body (bind ctx id tf) in
+         LetRec { id, param, value = v, body = b, ty = tyOf b })
+    | If { cond, yes, no } ->
+        (let u = unify (metaOf cond) (tyOf cond) MType.Bool in
+         let w = unify (metaOf no) (tyOf yes) (tyOf no) in
+         If { cond, yes, no, ty = tyOf yes })
+    | Prim { op, args } ->
+        (if V.len args != 2 then throw (errorAt here ("`" ++ op ++ "` wants two operands"))
+         else (let u = operands args in Prim { op, args, ty = primType op }))
+}
+
+-- The type a node the pass has written holds, and where it is.
+tyOf : InferringExpr -> MType ! InferringWriting
+tyOf e = tyAt (sofarInferring ()) e
+
+metaOf : InferringExpr -> Meta ! InferringWriting
+metaOf e = metaInferringExpr (sofarInferring ()) e
+
+-- Every production of `Inferring`'s `Expr` has `ty`: each production's
+-- reader, by the node's kind.
+tyAt : InferringArena -> InferringExpr -> MType
+tyAt a e = case kindInferringExpr a e of
+  InferringExprKind.If -> inferringExprIfTy a e
+  InferringExprKind.Int -> inferringExprIntTy a e
+  InferringExprKind.Bool -> inferringExprBoolTy a e
+  InferringExprKind.Var -> inferringExprVarTy a e
+  InferringExprKind.App -> inferringExprAppTy a e
+  InferringExprKind.Prim -> inferringExprPrimTy a e
+  InferringExprKind.Lam -> inferringExprLamTy a e
+  InferringExprKind.Let -> inferringExprLetTy a e
+  InferringExprKind.LetRec -> inferringExprLetRecTy a e
+
+@pub
+typedTy : TypedArena -> TypedExpr -> Ty
+typedTy a e = case kindTypedExpr a e of
+  TypedExprKind.If -> typedExprIfTy a e
+  TypedExprKind.Int -> typedExprIntTy a e
+  TypedExprKind.Bool -> typedExprBoolTy a e
+  TypedExprKind.Var -> typedExprVarTy a e
+  TypedExprKind.App -> typedExprAppTy a e
+  TypedExprKind.Prim -> typedExprPrimTy a e
+  TypedExprKind.Lam -> typedExprLamTy a e
+  TypedExprKind.Let -> typedExprLetTy a e
+  TypedExprKind.LetRec -> typedExprLetRecTy a e
+
+-- Each operand an `Int`, each said about where it is.
+operands : Vector InferringExpr -> () ! {Cells, Exn Diagnostic, InferringWriting}
+operands args = V.foldl (\(u : ()) (a : InferringExpr) -> unify (metaOf a) (tyOf a) MType.Int) () args
+
+primType : String -> MType
+primType op = if op == "+" or op == "-" or op == "*" or op == "/" then MType.Int else MType.Bool
+
+-- A type the tree holds is a cell inference may have written into since the
+-- node was made. Once every one is written, each is read.
+pass! {
+  pub settle : Inferring -> Typed ! Cells
+    | Int { value, ty } -> Int { value, ty = frozen ty }
+    | Bool { value, ty } -> Bool { value, ty = frozen ty }
+    | Var { id, ty } -> Var { id, ty = frozen ty }
+    | Lam { param, body, ty } -> Lam { param, body, ty = frozen ty }
+    | App { func, arg, ty } -> App { func, arg, ty = frozen ty }
+    | Let { id, value, body, ty } -> Let { id, value, body, ty = frozen ty }
+    | LetRec { id, param, value, body, ty } -> LetRec { id, param, value, body, ty = frozen ty }
+    | If { cond, yes, no, ty } -> If { cond, yes, no, ty = frozen ty }
+    | Prim { op, args, ty } -> Prim { op, args, ty = frozen ty }
+}
+
+-- `Typed` copied, every node as it was: what copies a program's expression
+-- out on its own (`typedIn`), so that what is around it in the file -- a
+-- comment after it -- is no part of it.
+pass! {
+  sub : Typed -> Typed
+}
+
+-- Every expression in `e`, outermost first.
+@pub
+@terminating
+subexpressions : TypedArena -> TypedExpr -> Vector TypedExpr
+subexpressions a e = V.pushFront (V.concatMap (subexpressions a) (children a e)) e
+
+children : TypedArena -> TypedExpr -> Vector TypedExpr
+children a e = case kindTypedExpr a e of
+  TypedExprKind.App -> V.fromList #[typedExprAppFunc a e, typedExprAppArg a e]
+  TypedExprKind.Prim -> typedExprPrimArgs a e
+  TypedExprKind.Lam -> V.singleton (typedExprLamBody a e)
+  TypedExprKind.Let -> V.fromList #[typedExprLetValue a e, typedExprLetBody a e]
+  TypedExprKind.LetRec -> V.fromList #[typedExprLetRecValue a e, typedExprLetRecBody a e]
+  TypedExprKind.If -> V.fromList #[typedExprIfCond a e, typedExprIfYes a e, typedExprIfNo a e]
+  _ -> V.empty
+
+-- The expression an elaborated program is: its root. An elaboration is the
+-- program's expression copied out on its own.
+@pub
+typedExpr : TypedProgram -> TypedExpr
+typedExpr t = typedRoot t
+
+-- The type an elaborated program has.
+@pub
+programType : TypedProgram -> Ty
+programType t = typedTy (typedArena t) (typedExpr t)
+
+-- A program elaborated -- every expression in it with its type -- or why it
+-- has none, where. Every cell is made and written inside `celled`, and only
+-- `Typed`, which has none, comes out of it.
+@pub
+typed : CoreProgram -> Result Diagnostic TypedProgram
+typed p = typedIn V.empty p
+
+-- The same, with what another unit exports in scope, each at its type: the
+-- `i`th import is binder `i`, as `Names.resolved` entered it.
+@pub
+typedIn : Vector Ty -> CoreProgram -> Result Diagnostic TypedProgram
+typedIn imports p = toResult (\(u : ()) -> celled (\(w : ()) -> exprOf (settle (infer (importing imports) p))))
+
+exprOf : TypedProgram -> TypedProgram
+exprOf t = let
+  a = typedArena t
+in writtenTyped (\(u : ()) -> subExpr a (typedFileExpr a (typedRoot t)))
+
+importing : Vector Ty -> Ctx ! Cells
+importing imports =
+  V.foldl (\(c : Ctx) (i : Int) -> bind c i (thaw c (V.getOr Ty.Int imports i))) (Ctx Nil 0) (V.range 0 (V.len imports))
+
+-- An imported type as inference holds one: each of its variables a new one,
+-- and generalized -- it was a `let`'s, in the unit it came from.
+thaw : Ctx -> Ty -> MType ! Cells
+thaw c t = fst (thawing c t V.empty)
+
+@terminating
+thawing : Ctx -> Ty -> Vector (Int, MType) -> (MType, Vector (Int, MType)) ! Cells
+thawing c t seen = case t of
+  Ty.Int -> (MType.Int, seen)
+  Ty.Bool -> (MType.Bool, seen)
+  Ty.Fun a b -> thawFun c b (thawing c a seen)
+  Ty.Var n -> (case V.find (\(p : (Int, MType)) -> fst p == n) seen of
+    Just p -> (snd p, seen)
+    Nothing -> let
+      v = genericVar ()
+    in (v, V.pushBack seen (n, v)))
+
+@terminating
+thawFun : Ctx -> Ty -> (MType, Vector (Int, MType)) -> (MType, Vector (Int, MType)) ! Cells
+thawFun c b (a2, s1) = case thawing c b s1 of
+  (b2, s2) -> (MType.Fun a2 b2, s2)
+
+genericVar : () -> MType ! Cells
+genericVar u = MType.Var (newCell (Unbound generic))
+
+-- The type of a program, or why it has none.
+@pub
+typeOf : CoreProgram -> Result Diagnostic String
+typeOf p = case typed p of
+  Ok t -> Ok (typeName (programType t))
+  Err d -> Err d
+
+-- Each expression of a program as it was written, with its type, outermost
+-- first.
+@pub
+annotated : String -> TypedProgram -> Vector String
+annotated src t = let
+  a = typedArena t
+in V.map (\(x : TypedExpr) -> annotation src a x) (subexpressions a (typedExpr t))
+
+annotation : String -> TypedArena -> TypedExpr -> String
+annotation src a x = let
+  m = metaTypedExpr a x
+in "${S.trim (S.slice src (metaStart m) (metaEnd m))} : ${typeName (typedTy a x)}"

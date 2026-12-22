@@ -317,6 +317,14 @@ metaOfRange : (Int, Int) -> Meta
 metaOfRange (a, b) = Meta a b
 
 -- A made-up node's: nowhere in particular.
+-- What a reader of a column of some other type than a number, a truth or a
+-- string gives for a row the column has no slot for -- which no reader asks
+-- for, but Idyll's array read is total and needs something to give. A
+-- language with a field of such a type (`Expr * { ty : MType }`) gives one.
+@pub
+trait Blank (a : Type) where
+  blank : () -> a
+
 @pub
 noMeta : Meta
 noMeta = Meta 0 0

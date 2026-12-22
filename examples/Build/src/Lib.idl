@@ -1,0 +1,222 @@
+-- Builds declared with `make!`, and tests that each builds as it says: a
+-- build of two units compiled once and then not again; a build with options
+-- and profiles, linked, compiled again only when an option compiling
+-- depends on changes; and a build whose units say what they depend on and
+-- where their sources are, compiled a part at a time.
+
+use Std.Collections.Vector as V
+use Std.Collections.Vector (Vector)
+use Std.String as S
+use Std.Tuple (fst, snd)
+use Std.Path as Path
+use Std.Result as Res
+use Std.Test (assertEq)
+use Lingua.MakeMacro (make)
+use Std.Maybe as M
+use Std.Bool (not)
+use Lingua.Make (Part, partSources, Building, Given, Linking, linkOut, linkUnits, writeFile, unitOut, unitSources, unitImports, appendFile)
+
+-- A unit's interface: its sources' names, and its imports'.
+compileUnit : Given String -> Result String String ! Building
+compileUnit g =
+  let
+    w = appendFile (Path.join (unitOut g) "count") "x"
+    names = V.map (\(s : (String, String)) -> Path.fileName (fst s)) (unitSources g)
+    imported = V.map (\(x : (String, String)) -> snd x) (unitImports g)
+  in Ok (S.join "," (V.toList names) ++ "[" ++ S.join ";" (V.toList imported) ++ "]")
+
+make! {
+  pub Toy "toy"
+  | sources = ".toy"
+  | manifest = "Unit"
+  | compile = compileUnit
+}
+
+counted : String -> String -> String ! Runtime
+counted root unit = Res.withDefault "" (readToString (Path.joinAll #[root, "target", "units", unit, "count"]))
+
+@test
+aBuildDeclaredBuildsItsUnits : () -> () ! Runtime
+aBuildDeclaredBuildsItsUnits u =
+  let
+    top = "target/make-toy"
+    z = removeDirAll top
+    app = Path.join top "app"
+    lib = Path.join top "lib"
+    a = createDirAll app
+    b = createDirAll lib
+    c = writeString (Path.join app "Unit") "../lib\n"
+    d = writeString (Path.join app "main.toy") "main"
+    e = writeString (Path.join lib "Unit") ""
+    f = writeString (Path.join lib "lib.toy") "one"
+    first = buildToy app
+    g = assertEq (first, counted app "app", counted app "lib") (True, "x", "x") "each unit compiled once"
+    second = buildToy app
+  in assertEq (second, counted app "app", counted app "lib") (True, "x", "x") "nothing compiled when nothing changed"
+
+compileOpted : OptedOptions -> Given String -> Result String String ! Building
+compileOpted o g =
+  let
+    w = appendFile (Path.join (unitOut g) "count") "x"
+  in Ok (debug o.opt ++ "/" ++ S.join "," (V.toList (V.map (\(s : (String, String)) -> Path.fileName (fst s)) (unitSources g))))
+
+linkOpted : OptedOptions -> Linking String -> Result String () ! Building
+linkOpted o l = case writeFile (Path.join (linkOut l) "program") (S.join " + " (V.toList (V.map (\(u : (String, String, String)) -> second u) (linkUnits l)))) of
+  Ok _ -> Ok ()
+  Err e -> Err e
+
+second : (String, String, String) -> String
+second (_, i, _) = i
+
+make! {
+  Opted "opted"
+  | sources = ".toy"
+  | manifest = "Unit"
+  | compile = compileOpted
+  | link = linkOpted
+  | options {
+      opt : O0 | O1 | O2 = O1 "how hard to optimise"
+      strict : Bool = False "warnings are errors" for nothing
+      dest : Maybe String = Nothing "where the program goes" for link
+      flags : [String] = Std.Collections.Vector.empty "what else the compiler is told"
+    }
+  | profile debug {}
+  | profile release { opt = O2, strict = True }
+}
+
+@test
+aBuildWithOptionsIsMadeAsAProfile : () -> () ! Runtime
+aBuildWithOptionsIsMadeAsAProfile u =
+  let
+    top = "target/make-opted"
+    z = removeDirAll top
+    app = Path.join top "app"
+    a = createDirAll app
+    c = writeString (Path.join app "Unit") ""
+    d = writeString (Path.join app "main.toy") "main"
+    h = assertEq (optedProfiles, M.map (\(o : OptedOptions) -> o.opt) (optedProfile "release"), M.isJust (optedProfile "nope")) (V.fromList #["debug", "release"], Just OptedOpt.O2, False) "the profiles, by name"
+    i = assertEq (Res.map (\(o : OptedOptions) -> (o.opt, o.strict, o.dest, o.flags)) (optedWith (optedDefaults ()) (V.fromList #[("opt", "O0"), ("strict", "yes"), ("dest", "out"), ("flags", "a, b")]))) (Ok (OptedOpt.O0, True, Just "out", V.fromList #["a", "b"])) "options set from texts"
+    j = assertEq (Res.map (\(o : OptedOptions) -> o.opt) (optedSet (optedDefaults ()) "opt" "O9")) (Err "`opt` is one of O0, O1, O2, not `O9`") "a choice that is none of them"
+    k = assertEq (Res.map (\(o : OptedOptions) -> o.opt) (optedSet (optedDefaults ()) "speed" "1")) (Err "opted has no option `speed`: it has `opt`, `strict`, `dest`, `flags`") "an option there is not"
+    first = buildOpted "release" V.empty app
+    l = assertEq (first, counted app "app", readToString (Path.joinAll #[app, "target", "release", "link", "program"])) (True, "", Ok "O2/main.toy") "built as release, under its own directory, and linked"
+    again = buildOpted "release" (V.fromList #[("strict", "false")]) app
+    m = assertEq (again, Res.withDefault "" (readToString (Path.joinAll #[app, "target", "release", "units", "app", "count"]))) (True, "x") "an option nothing depends on compiles nothing again"
+    other = buildOpted "release" (V.fromList #[("opt", "O0")]) app
+    n = assertEq (other, Res.withDefault "" (readToString (Path.joinAll #[app, "target", "release", "units", "app", "count"])), readToString (Path.joinAll #[app, "target", "release", "link", "program"])) (True, "xx", Ok "O0/main.toy") "one compiling depends on compiles it again, and links again"
+  in assertEq (buildOpted "fast" V.empty app) False "a profile the build does not have"
+
+-- A unit whose manifest names what it depends on as names beside it, whose
+-- sources are under `src/`, and which is compiled a part at a time.
+depsOfUnit : String -> String -> String -> Result String (Vector String) ! Runtime
+depsOfUnit root dir text = Ok (V.map (\(l : String) -> Path.join (M.withDefault "." (Path.parent dir)) (S.trim l)) (V.filter (\(l : String) -> not (S.isEmpty (S.trim l))) (V.fromList (S.lines text))))
+
+filesOfUnit : String -> Vector String ! Runtime
+filesOfUnit dir = V.map (\(f : String) -> Path.joinAll #[dir, "src", f]) (V.fromList (Res.withDefault Nil (readDir (Path.join dir "src"))))
+
+saltOfCompiler : () -> String
+saltOfCompiler u = "toy 1"
+
+importsOf : Vector (String, String) -> Vector (String, Vector String) ! Building
+importsOf texts = V.map (\(t : (String, String)) -> (fst t, V.concatMap (\(w : String) -> if S.startsWith "use:" w then V.singleton (S.drop w 4) else V.empty) (V.fromList (S.split " " (snd t))))) texts
+
+compilePartOf : Part String String -> Result String String ! Building
+compilePartOf x = Ok (S.join "+" (V.toList (V.map (\(s : (String, String)) -> Path.fileName (fst s)) (partSources x))))
+
+assembleParts : Given String -> Vector String -> Result String String ! Building
+assembleParts g ps = Ok (S.join " | " (V.toList ps))
+
+make! {
+  Parted "parted"
+  | sources = ".toy"
+  | manifest = "Unit"
+  | dependencies = depsOfUnit
+  | files = filesOfUnit
+  | salt = saltOfCompiler
+  | parallel = false
+  | parts = importsOf
+  | compilePart = compilePartOf
+  | assemble = assembleParts
+}
+
+@test
+aBuildInPartsReadsItsOwnManifestsAndSources : () -> () ! Runtime
+aBuildInPartsReadsItsOwnManifestsAndSources u =
+  let
+    top = "target/make-parted"
+    z = removeDirAll top
+    app = Path.join top "app"
+    lib = Path.join top "lib"
+    a = createDirAll (Path.join app "src")
+    b = createDirAll (Path.join lib "src")
+    c = writeString (Path.join app "Unit") "lib\n"
+    d = writeString (Path.joinAll #[app, "src", "a.toy"]) "use:src/b.toy"
+    e = writeString (Path.joinAll #[app, "src", "b.toy"]) "x"
+    f = writeString (Path.join lib "Unit") ""
+    g = writeString (Path.joinAll #[lib, "src", "c.toy"]) "y"
+    built = buildParted app
+  in assertEq (built, importedBy app) (True, Ok (V.fromList #[(lib, "c.toy")])) "built, and what the app was compiled from is the lib's interface"
+
+importedBy : String -> Result String (Vector (String, String)) ! Runtime
+importedBy app = case (givenParted app app : Result String (Given String)) of
+  Ok g -> Ok (unitImports g)
+  Err e -> Err e
+
+-- Checked only to build: a build with a lock file, and overrides and pinned.
+depsLocked : String -> String -> String -> Result String (Vector Lingua.Resolve.Dep) ! Runtime
+depsLocked root dir text = Ok V.empty
+
+overridesOf : String -> String -> String -> String -> Vector (String, String)
+overridesOf root dir manifest profile = V.singleton ("opt", "O2")
+
+pinnedOf : String -> String -> String -> String -> Vector (String, String)
+pinnedOf root dir manifest profile = V.empty
+
+make! {
+  Locked "locked"
+  | sources = ".toy"
+  | manifest = "Unit"
+  | compile = compileOpted2
+  | dependencies = depsLocked
+  | lock = "Toy.lock"
+  | cacheEnv = "TOY_HOME"
+  | overrides = overridesOf
+  | pinned = pinnedOf
+  | options {
+      opt : O0 | O1 | O2 = O1 "how hard to optimise"
+    }
+}
+
+compileOpted2 : LockedOptions -> Given String -> Result String String ! Building
+compileOpted2 o g = Ok (debug o.opt)
+
+@test
+overridesComeBeforeWhatABuildIsTold : () -> () ! Runtime
+overridesComeBeforeWhatABuildIsTold u =
+  assertEq (Res.map (\(o : LockedOptions) -> o.opt) (linguaLocked_resolve "." (lockedDefaults ()) "debug" V.empty "." "")) (Ok LockedOpt.O2) "the unit's own options over the profile's"
+
+-- Several roots in one home: every unit they reach built once, kept in the
+-- home's `target`, which is no unit itself.
+@test
+severalRootsAreOneGraphKeptInTheirHome : () -> () ! Runtime
+severalRootsAreOneGraphKeptInTheirHome u =
+  let
+    home = "target/make-home"
+    z = removeDirAll home
+    one = Path.join home "one"
+    two = Path.join home "two"
+    lib = Path.join home "lib"
+    a = createDirAll one
+    b = createDirAll two
+    c = createDirAll lib
+    d = writeString (Path.join one "Unit") "../lib\n"
+    e = writeString (Path.join one "one.toy") "one"
+    f = writeString (Path.join two "Unit") "../lib\n"
+    g = writeString (Path.join two "two.toy") "two"
+    h = writeString (Path.join lib "Unit") ""
+    i = writeString (Path.join lib "lib.toy") "lib"
+    built = buildToyIn home (V.fromList #[one, two])
+    -- A unit is named for its path from the home's parent.
+    j = assertEq (built, counted home "make-home_one", counted home "make-home_two", counted home "make-home_lib") (True, "x", "x", "x") "each unit once, the one both reach too"
+    again = buildToyIn home (V.fromList #[two])
+  in assertEq (again, counted home "make-home_one", counted home "make-home_lib") (True, "x", "x") "one of the roots: nothing compiled again, and what the other built is kept"

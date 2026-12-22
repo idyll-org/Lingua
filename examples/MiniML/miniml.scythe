@@ -1,0 +1,31 @@
+-- MiniML's tokens: `src/Tokens.idl` is written from this by Scythe's
+-- generator. Whitespace and `--` comments are tokens -- no `@skip` -- so the
+-- tree keeps them, and every program comes back byte for byte.
+@derive(Lexer)
+@pub data Token
+  = @regex("[ \t\r\n]+") Whitespace
+  | @regex("--[^\n]*") Comment
+  | @token("let") Let
+  | @token("rec") Rec
+  | @token("in") In
+  | @token("fun") Fun
+  | @token("if") If
+  | @token("then") Then
+  | @token("else") Else
+  | @token("true") True
+  | @token("false") False
+  | @token("(") LParen
+  | @token(")") RParen
+  | @token("->") Arrow
+  | @token("=") Equals
+  | @token("==") EqEq
+  | @token("<=") Le
+  | @token(">=") Ge
+  | @token("<") Lt
+  | @token(">") Gt
+  | @token("+") Plus
+  | @token("-") Minus
+  | @token("*") Star
+  | @token("/") Slash
+  | @regex("[0-9]+") Number String
+  | @regex("[a-zA-Z_][a-zA-Z0-9_]*") Ident String

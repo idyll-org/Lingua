@@ -1,0 +1,190 @@
+-- MiniML's prompt (`repl!`), over the compiler's session (the original's
+-- `Editor`, its prompt half), and a mode of its own a command enters; and
+-- tests of the prompt, given keys. What is typed is file 0 of the session,
+-- coloured by the session's server (`Server.idl`'s `lsp!`).
+
+use Std.Collections.Vector as V
+use Std.Collections.Vector (Vector)
+use Std.String as S
+use Std.Exn (Exn, toResult)
+use Std.Bool (not)
+use Std.Tuple (snd)
+use Std.Test (assertEq)
+use Std.Console (withOutput)
+use Std.Terminal as T
+use Std.Terminal (Event, Key, Code)
+use Std.Char as C
+use Lingua.Query (Db, QueryError)
+use Lingua.Repl (Reply)
+use Lingua.ReplMacro (repl)
+use Lingua.Diagnostic (renderAll)
+use MiniLanguage.Work
+use MiniLanguage.Server (tokensServer)
+
+repl! {
+  pub Prompt "miniml" for Session
+    | text = setSessionSource
+    | eval = shownIn
+    | commands = promptCommands
+    | modes = promptModes
+    | prompt = "> "
+    | history = ".miniml_history"
+}
+
+-- A mode (`repl!` written `for Session mode`): a prompt of its own, entered
+-- with `:scratch`, where each entry is run as at the prompt, and `:keep`
+-- leaves it, handing the last entry back to begin the next line below.
+repl! {
+  Scratch "scratch" for Session mode
+    | text = setSessionSource
+    | eval = keptIn
+    | commands = scratchCommands
+    | start = scratchStarted
+    | status = scratchStatus
+    | prompt = "scratch> "
+}
+
+promptModes : Vector (String, Db SessionKey SessionValue -> String -> Maybe String ! PromptEffects)
+promptModes = V.fromList #[("scratch", modeScratch)]
+
+-- A query's answer, or `fallback` if it has none: an input never set.
+answered : {a : Type} -> a -> (() -> a ! {Thread, Mut, Div, Exn (QueryError SessionKey)}) -> a ! {Thread, Mut, Div}
+answered fallback act = case toResult act of
+  Ok x -> x
+  Err _ -> fallback
+
+-- What entering a program prints: its value and type, or its diagnostics
+-- drawn against it.
+shownIn : Db SessionKey SessionValue -> Int -> String ! {Thread, Mut, Div}
+shownIn db file = case toResult (\(u : ()) -> sessionResult db file) of
+  Ok (Ok out) -> out
+  Ok (Err ds) -> renderAll "input.ml" (answered "" (\(v : ()) -> sessionSource db file)) ds
+  Err e -> "miniml: a query could not be answered"
+
+-- What the mode keeps between lines goes in an input of the database: the
+-- last entry, as file 99. The entry being typed is file 0.
+keptFile : Int
+keptFile = 99
+
+keptIn : Db SessionKey SessionValue -> Int -> String ! {Thread, Mut, Div}
+keptIn db file =
+  let
+    u = setSessionSource db keptFile (answered "" (\(v : ()) -> sessionSource db file))
+  in shownIn db file
+
+scratchStarted : Db SessionKey SessionValue -> String -> String
+scratchStarted db arg = if S.isEmpty arg then "scratch: try things, and :keep the last" else "scratch: ${arg}"
+
+scratchStatus : Db SessionKey SessionValue -> Int -> String
+scratchStatus db file = "-- scratch --"
+
+scratchCommands : Vector (String, String, String, Db SessionKey SessionValue -> String -> Reply ! ScratchEffects)
+scratchCommands = V.fromList #[("keep", "", "leave, with the last entry for the line below", keepLast), ("drop", "", "leave, with nothing", dropAll)]
+
+keepLast : (db : [] Db SessionKey SessionValue) -> (rest : [] String) -> Reply ! ScratchEffects
+keepLast db rest = Reply.Back (answered "" (\(u : ()) -> sessionSource db keptFile))
+
+dropAll : (db : [] Db SessionKey SessionValue) -> (rest : [] String) -> Reply ! ScratchEffects
+dropAll db rest = Reply.Leave ""
+
+-- MiniML's own lines at the prompt: `:type`, what an expression is without
+-- running it, `:try`, which enters one to see, and `:scratch`.
+promptCommands : Vector (String, String, String, Db SessionKey SessionValue -> String -> Reply ! PromptEffects)
+promptCommands = V.fromList #[("type", "EXPR", "what an expression is, without running it", typeOfEntry), ("try", "", "enter an example", tryOne), ("scratch", "[NOTE]", "try things in a scratch prompt", scratchOne)]
+
+typeOfEntry : (db : [] Db SessionKey SessionValue) -> (rest : [] String) -> Reply ! PromptEffects
+typeOfEntry db rest =
+  let
+    u = setSessionSource db 0 rest
+  in case toResult (\(v : ()) -> sessionTyped db 0) of
+    Ok (Ok t) -> Reply.Said "${rest} : ${t}"
+    Ok (Err ds) -> Reply.Said (renderAll "input.ml" rest ds)
+    Err e -> Reply.Said "miniml: a query could not be answered"
+
+tryOne : (db : [] Db SessionKey SessionValue) -> (rest : [] String) -> Reply ! PromptEffects
+tryOne db rest = Reply.Entry "let double = fun x -> x + x in double 21"
+
+scratchOne : (db : [] Db SessionKey SessionValue) -> (rest : [] String) -> Reply ! PromptEffects
+scratchOne db rest = Reply.Mode "scratch" rest
+
+-- --- tests: the prompt, given keys -------------------------------------------
+
+charKey : Char -> Key
+charKey c = T.key (Code.Character (C.toString c))
+
+typing : String -> Vector Key
+typing text = V.map charKey (V.fromList (S.chars text))
+
+enter : Vector Key
+enter = V.singleton (T.key Code.Enter)
+
+pressed : Key -> Event
+pressed k = Event.Pressed k
+
+-- What the prompt writes, given `keys` and then no more.
+prompted : Vector Key -> String ! {Console, Fs, Mut, Thread, Div}
+prompted keys =
+  let
+    out = snd (withOutput (\(u : ()) -> T.withEvents (V.map pressed keys) (\(v : ()) -> runPrompt ())))
+    w = removeFile ".miniml_history"
+  in out
+
+@test
+anEntryIsEvaluatedWhenItIsEntered : () -> () ! {Test, Console, Fs, Mut, Thread, Div}
+anEntryIsEvaluatedWhenItIsEntered u =
+  assertEq (S.contains "\n\r3 : Int\n" (prompted (V.append (typing "1 + 2") enter))) True "its value and type, on a line of their own"
+
+@test
+aWrongEntryIsEnteredAndSaidToBeWrong : () -> () ! {Test, Console, Fs, Mut, Thread, Div}
+aWrongEntryIsEnteredAndSaidToBeWrong u =
+  assertEq (S.contains "cannot unify" (prompted (V.append (typing "1 + true") enter))) True "an error inside it is not something to go on from"
+
+@test
+aThemeIsChosenAtThePrompt : () -> () ! {Test, Console, Fs, Mut, Thread, Div}
+aThemeIsChosenAtThePrompt u =
+  -- `:theme quiet` is for the prompt, not MiniML: it is not evaluated, and
+  -- what is typed after it is shown as that theme shows it -- a number
+  -- magenta, where it was orange.
+  let
+    out = prompted (V.concat (V.fromList #[typing "12", enter, typing ":theme quiet", enter, typing "34", enter]))
+    a = assertEq (S.contains "\u001b[38;5;215m12\u001b[0m" out) True "before, as the first theme has a number"
+    b = assertEq (S.contains "\u001b[35m34\u001b[0m" out) True "after, as `quiet` has it"
+  in assertEq (S.contains "34 : Int" out and not (S.contains "Error" out)) True "and the line that chose it was no program"
+
+@test
+aCommandOfTheLanguagesIsRunWithTheRestOfItsLine : () -> () ! {Test, Console, Fs, Mut, Thread, Div}
+aCommandOfTheLanguagesIsRunWithTheRestOfItsLine u =
+  let
+    out = prompted (V.append (typing ":type 1 + 2") enter)
+  in assertEq (S.contains "1 + 2 : Int\n" out and not (S.contains "3 : Int" out)) True "what it is, and it was not run"
+
+@test
+aCommandMayEnterAnEntry : () -> () ! {Test, Console, Fs, Mut, Thread, Div}
+aCommandMayEnterAnEntry u =
+  assertEq (S.contains "42 : Int\n" (prompted (V.append (typing ":try") enter))) True "what `:try` enters is evaluated as if it had been typed"
+
+@test
+helpSaysTheLanguagesCommandsAndThePromptsOwn : () -> () ! {Test, Console, Fs, Mut, Thread, Div}
+helpSaysTheLanguagesCommandsAndThePromptsOwn u =
+  let
+    out = prompted (V.append (typing ":help") enter)
+  in assertEq (S.contains ":type EXPR" out and S.contains ":theme [NAME]" out and S.contains ":quit" out) True "each with what is written after it"
+
+@test
+quitEndsThePrompt : () -> () ! {Test, Console, Fs, Mut, Thread, Div}
+quitEndsThePrompt u =
+  assertEq (S.contains "12 : Int" (prompted (V.concat (V.fromList #[typing ":quit", enter, typing "12", enter])))) False "what is typed after it is not read"
+
+@test
+tabCompletesACommandAtThePrompt : () -> () ! {Test, Console, Fs, Mut, Thread, Div}
+tabCompletesACommandAtThePrompt u =
+  assertEq (S.contains "7 : Int\n" (prompted (V.concat (V.fromList #[typing ":ty", V.singleton (T.key Code.Tab), typing " 7", enter])))) True "`:ty`, Tab, is `:type`"
+
+@test
+aModeIsEnteredWorkedInAndLeftWithWhatItKept : () -> () ! {Test, Console, Fs, Mut, Thread, Div}
+aModeIsEnteredWorkedInAndLeftWithWhatItKept u =
+  let
+    out = prompted (V.concat (V.fromList #[typing ":scratch", enter, typing "40 + 1", enter, typing "40 + 2", enter, typing ":keep", enter, enter]))
+    a = assertEq (S.contains "scratch: try things" out and S.contains "-- scratch --" out) True "it says it began, and shows its status above its lines"
+    b = assertEq (S.contains "41 : Int" out) True "what is entered in it is run"
+  in assertEq (S.contains "scratch> " out and V.len (V.fromList (S.split "42 : Int" out)) == 3) True "under its own prompt; and what it kept begins the next line below, entered there too"

@@ -1,0 +1,103 @@
+-- MiniML's command line: `check`, `run`, `repl`, `demo`, `build`, `lsp`,
+-- `debug`, `bench`, with their flags and help, a completion script, and
+-- their mistakes drawn (`cli!`).
+
+use Std.Collections.Vector as V
+use Std.Collections.Vector (Vector)
+use Std.Collections.List as L
+use Std.Maybe as M
+use Std.String as S
+use Std.Test (assertEq)
+use Lingua.CliMacro (cli)
+use Lingua.Cli (Asked)
+use Lingua.Cli.Asked.*
+use Lingua.Diagnostic (message, renderAll)
+
+cli! {
+  pub Cli "miniml" "MiniML, typed and run by a compiler written with Lingua"
+    | check "Type-check each file and say its type" { files : [String] "the files to check" }
+    | run "Run a program and say its value and type" { file : String "the program" }
+    | repl "Type and run each line of standard input" {}
+    | demo "Type and run a few programs" {}
+    | build "Build a unit and every unit it depends on" {
+      root : Maybe String "the unit's directory; this one if none is given"
+    }
+    | lsp "Be a language server, on standard input and output" {}
+    | debug "Be a debug adapter, on standard input and output" {}
+    | bench "Time each phase of the compiler on a generated program" {
+      lines : Maybe String "how many lets; 2000 if none is given"
+    }
+}
+
+-- --- tests -------------------------------------------------------------------
+
+asked : Vector String -> String
+asked args = case askCli args of
+  Ok (Cli.Check r) -> "check ${S.join " " (V.toList r.files)}"
+  Ok (Cli.Run r) -> "run ${r.file}"
+  Ok Cli.Repl -> "repl"
+  Ok Cli.Demo -> "demo"
+  Ok (Cli.Build r) -> "build ${M.withDefault "." r.root}"
+  Ok Cli.Lsp -> "lsp"
+  Ok Cli.Debug -> "debug"
+  Ok (Cli.Bench _) -> "bench"
+  Err (Help h) -> M.withDefault "" (L.head (S.split "\n" h))
+  Err (Complete c) -> "completions"
+  Err (Wrong d line) -> message d
+  Err (Ran _ _) -> "?"
+
+askedAll : List (List String) -> Vector String
+askedAll lines = V.fromList (L.map (\(l : List String) -> asked (V.fromList l)) lines)
+
+@test
+aCommandIsReadIntoItsConstructor : () -> () ! Test
+aCommandIsReadIntoItsConstructor u =
+  assertEq
+    (askedAll #[#["check", "a.ml", "b.ml"], #["run", "a.ml"], #["repl"], #["check"]])
+    (V.fromList #["check a.ml b.ml", "run a.ml", "repl", "check "])
+    "each command, its fields filled"
+
+@test
+helpIsAskedForAndGiven : () -> () ! Test
+helpIsAskedForAndGiven u =
+  assertEq
+    (askedAll #[Nil, #["help"], #["--help"], #["help", "run"], #["run", "--help"]])
+    (V.fromList #[
+      "miniml -- MiniML, typed and run by a compiler written with Lingua",
+      "miniml -- MiniML, typed and run by a compiler written with Lingua",
+      "miniml -- MiniML, typed and run by a compiler written with Lingua",
+      "miniml run -- Run a program and say its value and type",
+      "miniml run -- Run a program and say its value and type"
+    ])
+    "the program's help, or the command's"
+
+@test
+aMistakeIsSaidWhereItIs : () -> () ! Test
+aMistakeIsSaidWhereItIs u =
+  let
+    _ = assertEq
+      (askedAll #[#["chek", "a.ml"], #["run"], #["run", "a.ml", "b.ml"], #["run", "--fast", "a.ml"], #["completions", "fish"]])
+      (V.fromList #[
+        "there is no command `chek`",
+        "`run` needs <file>",
+        "`run` takes nothing more",
+        "`run` has no flag `--fast`",
+        "there are no completions for `fish`"
+      ])
+      "each mistake"
+  in case askCli (V.fromList #["run", "--fast", "a.ml"]) of
+    Err (Wrong d line) -> assertEq
+      (renderAll "command line" line (V.singleton d))
+      "Error: `run` has no flag `--fast`\n   ╭─[ command line:1:12 ]\n   │\n 1 │ miniml run --fast a.ml\n   │            ───┬──  \n   │               ╰──── `run` has no flag `--fast`\n   │ \n   │ Note: `run` takes no flags\n───╯\n"
+      "drawn under the flag"
+    _ -> assertEq True False "a mistake"
+
+@test
+aCompletionScriptNamesTheCommands : () -> () ! Test
+aCompletionScriptNamesTheCommands u =
+  case askCli (V.fromList #["completions", "bash"]) of
+    Err (Complete script) -> assertEq
+      (S.contains "compgen -W \"check run repl demo build lsp debug bench help completions\"" script)
+      True
+      script
+    _ -> assertEq True False "a script"

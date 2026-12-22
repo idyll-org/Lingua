@@ -220,9 +220,14 @@ quoted s = "\"${S.concatAll (L.map escapeByte (S.chars s))}\""
 escapeByte : Char -> String
 escapeByte c = if c == '"' then "\\\"" else if c == '\\' then "\\\\" else if c == '$' then "\\$" else charString c
 
+-- A kind as its `Display` writes it: `syntax!` keeps a token's kind as its
+-- constructor (`TokenWhitespace`) and displays it by the token's name.
+displayedKind : String -> String
+displayedKind k = if S.startsWith "Token" k then S.drop k 5 else k
+
 formatCode : String -> String -> String -> Int -> Int -> Vector String -> List String -> List Piece
 formatCode pub name grammar unit width trivia rules =
   let
     vec = "Std.Collections.Vector"
-    triviaNames = S.join ", " (V.toList (V.map quoted (V.pushBack trivia "Unknown")))
+    triviaNames = S.join ", " (V.toList (V.map quoted (V.pushBack (V.map displayedKind trivia) "Unknown")))
   in Text "lingua${name}_style : Lingua.Format.Style ${grammar}\nlingua${name}_style = Lingua.Format.style ${showInt unit} ${showInt width} (\\(k : ${grammar}) -> display k) (\\(k : ${grammar}) -> ${vec}.any (\\(t : String) -> t == display k) (${vec}.fromList #[${triviaNames}])) (${vec}.fromList #[${S.join ", " rules}])\n${pub}format${name} : Lingua.Green.Green ${grammar} -> String\nformat${name} g = Lingua.Format.${if width > 0 then "layout" else "reindent"} lingua${name}_style g\n${pub}format${name}Within : Int -> Lingua.Green.Green ${grammar} -> String\nformat${name}Within width g = Lingua.Format.formatWithin lingua${name}_style width g\n${pub}indent${name} : Lingua.Green.Green ${grammar} -> String\nindent${name} g = Lingua.Format.continuation lingua${name}_style g" :: Nil

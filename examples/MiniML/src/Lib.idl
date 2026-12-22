@@ -1,0 +1,50 @@
+-- MiniML with Lingua: a toy ML -- integers, booleans, `fun`, application,
+-- `let`, `let rec`, `if` and arithmetic -- written as its specification, a
+-- module each:
+--
+--   Syntax     the tokens (`Tokens`, from `miniml.scythe`), an ungrammar the
+--              parser, a lossless tree and a typed AST are written from
+--              (`syntax!`), `Surface`, the language the grammar implies
+--              (`lang!`), and how a program is set out (`format!`)
+--   Names      resolution, the first pass: every name becomes the id of its
+--              binder -- the scope carried down as the pass's context, and
+--              what is known about each binder written to a side table as it
+--              goes (`Lingua.Table`)
+--   Desugar    `Core`, declared as what changes (`lang!`), and the pass to
+--              it, only its cases (`pass!`)
+--   Types      the type an expression ends up with, and how it is written
+--   Typing     (the original's `Infer`) Algorithm J as an elaboration: a pass from `Core` to
+--              `Inferring`, the same program with the type of every
+--              expression written on it, and one to `Typed`
+--   Eval       running a program
+--   Work       (the original's `Compiler`) a database of queries: a file's text in, its type and value
+--              out, each step remembered (`database!`)
+--   Main       the command line (`cli!`)
+--   Tool       a compiler's command line, with all `cli!` can say
+--   Editor     what the language server answers, over the session
+--   Server     the language server (`lsp!`)
+--   Prompt     the prompt (`repl!`), and a mode
+
+@pub
+use MiniLanguage.Tokens
+
+@pub
+use MiniLanguage.Syntax
+
+@pub
+use MiniLanguage.Names
+
+@pub
+use MiniLanguage.Desugar
+
+@pub
+use MiniLanguage.Types
+
+@pub
+use MiniLanguage.Typing
+
+@pub
+use MiniLanguage.Eval
+
+@pub
+use MiniLanguage.Work

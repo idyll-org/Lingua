@@ -4,13 +4,15 @@ Compilers written as their specification, in Idyll.
 
 > **This port is in progress.** The runtime that generated compilers stand on
 > -- the lossless trees, the parser and tree builder, lookahead, rewriting,
-> languages' tables, diagnostics, the query database, the language server,
-> the debug adapter, the prompt, the command line and the formatter -- is
-> ported, with the original's tests. So are the macros that write a compiler
-> from its declaration: `syntax!`, `lang!`, `pass!`, `database!`, `cli!`,
-> `mcp!`, `format!`, `repl!`, `lsp!` and `dap!`, on Idyll's macro layer.
-> Not yet: the build (`Lingua.Make`), the MiniML example and the guides in
-> `docs/`.
+> languages' tables, diagnostics, the query database, the language server's
+> parts, the prompt, the command line, the formatter and the build -- is
+> ported, with the original's tests, and so are the macros that write a
+> compiler from its declaration: `syntax!`, `lang!`, `pass!`, `database!`,
+> `cli!`, `mcp!`, `format!`, `repl!`, `lsp!`, `dap!` and `make!` (below).
+> What Idyll changes in what they write is in
+> [docs/DESIGN.md](docs/DESIGN.md#this-port-what-idyll-changes). The MiniML
+> example (`examples/MiniML`) is partly ported: its units, block layout and
+> debugger parts, and some of its editor's, are still to come.
 >
 > It needs `Std.Terminal`, `Std.Net`, `Std.Tls` and `Std.Http`, which come
 > with Idyll pull request #87, and Idyll's macro layer (`Std.Macro`).
@@ -20,6 +22,14 @@ lingua writes the parser from it and gives back a lossless tree -- every byte
 of the input, whitespace and comments included, and every error where it
 belongs. Intermediate languages and the passes between them come next, as
 declarations, with the plumbing generated.
+
+The guides are in [docs/](docs/README.md): [the design](docs/DESIGN.md), and
+one for each macro -- [languages](docs/languages.md), [passes](docs/passes.md),
+[queries and drivers](docs/drivers.md), [the build](docs/build.md),
+[the command line](docs/cli.md), [the language server](docs/server.md),
+[highlighting](docs/highlighting.md), [the debugger](docs/debugger.md),
+[the prompt](docs/repl.md), [the formatter](docs/format.md) and
+[tools for agents](docs/mcp.md).
 
 ## AI disclosure
 
@@ -86,6 +96,13 @@ that in mind.
   what a call passes through -- a type, a body -- reaches what the macro
   writes as the tokens the caller wrote, each where it was written, so an
   error in it is said there.
+- **`syntax!`, `lang!` and `pass!`** (`Lingua.Macros`), a grammar, the
+  languages after it and the passes between them, declared: `syntax!` writes
+  the parser, the kinds and the typed tree's readers; `lang!` a language's
+  tables (or, extending a grammar's, its trees) with a pattern macro per
+  production; `pass!` a function per sort, with only the cases that change
+  something written (see `examples/Calc`, [docs/languages.md](docs/languages.md)
+  and [docs/passes.md](docs/passes.md)).
 - **`database!`** (`Lingua.Database`), a compiler's queries declared -- each
   an input or a query with its body -- and written where the call is as a
   module's worth of code over `Lingua.Query` (see `examples/Session`):
@@ -144,6 +161,25 @@ that in mind.
   `reindent` only sets lines in, and `continuation` says what the next line
   of an unfinished entry opens with. Comments and blank lines are kept, and a
   node no rule is for is written as it was.
+- **`make!`** (`Lingua.MakeMacro`) and **`Lingua.Make`**, a build over
+  compilation units: the graph of units from their manifests, each unit
+  compiled on a thread of its own as soon as what it depends on is done (or
+  in turn), and again only when its sources or an interface it read changed;
+  options and profiles, units compiled a part at a time, a link, several
+  roots in one place, and dependencies fetched with a lock file. A compiler
+  reads and writes through `Lingua.Make.Files`, held to its unit's sources
+  and its own directory (see `examples/Build` and [docs/build.md](docs/build.md)):
+
+  ```idris
+  use Lingua.MakeMacro (make)
+
+  make! {
+    pub Toy "toy"
+    | sources = ".toy"
+    | manifest = "Unit"
+    | compile = compileUnit
+  }
+  ```
 - **`Lingua.Resolve`**, versions, requirements and lock files as Idyll's own
   driver reads and writes them, and dependencies that are git repositories:
   fetched into a shared cache, checked out at a branch, a tag, a commit or
@@ -154,9 +190,12 @@ that in mind.
 ## Waiting on Idyll
 
 Parts of the original that cannot be written with the same behaviour on
-today's Idyll, and are left out until Idyll has what they need:
-
-- The build (`Lingua.Make`): not ported yet.
+today's Idyll, and are left out until Idyll has what they need: pattern
+synonyms over a tree (readers stand for them), modules inside a module
+(`with modules`), compact regions (what crosses threads is copied), and a
+handler that can look at the paths the prelude's `Fs` is asked for (the
+build's compilers use `Lingua.Make.Files`). See
+[docs/DESIGN.md](docs/DESIGN.md#this-port-what-idyll-changes).
 
 ## Building
 

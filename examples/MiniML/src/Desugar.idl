@@ -1,0 +1,82 @@
+-- The language inference and evaluation read, `Core`, and the pass from
+-- `Resolved` to it -- declared as what changes (`lang!`), and the pass as only
+-- its cases (`pass!`). Every name is an id by now (`Names`).
+
+use Lingua.Macros (lang, pass)
+use Lingua.Diagnostic (Report, Diagnostic, errorAt, withNote, say)
+use Lingua.Lang (Meta)
+use MiniLanguage.Syntax
+use MiniLanguage.Names
+use Std.Collections.Vector as V
+use Std.Collections.Vector (Vector)
+use Std.String as S
+use Std.Maybe as M
+
+-- The one inference and evaluation read: every function takes one argument,
+-- an operator is a primitive, and a literal is its value. A variable, a
+-- parameter and what a `let` binds are ids.
+lang! {
+  pub Core extends Resolved with modules
+  Expr - Atom
+  Expr - App
+  Expr - Bin
+  Expr - Lam
+  Expr - Let
+  Expr + Int { value : Int }
+  Expr + Bool { value : Bool }
+  Expr + Var { id : Int }
+  Expr + App { func : Expr, arg : Expr }
+  Expr + Prim { op : String, args : Vector Expr }
+  Expr + Lam { param : Int, body : Expr }
+  Expr + Let { id : Int, value : Expr, body : Expr }
+  Expr + LetRec { id : Int, param : Int, value : Expr, body : Expr }
+}
+
+-- `fun x y -> e` is `fun x -> fun y -> e`, and `let f x = e` binds
+-- `fun x -> e`; `let rec f x y = e` is recursive in `f`, taking `x`. `if` is
+-- copied. A `let rec` with nothing to take is reported where it is -- `here`
+-- -- and read as a `let`, so the rest of the program is still checked. An
+-- atom is the expression it is, read off the source (`raw`) and written as
+-- one.
+pass! {
+  pub desugar : Resolved -> Core ! Report
+    | Atom { raw atom } -> atomExpr src atom
+    | App { func, raw arg } -> App { func, arg = atomExpr src arg }
+    | Bin { lhs, op, rhs } -> Prim { op, args = V.fromList #[lhs, rhs] }
+    | Lam { params, body } -> lambdas here params body
+    | Let { recursive, id, params, value, body } ->
+        (case (recursive, V.get params 0) of {
+           (True, Just first) -> LetRec { id, param = first, value = lambdas here (V.drop params 1) value, body };
+           (True, Nothing) -> (let u = say (needsAnArgument here) in Let { id, value, body });
+           _ -> Let { id, value = lambdas here params value, body } })
+}
+
+needsAnArgument : Meta -> Diagnostic
+needsAnArgument at =
+  withNote
+    "a recursive value that is not a function has nothing to stand on: write `let rec f x = …`"
+    (errorAt at "`let rec` needs an argument")
+
+-- `fun` of each of `params` in turn, around `body`: each where the node that
+-- took them was, `at`.
+lambdas : Meta -> Vector Int -> CoreExpr -> CoreExpr ! CoreWriting
+lambdas at params body = V.foldr (\(p : Int) (acc : CoreExpr) -> newCoreExprLam at p acc) body params
+
+-- An atom, as the expression it is: read off the source's atom, and written
+-- where it was.
+@terminating
+atomExpr : ResolvedArena -> ResolvedAtom -> CoreExpr ! {Report, CoreWriting}
+atomExpr src a =
+  let
+    s = resolvedStart src a
+    e = resolvedEnd src a
+  in case kindResolvedAtom src a of
+    ResolvedAtomKind.Literal -> newCoreExprIntSpan s e (M.withDefault 0 (S.toInt (resolvedAtomLiteralNumber src a)))
+    ResolvedAtomKind.BoolLit -> newCoreExprBoolSpan s e (resolvedAtomBoolLitValue src a == "true")
+    ResolvedAtomKind.NameRef -> newCoreExprVarSpan s e (resolvedAtomNameRefId src a)
+    ResolvedAtomKind.Paren -> desugarExpr src (resolvedAtomParenExpr src a)
+
+-- The expression a program is.
+@pub
+programExpr : CoreProgram -> CoreExpr
+programExpr p = coreFileExpr (coreArena p) (coreRoot p)

@@ -1,0 +1,338 @@
+-- MiniML's syntax: its tokens (`Tokens.idl`, written by Scythe's generator
+-- from `miniml.scythe`), the grammar Lingua makes a parser, a lossless tree
+-- and a typed AST of (`syntax!`), the language the grammar implies
+-- (`lang!`), and how a program is set out (`format!`).
+
+use Lingua.Macros (syntax, lang)
+use Lingua.FormatMacro (format)
+use MiniLanguage.Tokens (Token, foldToken)
+use Lingua.Green (Green, dump, text)
+use Std.Collections.Vector as V
+use Std.Collections.Vector (Vector)
+use Std.String as S
+use Std.Tuple (fst, snd)
+use Std.Test (assertEq)
+
+-- Application is two operands side by side: an atom after an expression is
+-- an argument to it. So `f x y` is `(f x) y`, and `f x + 1` is `(f x) + 1` --
+-- the argument is one atom, and binds tighter than any operator.
+syntax! {
+  pub Mini
+  lexer Token
+  trivia { Whitespace, Comment }
+  tokens {
+    "let" = Let,
+    "rec" = Rec,
+    "in" = In,
+    "fun" = Fun,
+    "if" = If,
+    "then" = Then,
+    "else" = Else,
+    "true" = True,
+    "false" = False,
+    "(" = LParen,
+    ")" = RParen,
+    "->" = Arrow,
+    "=" = Equals,
+    "==" = EqEq,
+    "<=" = Le,
+    ">=" = Ge,
+    "<" = Lt,
+    ">" = Gt,
+    "+" = Plus,
+    "-" = Minus,
+    "*" = Star,
+    "/" = Slash,
+    "ident" = Ident _,
+    "int_number" = Number _
+  }
+  precedence Expr { left "==" "<=" ">=" "<" ">", left "+" "-", left "*" "/", postfix App }
+  grammar {
+    File = Expr
+
+    Expr = Atom | Lam | Let | If | App | Bin
+
+    App = func:Expr arg:Atom
+    Bin = lhs:Expr op:("==" | "<=" | ">=" | "<" | ">" | "+" | "-" | "*" | "/") rhs:Expr
+
+    Atom = Literal | BoolLit | NameRef | Paren
+    Literal = "int_number"
+    BoolLit = value:("true" | "false")
+    NameRef = "ident"
+    Paren = "(" Expr ")"
+
+    Lam = "fun" params:Param* "->" body:Expr
+    Let = "let" recursive:"rec"? name:Name params:Param* "=" value:Expr "in" body:Expr
+    If = "if" cond:Expr "then" yes:Expr "else" no:Expr
+
+    Name = "ident"
+    Param = "ident"
+  }
+}
+
+-- The language the grammar implies: what name resolution reads.
+lang! { pub Surface from Mini }
+
+-- How MiniML is set out (`format!`): what each rule holds, in the grammar's
+-- order, which of it is a level in, and where it breaks when it does not fit
+-- in the width. A `let`'s value goes after its `=` if it fits and under it
+-- if not, and its body always starts a line; a function's body and an `if`'s
+-- branches go on the line they follow, or under it, a level in.
+-- `formatStyle` lays a program out by it, and `indentStyle` says where the
+-- line after an unfinished one starts.
+format! {
+  pub Style for Mini
+  indent 2
+  width 80
+    | Let = "let" recursive name params "=" group(indent(line value) line "in") newline body
+    | Lam = "fun" params "->" indent(line body)
+    | If = "if" cond indent(line "then" yes) indent(line "else" no)
+    | Paren = "(" indent(cut expr) cut ")"
+}
+
+-- The tree of `input`, drawn.
+@pub
+drawn : String -> String
+drawn input = dump displayMini (fst (parseMini input))
+
+-- --- tests -------------------------------------------------------------------
+
+@test
+everyProgramComesBackByteForByte : () -> () ! Test
+everyProgramComesBackByteForByte u =
+  let
+    _ = assertEq
+      (text (fst (parseMini "let rec f n = f n in f 1 -- loops\n")))
+      "let rec f n = f n in f 1 -- loops\n"
+      "a comment kept"
+  in assertEq (text (fst (parseMini "let x = in (1"))) "let x = in (1" "and a broken one"
+
+-- `f x + 1` is `(f x) + 1`: the argument is an atom, and application binds
+-- tighter than any operator.
+@test
+applicationTakesOneAtom : () -> () ! Test
+applicationTakesOneAtom u =
+  assertEq
+    (V.len (V.filter (\(l : String) -> S.trim l == "App") (V.fromList (S.split "\n" (drawn "f x + 1")))))
+    1
+    "one application, under the `+`"
+
+@test
+aMissingPieceIsAnErrorWhereItWouldBe : () -> () ! Test
+aMissingPieceIsAnErrorWhereItWouldBe u =
+  case parseMini "let x = in 1" of
+    (_, errs) -> assertEq errs (V.fromList #[(8, "expected Expr")]) "at the `in`"
+
+-- The formatter.
+
+-- The same rules in twenty columns, to see them break; and with no width at
+-- all, which only sets lines in and leaves them broken where they were.
+format! {
+  Narrow for Mini
+  indent 2
+  width 20
+    | Let = "let" recursive name params "=" group(indent(line value) line "in") newline body
+    | Lam = "fun" params "->" indent(line body)
+    | If = "if" cond indent(line "then" yes) indent(line "else" no)
+    | Paren = "(" indent(cut expr) cut ")"
+}
+
+format! {
+  Indents for Mini
+  indent 2
+    | Let = "let" recursive name params "=" indent(value) "in" body
+    | Lam = "fun" params "->" indent(body)
+    | If = "if" cond indent("then" yes) indent("else" no)
+    | Paren = "(" indent(expr) ")"
+}
+
+-- An `if` on one line only while it is short, however wide the line may be.
+format! {
+  Short for Mini
+  indent 2
+  width 80
+    | Let = "let" recursive name params "=" group(indent(line value) line "in") newline body
+    | If = group 20("if" cond indent(line "then" yes) indent(line "else" no))
+}
+
+-- An `if`'s branches under its condition, wherever the `if` starts.
+format! {
+  Aligned for Mini
+  indent 2
+  width 20
+    | Lam = "fun" params "->" body
+    | If = "if" align(cond line "then" yes line "else" no)
+}
+
+laidOut : String -> String
+laidOut src = formatStyle (fst (parseMini src))
+
+narrow : String -> String
+narrow src = formatNarrow (fst (parseMini src))
+
+formatted : String -> String
+formatted src = formatIndents (fst (parseMini src))
+
+opens : String -> String
+opens src = indentStyle (fst (parseMini src))
+
+short : String -> String
+short src = formatShort (fst (parseMini src))
+
+within : Int -> String -> String
+within w src = formatStyleWithin w (fst (parseMini src))
+
+-- What was written, without the space between: what laying out must not change.
+written : String -> String
+written src =
+  S.concatAll
+    (V.toList
+      (V.concatMap
+        (\(i : Int) -> let
+          c = S.slice src i (i + 1)
+        in if c == " " or c == "\n" or c == "\t" then V.empty else V.singleton c)
+        (V.range 0 (S.byteLength src))))
+
+@test
+whatFitsGoesOnOneLine : () -> () ! Test
+whatFitsGoesOnOneLine u =
+  assertEq
+    (laidOut "let x =\n1 + 2\nin\n      if x < 3\nthen (\nx\n)\nelse fun y ->\ny\n")
+    "let x = 1 + 2 in\nif x < 3 then (x) else fun y -> y\n"
+    "the value after its `=`, the body on a line of its own, and each of them whole"
+
+@test
+whatDoesNotFitBreaksWhereItsRuleSays : () -> () ! Test
+whatDoesNotFitBreaksWhereItsRuleSays u =
+  let
+    _ = assertEq
+      (narrow "let x = 1 + 2 in if x < 3 then (x) else fun y -> y")
+      "let x = 1 + 2 in\nif x < 3\n  then (x)\n  else fun y -> y"
+      "the `if` breaks before each branch, and each branch still fits"
+  in assertEq
+    (narrow "let total = (first + second + third) in total")
+    "let total =\n  (\n    first + second + third\n  )\nin\ntotal"
+    "the value under its `=`, and the parentheses around what they hold"
+
+@test
+aShortGroupIsOneLineOnlyWhileItIsShort : () -> () ! Test
+aShortGroupIsOneLineOnlyWhileItIsShort u =
+  let
+    _ = assertEq (short "if a then b else c") "if a then b else c" "18 columns: one line"
+  in assertEq
+    (short "if x < 3 then (x) else y")
+    "if x < 3\n  then (x)\n  else y"
+    "24 columns: broken, though 80 would have room for it"
+
+@test
+anAlignedPartIsSetInToWhereItStarts : () -> () ! Test
+anAlignedPartIsSetInToWhereItStarts u =
+  assertEq
+    (formatAligned (fst (parseMini "fun z -> if x < 3 then (x) else y")))
+    "fun z -> if x < 3\n            then (x)\n            else y"
+    "each branch under the condition, not a level in from the line"
+
+@test
+theWidthCanBeGivenWhenItIsLaidOut : () -> () ! Test
+theWidthCanBeGivenWhenItIsLaidOut u =
+  let
+    src = "let x = 1 + 2 in if x < 3 then (x) else fun y -> y"
+    _ = assertEq (within 20 src) (narrow src) "20 columns, as a formatter declared so"
+    _ = assertEq (within 80 src) (laidOut src) "80, as declared"
+  in assertEq
+    (within 0 "let x =\n1 + 2\nin x")
+    "let x =\n  1 + 2\nin x"
+    "and 0 only sets lines in, breaking none"
+
+-- The inner `let` has a body, which starts a line: so the outer value
+-- cannot go on one, and is under its `=`.
+@test
+aNodeBreaksOnlyWhenItDoesNotFit : () -> () ! Test
+aNodeBreaksOnlyWhenItDoesNotFit u =
+  assertEq
+    (laidOut "let x = let y = 1 in y in x")
+    "let x =\n  let y = 1 in\n  y\nin\nx"
+    "a level in, and the `in` back out"
+
+@test
+aCommentKeepsItsLineAndBreaksWhatHoldsIt : () -> () ! Test
+aCommentKeepsItsLineAndBreaksWhatHoldsIt u =
+  assertEq
+    (laidOut "let x = -- note\n1 in x")
+    "let x =\n  -- note\n  1\nin\nx"
+    "the comment before the value, where it was"
+
+layingSources : Vector String
+layingSources =
+  V.fromList #[
+    "let x =\n(1 +\nin x",
+    "let rec f n = if n < 2 then 1 else n * f (n - 1) in f 5 -- five\n",
+    "fun x -> fun y ->\n\n  x  +  y",
+    "if a then",
+    ")(",
+    ""
+  ]
+
+@test
+layingOutChangesOnlyTheSpace : () -> () ! Test
+layingOutChangesOnlyTheSpace u =
+  let
+    srcs = layingSources
+    _ = assertEq
+      (V.map (\(s : String) -> written (narrow s)) srcs)
+      (V.map written srcs)
+      "every token still there, in order, broken program or not"
+  in assertEq
+    (V.map (\(s : String) -> narrow (narrow s)) srcs)
+    (V.map narrow srcs)
+    "and laid out twice is laid out once"
+
+@test
+everyLineIsSetInAsTheRulesSay : () -> () ! Test
+everyLineIsSetInAsTheRulesSay u =
+  assertEq
+    (formatted "let x =\n1 + 2\nin\n      if x < 3\nthen (\nx\n)\nelse fun y ->\ny\n")
+    "let x =\n  1 + 2\nin\nif x < 3\n  then (\n    x\n  )\n  else fun y ->\n    y\n"
+    "a level for the value, the branches, the parentheses and the body"
+
+-- The `let` and the `fun` both begin on the first line: what follows is in
+-- by one level, not two. On lines of their own, by one each.
+@test
+twoNodesBegunOnOneLineAreOneLevel : () -> () ! Test
+twoNodesBegunOnOneLineAreOneLevel u =
+  let
+    _ = assertEq
+      (formatted "let f = fun y ->\ny + 1\nin f 2")
+      "let f = fun y ->\n  y + 1\nin f 2"
+      "one line, one level"
+  in assertEq
+    (formatted "let f =\nfun y ->\ny + 1\nin f 2")
+    "let f =\n  fun y ->\n    y + 1\nin f 2"
+    "two lines, two"
+
+@test
+aFormattedProgramIsLeftAsItIs : () -> () ! Test
+aFormattedProgramIsLeftAsItIs u =
+  let
+    src = "let x =\n  1 + 2 -- three\nin\n\nif x < 3\n  then x\n  else 0\n"
+    _ = assertEq (formatted src) src "nothing to do"
+  in assertEq
+    (formatted (formatted "let x =\n      1\n in x"))
+    (formatted "let x =\n      1\n in x")
+    "and doing it twice is doing it once"
+
+@test
+aBrokenProgramIsFormattedAsFarAsItReads : () -> () ! Test
+aBrokenProgramIsFormattedAsFarAsItReads u =
+  assertEq (formatted "let x =\n(1 +\nin x") "let x =\n  (1 +\nin x" "the value still a level in"
+
+@test
+theNextLineStartsWhereTheFormatterWouldPutIt : () -> () ! Test
+theNextLineStartsWhereTheFormatterWouldPutIt u =
+  assertEq
+    (V.map opens (V.fromList #[
+      "let x =", "let x = 1 +", "let x = 1 in", "let f = fun y ->", "let f =\n  fun y ->", "if a",
+      "if a then", "(", "(a)", "f x", ""
+    ]))
+    (V.fromList #["  ", "  ", "", "  ", "    ", "  ", "  ", "  ", "", "", ""])
+    "a level for each line a node still open began on"

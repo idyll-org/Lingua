@@ -95,3 +95,9 @@ use Lingua.Format
 
 @pub
 use Lingua.Macros
+
+@pub
+use Lingua.Make
+
+@pub
+use Lingua.MakeMacro

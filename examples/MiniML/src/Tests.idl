@@ -1,0 +1,189 @@
+-- MiniML's tests of its checker, its evaluator and its queries (the
+-- original kept them beside each module; here a module that every one of
+-- them can import: `Compiler` imports `Infer` and `Eval`).
+
+use MiniLanguage.Work
+use MiniLanguage.Syntax
+use Lingua.Query as Q
+use Lingua.Query (Db, QueryError)
+use Std.Collections.Vector as V
+use Std.Collections.Vector (Vector)
+use Std.Collections.List as L
+use Std.Maybe as M
+use Std.String as S
+use Std.Result (isErr)
+use Std.Exn (toResult)
+use Std.Test (assertEq)
+
+vec : {a : Type} -> List a -> Vector a
+vec xs = V.fromList xs
+
+-- --- Syntax ------------------------------------------------------------------
+
+@test
+keywordsAreNotIdentifiers : () -> () ! Test
+keywordsAreNotIdentifiers u =
+  assertEq (typeOfSource "letter") (Err "unbound variable: letter") "`let` is a prefix of `letter`"
+
+-- --- Infer: MiniML's own tests -----------------------------------------------
+
+@test
+infersSimpleTypes : () -> () ! Test
+infersSimpleTypes u =
+  assertEq
+    (V.map typeOfSource (vec #["1 + 1", "1 < 2", "fun x -> x + 1", "if true then 1 else 2"]))
+    (vec #[Ok "Int", Ok "Bool", Ok "(Int -> Int)", Ok "Int"])
+    "ground types"
+
+@test
+infersPolymorphicIdentity : () -> () ! Test
+infersPolymorphicIdentity u = assertEq (typeOfSource "fun x -> x") (Ok "(t0 -> t0)") "identity"
+
+@test
+letIsGeneralized : () -> () ! Test
+letIsGeneralized u =
+  assertEq (typeOfSource "let id = fun x -> x in if id true then id 1 else 2") (Ok "Int") "let-polymorphism"
+
+@test
+lambdaIsNotGeneralized : () -> () ! Test
+lambdaIsNotGeneralized u =
+  assertEq
+    (isErr (typeOfSource "(fun id -> if id true then id 1 else 2) (fun x -> x)"))
+    True
+    "lambda-bound names are monomorphic"
+
+@test
+occursCheckFires : () -> () ! Test
+occursCheckFires u =
+  assertEq (typeOfSource "fun x -> x x") (Err "occurs check: a type would contain itself") "self-application"
+
+@test
+mismatchIsReported : () -> () ! Test
+mismatchIsReported u = assertEq (typeOfSource "1 + true") (Err "cannot unify Bool with Int") "adding a bool"
+
+@test
+unboundIsReported : () -> () ! Test
+unboundIsReported u = assertEq (typeOfSource "x + 1") (Err "unbound variable: x") "unbound"
+
+@test
+recursiveFunctionsType : () -> () ! Test
+recursiveFunctionsType u =
+  assertEq
+    (typeOfSource "let rec fact n = if n < 2 then 1 else n * fact (n - 1) in fact 5")
+    (Ok "Int")
+    "factorial"
+
+@test
+aLetWhoseTypeEscapedIsNotGeneralized : () -> () ! Test
+aLetWhoseTypeEscapedIsNotGeneralized u =
+  assertEq (isErr (typeOfSource "fun f -> let g = f in if g true then g 1 else 2")) True "g's type is f's"
+
+@test
+aGenuinelyLocalLetIsGeneralized : () -> () ! Test
+aGenuinelyLocalLetIsGeneralized u =
+  assertEq (typeOfSource "let g = fun x -> x in if g true then g 1 else 2") (Ok "Int") "local"
+
+-- --- Infer: the elaboration --------------------------------------------------
+
+-- `id` at its use is an instance, `Int -> Int`; the `x` inside is the
+-- variable the definition was generalized over.
+@test
+everyExpressionHoldsItsType : () -> () ! Test
+everyExpressionHoldsItsType u =
+  assertEq
+    (annotatedSource "let id = fun x -> x in id 1")
+    (vec #[
+      "let id = fun x -> x in id 1 : Int",
+      "fun x -> x : (t0 -> t0)",
+      "x : t0",
+      "id 1 : Int",
+      "id : (Int -> Int)",
+      "1 : Int"
+    ])
+    "outermost first"
+
+-- `n`'s type is a variable when `n` is met, and `Int` only once `n < 2` is:
+-- every node says `Int`.
+@test
+aTypeLearnedLaterIsSettledEverywhere : () -> () ! Test
+aTypeLearnedLaterIsSettledEverywhere u =
+  assertEq
+    (annotatedSource "let rec f n = if n < 2 then n else f (n - 1) in f")
+    (vec #[
+      "let rec f n = if n < 2 then n else f (n - 1) in f : (Int -> Int)",
+      "if n < 2 then n else f (n - 1) : Int", "n < 2 : Bool", "n : Int", "2 : Int", "n : Int",
+      "f (n - 1) : Int", "f : (Int -> Int)", "n - 1 : Int", "n : Int", "1 : Int", "f : (Int -> Int)"
+    ])
+    "no variable left"
+
+-- --- Eval --------------------------------------------------------------------
+
+@test
+evaluatesArithmetic : () -> () ! Test
+evaluatesArithmetic u =
+  assertEq
+    (V.map runSource (vec #["1 + 2 * 3", "(1 + 2) * 3", "7 / 2", "1 < 2"]))
+    (vec #[Ok "7", Ok "9", Ok "3", Ok "true"])
+    "arithmetic"
+
+@test
+evaluatesClosures : () -> () ! Test
+evaluatesClosures u =
+  assertEq (runSource "let add = fun x y -> x + y in let inc = add 1 in inc 41") (Ok "42") "partial application captures"
+
+@test
+evaluatesRecursion : () -> () ! Test
+evaluatesRecursion u =
+  assertEq (runSource "let rec fact n = if n < 2 then 1 else n * fact (n - 1) in fact 10") (Ok "3628800") "factorial"
+
+@test
+shadowingSeesTheOldBinding : () -> () ! Test
+shadowingSeesTheOldBinding u = assertEq (runSource "let x = 1 in let x = x + 1 in x") (Ok "2") "shadowing"
+
+@test
+divisionByZeroIsCaught : () -> () ! Test
+divisionByZeroIsCaught u = assertEq (runSource "1 / 0") (Err "division by zero") "a run-time error, not a crash"
+
+-- --- Compiler: the whole compiler, as MiniML's REPL reports it ---------------
+
+@test
+replReportsTypeAndValue : () -> () ! {Test, Thread, Mut, Div}
+replReportsTypeAndValue u =
+  assertEq
+    (replLine "let rec fact n = if n < 2 then 1 else n * fact (n - 1) in fact 5")
+    "120 : Int"
+    "value and type"
+
+firstLine : String -> String ! {Thread, Mut, Div}
+firstLine src = M.withDefault "" (L.head (S.split "\n" (replLine src)))
+
+@test
+replReportsEachKindOfFailure : () -> () ! {Test, Thread, Mut, Div}
+replReportsEachKindOfFailure u =
+  assertEq
+    (V.map firstLine (vec #["1 +", "1 + true", "1 / 0", "let rec loop = loop in loop"]))
+    (vec #[
+      "Error: expected Expr",
+      "Error: cannot unify Bool with Int",
+      "Error: division by zero",
+      "Error: `let rec` needs an argument"
+    ])
+    "all four, a diagnostic each"
+
+-- `true` is what is not an `Int`, so that is what is underlined.
+@test
+aTypeErrorIsDrawnAtWhatIsWrong : () -> () ! {Test, Thread, Mut, Div}
+aTypeErrorIsDrawnAtWhatIsWrong u =
+  assertEq
+    (replLine "1 + true")
+    "Error: cannot unify Bool with Int\n   ╭─[ input.ml:1:5 ]\n   │\n 1 │ 1 + true\n   │     ──┬─  \n   │       ╰─── cannot unify Bool with Int\n───╯\n"
+    "under `true`"
+
+-- The whole `let rec`, from `let` to the end, with the note under it.
+@test
+thePassReportsWhereTheNodeIs : () -> () ! {Test, Thread, Mut, Div}
+thePassReportsWhereTheNodeIs u =
+  assertEq
+    (replLine "let rec loop = loop in loop")
+    "Error: `let rec` needs an argument\n   ╭─[ input.ml:1:1 ]\n   │\n 1 │ let rec loop = loop in loop\n   │ ─────────────┬─────────────  \n   │              ╰─────────────── `let rec` needs an argument\n   │ \n   │ Note: a recursive value that is not a function has nothing to stand on: write `let rec f x = …`\n───╯\n"
+    "the `let rec`, and the note"

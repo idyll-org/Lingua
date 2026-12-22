@@ -1,0 +1,181 @@
+-- The editor: what a language server over the compiler's own queries
+-- answers. Each feature asks the session, which works out only what the last
+-- edit changed: hovering reads the elaboration, going to a definition the
+-- binders, and neither runs again until the file does.
+
+use Lingua.Green (Green)
+use Lingua.Lang (Meta, metaStart, metaEnd)
+use Lingua.Lang.Meta.*
+use Lingua.Lsp (formatReply)
+use Lingua.Query (Db, QueryError)
+use MiniLanguage.Syntax
+use MiniLanguage.Types
+use MiniLanguage.Typing
+use MiniLanguage.Names
+use MiniLanguage.Work
+use Std.Collections.Vector as V
+use Std.Collections.Vector (Vector)
+use Std.String as S
+use Std.Maybe as M
+use Std.Tuple (fst, snd)
+use Std.Exn (Exn, toResult)
+use Std.Json as J
+use Std.Test (assertEq)
+
+-- A query's answer, or `fallback` if it has none -- an input never set.
+answered : {a : Type} -> a -> (() -> a ! {Thread, Mut, Div, Exn (QueryError SessionKey)}) -> a ! {Thread, Mut, Div}
+answered fallback act = case toResult act of
+  Ok x -> x
+  Err _ -> fallback
+
+-- The file as MiniML's formatter sets it out (`format!`, in `Syntax`).
+@pub
+formattedOf : Db SessionKey SessionValue -> Int -> String ! {Thread, Mut, Div}
+formattedOf db file = formatStyle (treeOf db file)
+
+@pub
+treeOf : Db SessionKey SessionValue -> Int -> Green Mini ! {Thread, Mut, Div}
+treeOf db file = answered (fst (parseMini "")) (\(u : ()) -> fst (sessionParsed db file))
+
+contains : Meta -> Int -> Bool
+contains m at = metaStart m <= at and at <= metaEnd m
+
+-- The type of the innermost expression the editor is on.
+@pub
+hoverAt : Db SessionKey SessionValue -> Int -> Int -> Maybe (Meta, String) ! {Thread, Mut, Div}
+hoverAt db file at = answered Nothing (\(u : ()) -> case sessionElaborated db file of
+  Err _ -> Nothing
+  Ok t -> hoverIn t at)
+
+hoverIn : TypedProgram -> Int -> Maybe (Meta, String)
+hoverIn t at = let
+  a = typedArena t
+  around = V.filter (\(x : TypedExpr) -> contains (metaTypedExpr a x) at) (subexpressions a (typedExpr t))
+in case V.get around (V.len around - 1) of
+  Just x -> Just (metaTypedExpr a x, "```\n${typeName (typedTy a x)}\n```")
+  Nothing -> Nothing
+
+-- The binders of a file: the side table name resolution filled.
+@pub
+bindersOf : Db SessionKey SessionValue -> Int -> Vector Binder ! {Thread, Mut, Div}
+bindersOf db file = answered V.empty (\(u : ()) -> sessionNames db file)
+
+-- The binder the editor is on, or the one the name it is on is a use of.
+binderOn : Vector Binder -> Int -> Maybe Binder
+binderOn bs at =
+  V.find (\(b : Binder) -> binderKind b != "import" and (contains (binderAt b) at or V.any (\(m : Meta) -> contains m at) (binderUses b))) bs
+
+@pub
+definitionAt : Db SessionKey SessionValue -> Int -> Int -> Vector (Int, Meta) ! {Thread, Mut, Div}
+definitionAt db file at = case binderOn (bindersOf db file) at of
+  Just b -> V.singleton (file, binderAt b)
+  Nothing -> V.empty
+
+-- The binder and every use of it.
+@pub
+referencesAt : Db SessionKey SessionValue -> Int -> Int -> Vector (Int, Meta) ! {Thread, Mut, Div}
+referencesAt db file at = case binderOn (bindersOf db file) at of
+  Just b -> V.map (\(m : Meta) -> (file, m)) (V.pushFront (binderUses b) (binderAt b))
+  Nothing -> V.empty
+
+keywords : Vector String
+keywords = V.fromList #["let", "rec", "in", "fun", "if", "then", "else", "true", "false"]
+
+-- The names that can be seen where the editor is, innermost first, and the
+-- keywords.
+@pub
+completionAt : Db SessionKey SessionValue -> Int -> Int -> Vector (String, String) ! {Thread, Mut, Div}
+completionAt db file at = let
+  seen = V.filter (\(b : Binder) -> V.any (\(s : Meta) -> contains s at) (binderScopes b)) (bindersOf db file)
+  named = V.foldr namedOnce V.empty seen
+in V.append named (V.map (\(k : String) -> (k, "keyword")) keywords)
+
+namedOnce : Binder -> Vector (String, String) -> Vector (String, String)
+namedOnce b acc =
+  if V.any (\(x : (String, String)) -> fst x == binderName b) acc then acc else V.pushBack acc (binderName b, binderKind b)
+
+-- Everything a `let` binds.
+@pub
+symbolsOf : Db SessionKey SessionValue -> Int -> Vector (String, String, Meta) ! {Thread, Mut, Div}
+symbolsOf db file =
+  V.concatMap
+    (\(b : Binder) -> if binderKind b == "parameter" or binderKind b == "import" then V.empty else V.singleton (binderName b, binderKind b, binderAt b))
+    (bindersOf db file)
+
+-- --- tests -------------------------------------------------------------------
+--
+-- What the server answers, asked of a session directly.
+
+editing : String -> Db SessionKey SessionValue ! {Thread, Mut, Div}
+editing src =
+  let
+    db = newSession ()
+    _ = setSessionSource db 1 src
+  in db
+
+spelled : String -> Vector (Int, Meta) -> Vector String
+spelled src ps = V.map (\(p : (Int, Meta)) -> "${S.slice src (metaStart (snd p)) (metaEnd (snd p))}@${metaStart (snd p)}") ps
+
+vec : {a : Type} -> List a -> Vector a
+vec xs = V.fromList xs
+
+-- The `x` in `x + 1` is the outer one: a `let` is not recursive.
+@test
+aNameGoesToItsBinder : () -> () ! {Test, Thread, Mut, Div}
+aNameGoesToItsBinder u =
+  let
+    src = "let x = 1 in let x = x + 1 in x"
+    db = editing src
+    _ = assertEq (spelled src (definitionAt db 1 21)) (vec #["x@4"]) "the value's `x`"
+  in assertEq (spelled src (definitionAt db 1 30)) (vec #["x@17"]) "the body's `x`"
+
+@test
+aBinderIsFoundWithEveryUse : () -> () ! {Test, Thread, Mut, Div}
+aBinderIsFoundWithEveryUse u =
+  let
+    src = "let rec f n = if n < 2 then 1 else f (n - 1) in f 3"
+    db = editing src
+    _ = assertEq (spelled src (referencesAt db 1 17)) (vec #["n@10", "n@17", "n@38"]) "a parameter"
+  in assertEq (spelled src (referencesAt db 1 49)) (vec #["f@8", "f@35", "f@48"]) "a recursive function, from a use"
+
+namesAt : Db SessionKey SessionValue -> Int -> Vector String ! {Thread, Mut, Div}
+namesAt db at = V.filter (\(n : String) -> n == "id" or n == "x") (V.map (\(c : (String, String)) -> fst c) (completionAt db 1 at))
+
+-- Inside the function its parameter can be seen, and `id` cannot yet.
+@test
+completionOffersWhatCanBeSeen : () -> () ! {Test, Thread, Mut, Div}
+completionOffersWhatCanBeSeen u =
+  let
+    db = editing "let id = fun x -> x in id 1"
+    _ = assertEq (namesAt db 18) (vec #["x"]) "in the lambda"
+  in assertEq (namesAt db 23) (vec #["id"]) "in the body"
+
+@test
+hoverSaysTheTypeWhereItIs : () -> () ! {Test, Thread, Mut, Div}
+hoverSaysTheTypeWhereItIs u =
+  let
+    db = editing "let id = fun x -> x in id 1"
+  in assertEq (hoverAt db 1 23) (Just (Meta 23 25, "```\n(Int -> Int)\n```")) "`id` at its use"
+
+@test
+theSymbolsAreWhatLetsBind : () -> () ! {Test, Thread, Mut, Div}
+theSymbolsAreWhatLetsBind u =
+  let
+    db = editing "let id = fun x -> x in let one = id 1 in one"
+  in assertEq
+    (symbolsOf db 1)
+    (vec #[("id", "function", Meta 4 6), ("one", "variable", Meta 27 30)])
+    "not the parameter"
+
+@test
+aFileIsFormattedAsOneEdit : () -> () ! {Test, Thread, Mut, Div}
+aFileIsFormattedAsOneEdit u =
+  let
+    src = "let x =\n1\nin x"
+    db = editing src
+    _ = assertEq (formattedOf db 1) "let x = 1 in\nx" "the value after its `=`, and the body on its own line"
+    _ = assertEq
+      (J.render (formatReply src (formattedOf db 1)))
+      "[{\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":2,\"character\":4}},\"newText\":\"let x = 1 in\\nx\"}]"
+      "the whole file, replaced"
+  in assertEq (J.render (formatReply "1" "1")) "[]" "and nothing to do for one already set out"
