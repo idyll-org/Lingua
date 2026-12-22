@@ -310,10 +310,16 @@ loadState root sub = case readJson (statePath root sub) of
 -- The compiler running this build, as far as it can tell: the program the
 -- process is, how long it is, and when it was written, which a rebuilt
 -- compiler always changes. Idyll's `Fs` says neither, so `stat` is asked of
--- the process's own executable.
+-- the process's own executable. A driver that knows better -- or a test
+-- that plays another compiler -- says so in `LINGUA_COMPILER`.
 @pub
 compilerId : () -> String ! Runtime
-compilerId u =
+compilerId u = case getEnv "LINGUA_COMPILER" of
+  Just named -> named
+  Nothing -> runningCompiler ()
+
+runningCompiler : () -> String ! Runtime
+runningCompiler u =
   let
     exe = "/proc/" ++ showI (currentPid ()) ++ "/exe"
   in case P.runOk "stat" #["-L", "-c", "%s#%Y", exe] of

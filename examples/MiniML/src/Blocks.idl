@@ -1,0 +1,283 @@
+-- A language whose blocks are laid out, as Idyll's and Haskell's are: for
+-- `format!`'s tests of a grammar that a layout pass reads.
+--
+-- A file is a block of bindings, `name = value` -- or a name and guards,
+-- `| cond = value`, each on a line further in -- and `let` opens a block of
+-- them that `in` -- or a line further left -- closes. A value may be a chain
+-- of names, `a -> b -> c`. The file's block is at column 0, as Idyll's is: a
+-- file whose first line is set in is one item until a line at the left. A block's column is its
+-- first token's; a line that starts at it is its next item, and one further
+-- right goes on with the line before. The layout pass puts that into the
+-- tokens as tokens with no text, as Idyll's does: `vopen` where a block's
+-- first item starts, and `vsemi` -- and `vclose`, for a line further left --
+-- at the end of the line before, after a comment there. So the formatter
+-- must keep a block's items at its column and write those tokens as nothing.
+-- A comment runs from `--` to the end of its line.
+--
+-- The tests are in `TestsBlocks`.
+
+use Lingua.Macros (syntax)
+use Lingua.FormatMacro (format)
+use Lingua.Green (Green)
+use Scythe (Error)
+use Std.Collections.Vector as V
+use Std.Collections.Vector (Vector)
+use Std.String as S
+use Std.Tuple (fst, snd)
+use Std.Bool (not)
+
+@pub
+@derive(Debug, PartialEq)
+data Token
+  = Name
+  | Equals
+  | Let
+  | In
+  | Open
+  | Semi
+  | Close
+  | Space
+  | Bar
+  | Arrow
+  | Comment
+
+isSpace : String -> Bool
+isSpace c = c == " " or c == "\n" or c == "\t" or c == "\r"
+
+isNameChar : String -> Bool
+isNameChar c = not (S.isEmpty c) and not (isSpace c) and c != "=" and c != "|"
+
+notNewline : String -> Bool
+notNewline c = c != "\n"
+
+@terminating
+spanWhile : (String -> Bool) -> String -> Int -> Int
+spanWhile p input i =
+  if i < S.byteLength input and p (S.slice input i (i + 1)) then spanWhile p input (i + 1)
+  else i
+
+-- The tokens as written, each with the bytes it covers.
+@pub
+raw : String -> Vector (Token, Int, Int)
+raw input = rawFrom input 0 V.empty
+
+@terminating
+rawFrom : String -> Int -> Vector (Token, Int, Int) -> Vector (Token, Int, Int)
+rawFrom input i out =
+  if i >= S.byteLength input then out
+  else let
+    c = S.slice input i (i + 1)
+  in if isSpace c then (let
+      j = spanWhile isSpace input i
+    in rawFrom input j (V.pushBack out (Token.Space, i, j)))
+    else if S.slice input i (i + 2) == "--" then (let
+      j = spanWhile notNewline input i
+    in rawFrom input j (V.pushBack out (Token.Comment, i, j)))
+    else if c == "=" then rawFrom input (i + 1) (V.pushBack out (Token.Equals, i, i + 1))
+    else if c == "|" then rawFrom input (i + 1) (V.pushBack out (Token.Bar, i, i + 1))
+    else if S.slice input i (i + 2) == "->" then rawFrom input (i + 2) (V.pushBack out (Token.Arrow, i, i + 2))
+    else (let
+      j = spanWhile isNameChar input i
+      w = S.slice input i j
+      t = if w == "let" then Token.Let else if w == "in" then Token.In else Token.Name
+    in rawFrom input j (V.pushBack out (t, i, j)))
+
+@terminating
+columnOf : String -> Int -> Int
+columnOf input at =
+  if at <= 0 or S.slice input (at - 1) at == "\n" then 0 else 1 + columnOf input (at - 1)
+
+-- The blocks a line starting at `col` closes, and the item it begins if it
+-- starts at the column of the block it is then in.
+@terminating
+closeTo : Vector Token -> Vector (Int, Bool) -> Int -> (Vector Token, Vector (Int, Bool))
+closeTo out stack col = case V.last stack of
+  Just (c, _) ->
+    if c > col then closeTo (V.pushBack out Token.Close) (V.take stack (V.len stack - 1)) col
+    else if c == col then (V.pushBack out Token.Semi, stack)
+    else (out, stack)
+  Nothing -> (out, stack)
+
+kindAt : Vector (Token, Int, Int) -> Int -> Token
+kindAt out i = case V.get out i of
+  Just (t, _, _) -> t
+  Nothing -> Token.Space
+
+endAt : Vector (Token, Int, Int) -> Int -> Int
+endAt out i = case V.get out i of
+  Just (_, _, e) -> e
+  Nothing -> 0
+
+textAt : String -> Vector (Token, Int, Int) -> Int -> String
+textAt input out i = case V.get out i of
+  Just (_, f, t) -> S.slice input f t
+  Nothing -> ""
+
+-- `out` with `vs` put in where the line before ends: after its last token,
+-- and a comment on that line after it, if there is one.
+beforeSpace : String -> Vector (Token, Int, Int) -> Vector Token -> Vector (Token, Int, Int)
+beforeSpace input out vs =
+  let
+    solid = V.foldl (\(last : Int) (i : Int) -> if kindAt out i == Token.Space or kindAt out i == Token.Comment then last else i) (0 - 1) (V.range 0 (V.len out))
+    sameLine = \(i : Int) -> kindAt out i == Token.Space and not (S.contains "\n" (textAt input out i))
+    keep = if kindAt out (solid + 1) == Token.Comment then solid + 2
+      else if sameLine (solid + 1) and kindAt out (solid + 2) == Token.Comment then solid + 3
+      else solid + 1
+    at = endAt out (keep - 1)
+  in V.concat (V.fromList #[V.take out keep, V.map (\(t : Token) -> (t, at, at)) vs, V.drop out keep])
+
+-- Where the layout pass is: what it has put out, each block's column on a
+-- stack and whether `let` opened it, whether the token before was `let`, and
+-- whether a line has begun since the last token.
+data Laying = Laying (Vector (Token, Int, Int)) (Vector (Int, Bool)) Bool Bool
+
+layOut : Laying -> Vector (Token, Int, Int)
+layOut (Laying out _ _ _) = out
+
+layStack : Laying -> Vector (Int, Bool)
+layStack (Laying _ stack _ _) = stack
+
+opening : String -> Vector (Token, Int, Int) -> Vector (Int, Bool) -> Bool -> Bool -> Int -> (Vector (Token, Int, Int), Vector (Int, Bool))
+opening input out stack afterLet lineStart from =
+  let
+    col = columnOf input from
+  in if afterLet or V.isEmpty stack
+    then (V.pushBack out (Token.Open, from, from), V.pushBack stack (if afterLet then col else 0, afterLet))
+    else if lineStart then (case closeTo V.empty stack col of
+      (vs, rest) -> (beforeSpace input out vs, rest))
+    else (out, stack)
+
+closing : Token -> Int -> (Vector (Token, Int, Int), Vector (Int, Bool)) -> (Vector (Token, Int, Int), Vector (Int, Bool))
+closing t from opened = case (t, V.last (snd opened)) of
+  (Token.In, Just (_, True)) -> (V.pushBack (fst opened) (Token.Close, from, from), V.take (snd opened) (V.len (snd opened) - 1))
+  _ -> opened
+
+layStep : String -> Laying -> (Token, Int, Int) -> Laying
+layStep input (Laying out stack afterLet lineStart) (t, from, to) =
+  if t == Token.Comment then Laying (V.pushBack out (t, from, to)) stack afterLet lineStart
+  else if t == Token.Space then Laying (V.pushBack out (t, from, to)) stack afterLet (lineStart or S.contains "\n" (S.slice input from to))
+  else (let
+    closed = closing t from (opening input out stack afterLet lineStart from)
+  in Laying (V.pushBack (fst closed) (t, from, to)) (snd closed) (t == Token.Let) False)
+
+-- The tokens laid out.
+@pub
+laid : String -> Vector (Token, Int, Int)
+laid input =
+  let
+    n = S.byteLength input
+    done = V.foldl (\(acc : Laying) (x : (Token, Int, Int)) -> layStep input acc x) (Laying V.empty V.empty False True) (raw input)
+  in V.foldl (\(o : Vector (Token, Int, Int)) (s : (Int, Bool)) -> V.pushBack o (Token.Close, n, n)) (layOut done) (layStack done)
+
+-- The text before the first token, if it is blank space, is not given as a
+-- token -- as Idyll's layout does not -- so the parser has it as text it was
+-- not given.
+@pub
+foldToken : {s : Type} -> (s -> Token -> Int -> Int -> s ! e) -> s -> String -> Result Error s ! e
+foldToken f acc input = Ok (V.foldl (\(a : s) (x : (Token, Int, Int)) -> folded f a x) acc (laid input))
+
+folded : {s : Type} -> (s -> Token -> Int -> Int -> s ! e) -> s -> (Token, Int, Int) -> s ! e
+folded f a (t, from, to) = if t == Token.Space and from == 0 then a else f a t from to
+
+syntax! {
+  pub Blocks
+  lexer Token
+  trivia { Space, Comment }
+  tokens {
+    "name" = Name, "=" = Equals, "let" = Let, "in" = In, "vopen" = Open, "vsemi" = Semi,
+    "vclose" = Close, "|" = Bar, "->" = Arrow
+  }
+  grammar {
+    File = open:"vopen" entries:Entry* close:"vclose"
+    Entry = Bind | Sep | Guarded
+    Sep = sep:"vsemi"
+    Bind = name:"name" "=" value:Expr
+    Guarded = name:"name" guards:Guards
+    Guards = arms:Guard*
+    Guard = "|" cond:Var "=" value:Expr
+    Expr = LetE | Var | Chain
+    Chain = from:Var "->" to:Expr
+    LetE = "let" open:"vopen" entries:Entry* close:"vclose" "in" body:Expr
+    Var = name:"name"
+  }
+}
+
+-- A block's items a line each, at its column; a binding's value after its
+-- `=`, or under it a level in; a `let`'s bindings after it, or under it.
+-- The file has no rule, and is written as it was, but for its bindings.
+format! {
+  pub Laid for Blocks
+  indent 2
+  width 40
+    | Sep = newline sep tight
+    | Bind = name "=" indent(line value)
+    | LetE = "let" open indent(line entries) close "in" body
+    | Guards = indent(arms)
+    | Guard = newline "|" cond "=" indent(line value)
+}
+
+-- The same, and the file laid out by a rule of its own.
+format! {
+  pub LaidFile for Blocks
+  indent 2
+  width 40
+    | File = open entries close
+    | Sep = newline sep tight
+    | Bind = name "=" indent(line value)
+    | LetE = "let" open indent(line entries) close "in" body
+    | Guards = indent(arms)
+    | Guard = newline "|" cond "=" indent(line value)
+}
+
+-- A binding too long for its line set out as Idyll sets out a signature:
+-- the `=` three columns in and each `->` two, so that what follows each
+-- starts in one column. `nogroup`: a chain is not a group of its own, so the
+-- whole of it breaks as the binding does -- not the outer link alone.
+format! {
+  pub Hung for Blocks
+  indent 2
+  width 30
+    | Sep = newline sep tight
+    | Bind = name indent 2(line indent 1("=") value)
+    | Chain = nogroup from line "->" to
+}
+
+-- A binding with no rule: written as it was, each line it broke to as far
+-- in from the line it began on as it was.
+format! {
+  pub Bare for Blocks
+  indent 2
+  width 40
+    | Sep = newline sep tight
+}
+
+-- Idyll's rules for a block: the layout's `;` after the item it ends -- a
+-- break after it -- and `in` on a line of its own when the `let` breaks.
+format! {
+  pub Trailing for Blocks
+  indent 2
+  width 40
+    | Sep = tight sep newline
+    | Bind = name "=" indent(line value)
+    | LetE = "let" open indent(line entries) close line "in" body
+}
+
+-- A `let`'s bindings always under it: and where it has none, nothing under it.
+format! {
+  pub Under for Blocks
+  indent 2
+  width 40
+    | Sep = newline sep tight
+    | Bind = name "=" indent(line value)
+    | LetE = "let" open indent(newline entries) close line "in" body
+}
+
+-- The same with each link of the chain a group of its own.
+format! {
+  pub HungGrouped for Blocks
+  indent 2
+  width 30
+    | Sep = newline sep tight
+    | Bind = name indent 2(line indent 1("=") value)
+    | Chain = from line "->" to
+}

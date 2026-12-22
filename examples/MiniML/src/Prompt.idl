@@ -2,6 +2,12 @@
 -- `Editor`, its prompt half), and a mode of its own a command enters; and
 -- tests of the prompt, given keys. What is typed is file 0 of the session,
 -- coloured by the session's server (`Server.idl`'s `lsp!`).
+--
+-- The prompt has the server's own features: what is typed is coloured from
+-- its tree, an entry the parser found nothing wrong with but its end goes on
+-- to a new line -- indented as the formatter says -- Tab completes from what
+-- can be seen where the cursor is, and Ctrl-F finds a name among what the
+-- entry binds.
 
 use Std.Collections.Vector as V
 use Std.Collections.Vector (Vector)
@@ -20,11 +26,20 @@ use Lingua.ReplMacro (repl)
 use Lingua.Diagnostic (renderAll)
 use MiniLanguage.Work
 use MiniLanguage.Server (tokensServer)
+use MiniLanguage.Syntax (Mini, indentStyle)
+use MiniLanguage.Editor as E
+use Lingua.Green (Green)
+use Lingua.Lsp (classOf)
 
 repl! {
   pub Prompt "miniml" for Session
     | text = setSessionSource
     | eval = shownIn
+    | tree = treeOf
+    | errors = errorsOf
+    | completion = completionAt
+    | declarations = declarationsOf
+    | indent = indentStyle
     | commands = promptCommands
     | modes = promptModes
     | prompt = "> "
@@ -43,6 +58,20 @@ repl! {
     | status = scratchStatus
     | prompt = "scratch> "
 }
+
+-- What the prompt asks of the tree, the parser and the binders: `Editor`'s,
+-- over the session.
+treeOf : (db : [] Db SessionKey SessionValue) -> (file : [] Int) -> Green Mini ! PromptEffects
+treeOf db file = E.treeOf db file
+
+errorsOf : (db : [] Db SessionKey SessionValue) -> (file : [] Int) -> Vector Int ! PromptEffects
+errorsOf db file = E.errorsOf db file
+
+completionAt : (db : [] Db SessionKey SessionValue) -> (file : [] Int) -> (at : [] Int) -> Vector (String, String) ! PromptEffects
+completionAt db file at = E.completionAt db file at
+
+declarationsOf : (db : [] Db SessionKey SessionValue) -> (file : [] Int) -> Vector (String, String, String) ! PromptEffects
+declarationsOf db file = E.declarationsOf db file
 
 promptModes : Vector (String, Db SessionKey SessionValue -> String -> Maybe String ! PromptEffects)
 promptModes = V.fromList #[("scratch", modeScratch)]
@@ -188,3 +217,83 @@ aModeIsEnteredWorkedInAndLeftWithWhatItKept u =
     a = assertEq (S.contains "scratch: try things" out and S.contains "-- scratch --" out) True "it says it began, and shows its status above its lines"
     b = assertEq (S.contains "41 : Int" out) True "what is entered in it is run"
   in assertEq (S.contains "scratch> " out and V.len (V.fromList (S.split "42 : Int" out)) == 3) True "under its own prompt; and what it kept begins the next line below, entered there too"
+
+@test
+anUnfinishedEntryGoesOnIndented : () -> () ! {Test, Console, Fs, Mut, Thread, Div}
+anUnfinishedEntryGoesOnIndented u =
+  -- `let x =` is right as far as it goes: Enter starts a new line, a level
+  -- in, and the entry is entered when it is whole.
+  let
+    out = prompted (V.concat (V.fromList #[typing "let x =", enter, typing "41 + 1 in x", enter]))
+    a = assertEq (S.contains "42 : Int" out) True "the whole of it, evaluated"
+  in assertEq (S.contains "\n\r    \u001b[38;5;215m41" out) True "its second line after the prompt's width and a level in, the number coloured"
+
+@test
+aNameIsFoundAndPutWhereTheCursorWas : () -> () ! {Test, Console, Fs, Mut, Thread, Div}
+aNameIsFoundAndPutWhereTheCursorWas u =
+  -- Ctrl-F, `tot` to find `total`, Enter to take it, Enter to enter the entry.
+  let
+    out = prompted (V.concat (V.fromList #[typing "let total = 7 in to", V.singleton (T.ctrl "f"), typing "tot", enter, enter]))
+  in assertEq (S.contains "7 : Int" out) True "`to` became `total`"
+
+@test
+tabCompletesANameThatCanBeSeen : () -> () ! {Test, Console, Fs, Mut, Thread, Div}
+tabCompletesANameThatCanBeSeen u =
+  assertEq (S.contains "7 : Int" (prompted (V.concat (V.fromList #[typing "let total = 7 in tot", V.singleton (T.key Code.Tab), enter])))) True "the one way it could go on"
+
+-- Colour: by spelling, and by what a name resolved to.
+
+editing : String -> Db SessionKey SessionValue ! {Thread, Mut, Div}
+editing src =
+  let
+    db = newSession ()
+    w = setSessionSource db 1 src
+  in db
+
+-- The classes of the tokens starting at byte `from`.
+classesAt : Vector (Int, Int, Int) -> Int -> Vector Int
+classesAt classes from = V.concatMap (\(c : (Int, Int, Int)) -> case c of
+  (a, _, k) -> if a == from then V.singleton k else V.empty) classes
+
+@test
+aNameIsColouredByWhatItResolvedTo : () -> () ! {Test, Thread, Mut, Div}
+aNameIsColouredByWhatItResolvedTo u =
+  -- `f` is bound to a function and `x` is not: the same spelling of token,
+  -- told apart where each is bound and where each is used.
+  let
+    classes = tokensServer (editing "let f = fun x -> x in f 1") 1
+    function = V.singleton (classOf "function")
+    a = assertEq (classesAt classes 4, classesAt classes 22) (function, function) "`f`, bound and used"
+    variable = V.singleton (classOf "variable")
+    b = assertEq (classesAt classes 12, classesAt classes 17) (variable, variable) "`x`, a parameter"
+  in assertEq (classesAt classes 0, classesAt classes 24) (V.singleton (classOf "keyword"), V.singleton (classOf "number")) "and what a spelling says is as it was"
+
+@test
+thePromptShowsAFunctionsNameAndAnotherNameApart : () -> () ! {Test, Console, Fs, Mut, Thread, Div}
+thePromptShowsAFunctionsNameAndAnotherNameApart u =
+  -- `f` is a function's name and `x` is not. In the theme a prompt starts
+  -- in, a function's name has a colour and another name is as it is; in
+  -- `bright`, each has its own.
+  let
+    out = prompted (V.append (typing "let f = fun x -> x in f 1") enter)
+    a = assertEq (S.contains "\u001b[38;5;117mf\u001b[0m" out, S.contains " x " out) (True, True) "the function's name coloured, the parameter's plain"
+    bright = prompted (V.concat (V.fromList #[typing ":theme bright", enter, typing "let f = fun x -> x in f 1", enter]))
+  in assertEq (S.contains "\u001b[93mf\u001b[0m" bright, S.contains "\u001b[94mx\u001b[0m" bright) (True, True) "and in `bright`, a colour each"
+
+-- The names coloured as a function's in `src`, each with the byte it starts at.
+functions : String -> Vector String ! {Thread, Mut, Div}
+functions src = V.concatMap (\(c : (Int, Int, Int)) -> case c of
+  (a, b, k) -> if k == classOf "function" then V.singleton "${S.slice src a b}@${S.fromInt a}" else V.empty) (tokensServer (editing src) 1)
+
+@test
+anUnfinishedEntrysFunctionsAreColouredAsTheyAreWritten : () -> () ! {Test, Thread, Mut, Div}
+anUnfinishedEntrysFunctionsAreColouredAsTheyAreWritten u =
+  -- No `in` yet, so nothing is resolved: a `let` with parameters after its
+  -- name, a `let rec`, and a `let` of a `fun` are functions by how they are
+  -- written, and so is a use of one.
+  let
+    a = assertEq (functions "let foo a = a") (V.fromList #["foo@4"]) "parameters after the name"
+    b = assertEq (functions "let rec f n = f n") (V.fromList #["f@8", "f@14"]) "a `let rec`, and its use of itself"
+    c = assertEq (functions "let g = fun x ->") (V.fromList #["g@4"]) "a `fun` as the value"
+    d = assertEq (functions "let x = 1") V.empty "and a plain `let` is no function"
+  in assertEq (functions "let foo a = a in foo 1") (V.fromList #["foo@4", "foo@17"]) "whole, it is resolved, as before"

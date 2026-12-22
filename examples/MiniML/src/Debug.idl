@@ -1,0 +1,410 @@
+-- The debugger (`dap!`): MiniML's `Core` run a step at a time by a CEK
+-- machine -- the expression being worked on, the environment it is worked on
+-- in, and what is waiting for its value -- so that it can stop between any
+-- two steps, say where it is, and say what each name in scope holds.
+--
+-- The evaluator in `Eval` is the reference: it is the same program run
+-- through in one go, and the tests here check the machine comes to what it
+-- does.
+
+use Lingua.DapMacro (dap)
+use Lingua.Dap (Machine, Frame, Scope, Variable, Mode, Stop, machine, noOutput, debugged)
+use Lingua.Lang (Meta, metaStart)
+use Lingua.Diagnostic (Diagnostic, message)
+use MiniLanguage.Syntax
+use MiniLanguage.Desugar
+use MiniLanguage.Names (Binder, binderName)
+use MiniLanguage.Eval (Value, showValue, primitive)
+use MiniLanguage.Work (compile)
+use Std.Collections.Vector as V
+use Std.Collections.Vector (Vector)
+use Std.Collections.List as L
+use Std.String as S
+use Std.Maybe as M
+use Std.Json as J
+use Std.Json (Json)
+use Std.Exn (toResult)
+use Std.Tuple (fst, snd)
+use Std.Test (assertEq)
+
+dap! {
+  pub Debugger "miniml" ! { Fs }
+  | launch = launched
+  | resume = resumed
+  | run = ran
+  | breakpoints = placed
+  | frames = framesOf
+  | scopes = scopesOf
+  | variables = variablesOf
+  | evaluate = evaluated
+}
+
+-- What the machine runs with: it reads the program it is launched on.
+effect Launching = {Fs}
+
+-- The same machine as a value, for the tests (`dap!` builds it inside
+-- `debugDebugger`: a top-level value needs a signature, and the macro is not
+-- told the machine's type).
+machineDebugger : Machine Cek Launching
+machineDebugger = machine launched resumed ran placed framesOf scopesOf variablesOf evaluated noOutput
+
+-- --- the machine ---------------------------------------------------------------
+
+-- What the machine is doing: working out an expression in an environment;
+-- handing a value to what waits for it; finished, with what it came to; or
+-- failed, with why.
+data Control
+  = Eval CoreExpr (List (Int, Value))
+  | Return Value
+  | Done Value
+  | Failed String
+
+-- What waits for a value: an application's argument, to be worked out next;
+-- an application's function, given its argument; a function's body, which
+-- hands its value back to where it was called from -- its name, where it was
+-- called, and the environment it was called in; what a `let` binds; an
+-- `if`'s condition; and an operator's two operands.
+data Kont
+  = Arg CoreExpr (List (Int, Value)) Meta
+  | Call Value Meta (List (Int, Value))
+  | Body String Meta (List (Int, Value))
+  | Bind Int CoreExpr (List (Int, Value))
+  | Branch CoreExpr CoreExpr (List (Int, Value))
+  | Left String CoreExpr (List (Int, Value)) Meta
+  | Right String Value Meta
+
+-- The machine and what the debugger keeps beside it: the program's tables,
+-- its text and path, its binders by id; the control, the continuation and
+-- the environment last worked in; the lines with breakpoints; how it is to
+-- run, how deep it was and on which line when it was set to; and the line it
+-- last worked on.
+record Cek = {
+  cArena : CoreArena,
+  cText : String,
+  cPath : String,
+  cNames : Vector Binder,
+  cControl : Control,
+  cKont : List Kont,
+  cEnv : List (Int, Value),
+  cStops : Vector Int,
+  cMode : Mode,
+  cDepth : Int,
+  cLine : Int,
+  cLast : Int
+  }
+
+-- One step.
+step : Cek -> Cek
+step m = case m.cControl of
+  Control.Eval e env -> withEnv (evalStep m e env) env
+  Control.Return v -> returned m v
+  _ -> m
+
+withEnv : Cek -> List (Int, Value) -> Cek
+withEnv n env = { n | cEnv = env }
+
+toC : Cek -> Control -> Cek
+toC m c = { m | cControl = c }
+
+pushC : Cek -> Kont -> Control -> Cek
+pushC m k c = { m | cControl = c, cKont = k :: m.cKont }
+
+toK : Cek -> Control -> List Kont -> Cek
+toK m c rest = { m | cControl = c, cKont = rest }
+
+lookupValue : Int -> List (Int, Value) -> Maybe Value
+lookupValue id env = M.map snd (L.find (\(p : (Int, Value)) -> fst p == id) env)
+
+evalStep : Cek -> CoreExpr -> List (Int, Value) -> Cek
+evalStep m e env =
+  let
+    a = m.cArena
+  in case viewCoreExpr a e of
+    coreExprInt!{n} -> toC m (Control.Return (Value.Int n))
+    coreExprBool!{b} -> toC m (Control.Return (Value.Bool b))
+    coreExprVar!{id} -> (case lookupValue id env of
+      Just v -> toC m (Control.Return v)
+      Nothing -> toC m (Control.Failed "binder ${S.fromInt id} has no value"))
+    coreExprLam!{param, body} -> toC m (Control.Return (Value.Closure param body env))
+    coreExprApp!{func, arg} -> pushC m (Kont.Arg arg env (metaCoreExpr a e)) (Control.Eval func env)
+    coreExprLet!{id, value, body} -> pushC m (Kont.Bind id body env) (Control.Eval value env)
+    coreExprLetRec!{id, param, value, body} -> toC m (Control.Eval body ((id, Value.Rec id param value env) :: env))
+    coreExprIf!{cond, yes, no} -> pushC m (Kont.Branch yes no env) (Control.Eval cond env)
+    coreExprPrim!{op, args} -> (case (V.get args 0, V.get args 1) of
+      (Just x, Just y) -> pushC m (Kont.Left op y env (metaCoreExpr a e)) (Control.Eval x env)
+      _ -> toC m (Control.Failed "`${op}` wants two operands"))
+
+returned : Cek -> Value -> Cek
+returned m v = case m.cKont of
+  Nil -> toK m (Control.Done v) Nil
+  k :: rest -> handed m v k rest
+
+handed : Cek -> Value -> Kont -> List Kont -> Cek
+handed m v k rest = case k of
+  Kont.Arg arg env at -> toK m (Control.Eval arg env) (Kont.Call v at m.cEnv :: rest)
+  Kont.Call f at caller -> called m v f at caller rest
+  Kont.Body _ _ _ -> toK m (Control.Return v) rest
+  Kont.Bind id body env -> toK m (Control.Eval body ((id, v) :: env)) rest
+  Kont.Branch yes no env -> (case v of
+    Value.Bool True -> toK m (Control.Eval yes env) rest
+    _ -> toK m (Control.Eval no env) rest)
+  Kont.Left op y env at -> toK m (Control.Eval y env) (Kont.Right op v at :: rest)
+  Kont.Right op l at -> (case toResult (\(u : ()) -> primitive at op l v) of
+    Ok r -> toK m (Control.Return r) rest
+    Err d -> toK m (Control.Failed (message d)) rest)
+
+called : Cek -> Value -> Value -> Meta -> List (Int, Value) -> List Kont -> Cek
+called m v f at caller rest = case f of
+  Value.Closure p body env -> toK m (Control.Eval body ((p, v) :: env)) (Kont.Body "fun" at caller :: rest)
+  Value.Rec name p body env -> toK m (Control.Eval body ((p, v) :: (name, f) :: env)) (Kont.Body (nameOf m name) at caller :: rest)
+  other -> toK m (Control.Failed "not a function: ${showValue other}") rest
+
+nameOf : Cek -> Int -> String
+nameOf m id = case V.get m.cNames id of
+  Just b -> binderName b
+  Nothing -> "fun"
+
+-- How many function bodies are running.
+depthOf : Cek -> Int
+depthOf m = L.foldl bodyCount 0 m.cKont
+
+bodyCount : Int -> Kont -> Int
+bodyCount n k = case k of
+  Kont.Body _ _ _ -> n + 1
+  _ -> n
+
+-- The line byte `at` is on, from 1, and its column.
+lineAt : String -> Int -> (Int, Int)
+lineAt text at =
+  let
+    end = if at < 0 then 0 else if at > S.byteLength text then S.byteLength text else at
+    lines = V.fromList (S.split "\n" (S.slice text 0 end))
+  in (V.len lines, S.charLength (V.getOr "" lines (V.len lines - 1)) + 1)
+
+-- Where an expression starts.
+startOf : Cek -> CoreExpr -> Int
+startOf m e = metaStart (metaCoreExpr m.cArena e)
+
+-- --- what the debugger asks of it ------------------------------------------------
+
+launched : String -> Json -> Result String Cek ! Fs
+launched path args = case readToString path of
+  Err _ -> Err "there is no file ${path} to debug"
+  Ok text -> launchedOf path text (compile V.empty (parseMini text))
+
+launchedOf : String -> String -> (Maybe CoreProgram, Vector Binder, Vector Diagnostic) -> Result String Cek
+launchedOf path text c = case c of
+  (Just p, binders, _) -> Ok (Cek {
+    cArena = coreArena p,
+    cText = text,
+    cPath = path,
+    cNames = binders,
+    cControl = Control.Eval (programExpr p) Nil,
+    cKont = Nil,
+    cEnv = Nil,
+    cStops = V.empty,
+    cMode = Mode.Continue,
+    cDepth = 0,
+    cLine = 0,
+    cLast = 0
+    })
+  (Nothing, _, ds) -> Err "${path} does not compile: ${S.join "; " (V.toList (V.map message ds))}"
+
+resumed : Cek -> Mode -> Cek
+resumed m mode = { m | cMode = mode, cDepth = depthOf m, cLine = m.cLast }
+
+-- At most `budget` steps, stopping where the way it was set to run says.
+@terminating
+ran : Cek -> Int -> (Cek, Maybe Stop)
+ran m budget = case m.cControl of
+  Control.Done v -> (m, Just (Stop.Exited (showValue v)))
+  Control.Failed why -> (m, Just (Stop.Exception why))
+  _ -> if budget <= 0 then (m, Nothing) else ranOn m (step m) budget
+
+@terminating
+ranOn : Cek -> Cek -> Int -> (Cek, Maybe Stop)
+ranOn m next budget = case next.cControl of
+  Control.Eval e _ -> (let
+    l = fst (lineAt m.cText (startOf m e))
+    moved = { next | cLast = l }
+  in if stopsAt m next l
+    then (moved, Just (if m.cMode == Mode.Continue then Stop.Breakpoint else Stop.Step))
+    else ran moved (budget - 1))
+  _ -> ran next (budget - 1)
+
+-- Whether a step to line `l` stops, the way the machine was set to run.
+stopsAt : Cek -> Cek -> Int -> Bool
+stopsAt m next l =
+  let
+    entered = l != m.cLast
+  in case m.cMode of
+    Mode.Continue -> entered and V.elem l m.cStops
+    Mode.StepIn -> entered
+    Mode.StepOver -> l != m.cLine and depthOf next <= m.cDepth
+    Mode.StepOut -> depthOf next < m.cDepth
+
+-- Breakpoints by line: each on a line the program has.
+placed : Cek -> String -> Vector Int -> (Cek, Vector (Maybe Int))
+placed m path lines =
+  let
+    count = L.length (S.split "\n" m.cText)
+  in ({ m | cStops = lines }, V.map (\(l : Int) -> if l >= 1 and l <= count then Just l else Nothing) lines)
+
+-- Where the machine is, innermost first: the function running, and the place
+-- in it; then each function waiting for one it called, at the call.
+framesOf : Cek -> Vector Frame
+framesOf m = V.map (\(f : (String, Int, List (Int, Value))) -> frameOf m f) (stack m)
+
+frameOf : Cek -> (String, Int, List (Int, Value)) -> Frame
+frameOf m (name, at, _) = frameAt m name at
+
+-- A function body waiting on the continuation: its name, where it was
+-- called, and the environment it was called in.
+bodiesOf : Vector (String, Int, List (Int, Value)) -> Kont -> Vector (String, Int, List (Int, Value))
+bodiesOf acc k = case k of
+  Kont.Body n at env -> V.pushBack acc (n, metaStart at, env)
+  _ -> acc
+
+-- Each frame: its function's name, where it is, and the names it sees.
+stack : Cek -> Vector (String, Int, List (Int, Value))
+stack m =
+  let
+    bodies = L.foldl bodiesOf V.empty m.cKont
+    here = case m.cControl of
+      Control.Eval e _ -> startOf m e
+      _ -> 0
+  in V.pushFront (V.map (\(i : Int) -> callerOf bodies i) (V.range 0 (V.len bodies))) (bodyName bodies 0, here, m.cEnv)
+
+bodyName : Vector (String, Int, List (Int, Value)) -> Int -> String
+bodyName bodies i = case V.get bodies i of
+  Just (n, _, _) -> n
+  Nothing -> "main"
+
+callerOf : Vector (String, Int, List (Int, Value)) -> Int -> (String, Int, List (Int, Value))
+callerOf bodies i = case V.getOr ("", 0, Nil) bodies i of
+  (_, at, env) -> (bodyName bodies (i + 1), at, env)
+
+frameAt : Cek -> String -> Int -> Frame
+frameAt m name at = case lineAt m.cText at of
+  (line, column) -> Frame.Frame name m.cPath line column
+
+scopesOf : Cek -> Int -> Vector Scope
+scopesOf m frame = V.singleton (Scope.Scope "Locals" (frame + 1) False)
+
+-- What frame `reference - 1` sees: each name once, the nearest.
+variablesOf : Cek -> Int -> Vector Variable
+variablesOf m reference = case V.get (stack m) (reference - 1) of
+  Nothing -> V.empty
+  Just (_, _, env) -> V.map (\(p : (Int, Value)) -> Variable.Variable (nameOf m (fst p)) (showValue (snd p)) "" 0) (L.foldl nearest V.empty env)
+
+nearest : Vector (Int, Value) -> (Int, Value) -> Vector (Int, Value)
+nearest acc p = if V.any (\(q : (Int, Value)) -> fst q == fst p) acc then acc else V.pushBack acc p
+
+variableName : Variable -> String
+variableName (Variable.Variable n _ _ _) = n
+
+-- A name, in a frame.
+evaluated : Cek -> Int -> String -> Maybe Variable
+evaluated m frame expr = V.find (\(v : Variable) -> variableName v == S.trim expr) (variablesOf m (frame + 1))
+
+-- --- tests ---------------------------------------------------------------------
+
+-- The machine run to its end, as the evaluator runs a program.
+runToEnd : String -> String ! Fs
+runToEnd source =
+  let
+    path = written "run${S.fromInt (S.byteLength source)}" source
+  in case launched path (J.jObject V.empty) of
+    Err why -> why
+    Ok m -> (case ran m 1000000 of
+      (_, Just (Stop.Exited v)) -> v
+      (_, Just (Stop.Exception why)) -> why
+      _ -> "did not stop")
+
+fact : String
+fact = "let rec fact n =\n  if n < 2 then 1\n  else n * fact (n - 1)\nin\nfact 3\n"
+
+-- `source` in a file of its own, named for the test that runs it: tests run
+-- at once, and two that wrote one file would read each other's half-written.
+-- (Tests run in a directory of their own, so the file is under `/tmp`.)
+written : String -> String -> String ! Fs
+written name source =
+  let
+    u = createDirAll "/tmp/miniml-debug-tests"
+    path = "/tmp/miniml-debug-tests/${name}.ml"
+    w = writeString path source
+  in path
+
+req : Int -> String -> List (String, Json) -> Json
+req n command args = J.jObject (V.fromList #[("seq", J.jInt n), ("type", J.jString "request"), ("command", J.jString command), ("arguments", J.jObject (V.fromList args))])
+
+launching : String -> Int -> Vector Json
+launching path line = V.fromList #[
+  req 1 "initialize" Nil,
+  req 2 "launch" #[("program", J.jString path)],
+  req 3 "setBreakpoints" #[("source", J.jObject (V.singleton ("path", J.jString path))), ("breakpoints", J.jArray (V.singleton (J.jObject (V.singleton ("line", J.jInt line)))))],
+  req 4 "configurationDone" Nil]
+
+field : Maybe Json -> List String -> Maybe Json
+field j path = M.andThen (J.path (V.fromList path)) j
+
+item : Maybe Json -> Int -> Maybe Json
+item j i = M.andThen (\(x : Json) -> M.andThen (\(xs : Vector Json) -> V.get xs i) (J.asArray x)) j
+
+response : Vector Json -> Int -> Maybe Json
+response said seq = V.find (\(j : Json) -> J.get "request_seq" j == Just (J.jInt seq)) said
+
+isEvent : String -> Json -> Bool
+isEvent name j = J.get "event" j == Just (J.jString name)
+
+@test
+theMachineComesToWhatTheEvaluatorDoes : () -> () ! {Test, Fs}
+theMachineComesToWhatTheEvaluatorDoes u =
+  let
+    programs = V.fromList #["1 + 2 * 3", "let add = fun x y -> x + y in let inc = add 1 in inc 41", fact, "1 / 0"]
+  in assertEq (V.map runToEnd programs) (V.fromList #["7", "42", "6", "division by zero"]) "each program's value, or why it failed, as `Eval` says"
+
+@test
+aBreakpointInARecursiveFunctionStopsEachTimeItIsReached : () -> () ! {Test, Fs}
+aBreakpointInARecursiveFunctionStopsEachTimeItIsReached u =
+  let
+    path = written "breakpoint" fact
+    said = debugged (V.append (launching path 3) (V.fromList #[
+      req 5 "stackTrace" Nil,
+      req 6 "variables" #[("variablesReference", J.jInt 1)],
+      req 7 "continue" Nil,
+      req 8 "variables" #[("variablesReference", J.jInt 1)],
+      req 9 "continue" Nil])) 100 machineDebugger
+    frames = field (response said 5) #["body", "stackFrames"]
+    a = assertEq (field (item frames 0) #["name"], field (item frames 0) #["line"], field (response said 5) #["body", "totalFrames"]) (Just (J.jString "fact"), Just (J.jInt 3), Just (J.jInt 2)) "in `fact`, on line 3, called from the program"
+    b = assertEq (valueAt said 6, valueAt said 8) (Just (J.jString "3"), Just (J.jString "2")) "`n` is 3, then 2"
+  in assertEq (field (V.find (isEvent "output") said) #["body", "output"]) (Just (J.jString "=> 6\n")) "and then it finishes, with 6"
+
+valueAt : Vector Json -> Int -> Maybe Json
+valueAt said seq = field (item (field (response said seq) #["body", "variables"]) 0) #["value"]
+
+@test
+aStepIntoACallStopsInsideIt : () -> () ! {Test, Fs}
+aStepIntoACallStopsInsideIt u =
+  let
+    path = written "step" fact
+    said = debugged (V.append (launching path 3) (V.fromList #[req 5 "stepIn" Nil, req 6 "stackTrace" Nil])) 100 machineDebugger
+    frames = field (response said 6) #["body", "stackFrames"]
+  in assertEq (field (item frames 0) #["line"], field (response said 6) #["body", "totalFrames"]) (Just (J.jInt 2), Just (J.jInt 3)) "on the first line of the call it stepped into, one frame deeper"
+
+@test
+aFailureStopsTheProgramForGood : () -> () ! {Test, Fs}
+aFailureStopsTheProgramForGood u =
+  let
+    path = written "failure" "let x = 1 in\nx / 0\n"
+    said = debugged (V.fromList #[
+      req 1 "initialize" Nil,
+      req 2 "launch" #[("program", J.jString path)],
+      req 3 "configurationDone" Nil,
+      req 4 "evaluate" #[("expression", J.jString "x"), ("frameId", J.jInt 0)],
+      req 5 "continue" Nil]) 100 machineDebugger
+    stopped = V.find (isEvent "stopped") said
+  in assertEq
+    (field stopped #["body", "reason"], field stopped #["body", "text"], field (response said 4) #["body", "result"], field (response said 5) #["success"])
+    (Just (J.jString "exception"), Just (J.jString "division by zero"), Just (J.jString "1"), Just (J.jBool False))
+    "stopped where it failed, still to be looked at, and not to be run on"

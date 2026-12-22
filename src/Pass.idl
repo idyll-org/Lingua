@@ -1435,7 +1435,12 @@ acceptOf l p f =
       TokenField q x ks -> q == prodName p and x == fieldName f and not (V.isEmpty ks)) (tokenFields l) of
       Just _ -> "lingua_${n}_tok${prodName p}${Gen.upperFirst (fieldName f)}"
       Nothing -> "${lowerOf l}IsToken")
-    else "lingua_${n}_is${sortOfTy (fieldTy f)}"
+    else (let
+      s = sortOfTy (fieldTy f)
+    in if V.any (\(x : Sort) -> sortName x == s) (langSorts l) then "lingua_${n}_is${s}"
+      -- A field whose type is one production of a sort: that production's
+      -- nodes alone.
+      else "(\\(lingua_k : ${n}) -> lingua_k == ${n}.Node${s})")
 
 tokenAccepts : Lang -> Prod -> String
 tokenAccepts l p =

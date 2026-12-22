@@ -1,0 +1,815 @@
+-- The tests of `Units`: MiniML's units built with `make!`, as the builds
+-- declared there say.
+
+use MiniLanguage.Units
+use Lingua.Make (Given, unitImports, unitOut, linkDirOf)
+use Std.Collections.Vector as V
+use Std.Collections.Vector (Vector)
+use Std.String as S
+use Std.Maybe as M
+use Std.Result as Res
+use Std.Tuple (fst, snd)
+use Std.Path as Path
+use Std.Process as P
+use Std.Console (withOutput)
+use Std.Collections.List as L
+use Std.Test (assertEq)
+
+vec : {a : Type} -> List a -> Vector a
+vec xs = V.fromList xs
+
+-- What a build said of each unit: its lines set in.
+said : String -> Vector String
+said text = V.filter (\(l : String) -> S.startsWith "   " l) (V.fromList (S.lines text))
+
+lined : (Bool, String) -> (Bool, Vector String)
+lined (ok, text) = (ok, said text)
+
+-- Build `root` and say, for each unit, how it went.
+built : String -> (Bool, Vector String) ! Runtime
+built root = lined (withOutput (\(u : ()) -> buildBuild root))
+
+write : String -> String -> String -> () ! Runtime
+write dir file text =
+  let
+    u = createDirAll dir
+    w = writeString (Path.join dir file) text
+  in ()
+
+readOr : String -> String ! Runtime
+readOr path = Res.withDefault "" (readToString path)
+
+@test
+aUnitIsBuiltAgainOnlyWhenWhatItReadChanged : () -> () ! Runtime
+aUnitIsBuiltAgainOnlyWhenWhatItReadChanged u =
+  let
+    root = "target/build-test"
+    lib = Path.join root "lib"
+    app = Path.join root "app"
+    a = write lib "Unit" ""
+    b = write lib "double.ml" "fun x -> x + x"
+    c = write lib "id.ml" "fun x -> x"
+    d = write app "Unit" "../lib\n"
+    e = write app "main.ml" "double (id 21)"
+    first = built app
+    second = built app
+    -- The body changes, the type does not: `lib` is compiled, `app` is not.
+    f = write lib "double.ml" "fun x -> x * 2"
+    third = built app
+    -- The type changes: both are.
+    g = write lib "double.ml" "fun x -> x > 1"
+    fourth = built app
+    h = write lib "double.ml" "fun x -> x + x"
+  in assertEq
+    (vec #[first, second, third, fourth])
+    (vec #[
+      (True, vec #["   Compiled lib", "   Compiled app"]),
+      (True, vec #["   Fresh lib", "   Fresh app"]),
+      (True, vec #["   Compiled lib", "   Fresh app"]),
+      (True, vec #["   Compiled lib", "   Compiled app"])])
+    "each build"
+
+-- What a build keeps: fingerprints in one small file, and each unit's
+-- interface in a file of its own, read only when a unit that depends on it
+-- is compiled again -- here `app`, whose own source changed while `lib` did
+-- not. An interface that has gone missing is its unit compiled again.
+@test
+aUnitsInterfaceIsKeptInAFileOfItsOwn : () -> () ! Runtime
+aUnitsInterfaceIsKeptInAFileOfItsOwn u =
+  let
+    root = "target/build-kept"
+    z = removeDirAll root
+    lib = Path.join root "lib"
+    app = Path.join root "app"
+    a = write lib "Unit" ""
+    b = write lib "double.ml" "fun x -> x + x"
+    c = write app "Unit" "../lib\n"
+    d = write app "main.ml" "double 21"
+    first = built app
+    e = write app "main.ml" "double 4"
+    second = built app
+    index = readOr (Path.joinAll #[app, "target", "lingua-build.json"])
+    kept = Path.joinAll #[app, "target", "interfaces", "lib.json"]
+    there = Res.isOk (readToString kept)
+    -- Another build of the same units, running now, writes an interface
+    -- beside where it goes before moving it there: this build leaves that be,
+    -- and removes what no unit of it owns.
+    beside = Path.joinAll #[app, "target", "interfaces", "lib.json.4242"]
+    stray = Path.joinAll #[app, "target", "interfaces", "gone.json"]
+    w = writeString beside "being written"
+    x = writeString stray "of a unit no longer built"
+    between = built app
+    left = (Res.isOk (readToString beside), Res.isOk (readToString stray))
+    y = removeFile beside
+    f = removeFile kept
+    third = built app
+    g = assertEq
+      (vec #[first, second, third])
+      (vec #[
+        (True, vec #["   Compiled lib", "   Compiled app"]),
+        (True, vec #["   Fresh lib", "   Compiled app"]),
+        (True, vec #["   Compiled lib", "   Fresh app"])])
+      "`app` compiled against the interface `lib` left, and `lib` again when that was gone"
+    h = assertEq
+      (S.contains "\"interface\"" index, S.contains "\"fingerprint\"" index, there)
+      (False, True, True)
+      "the index holds fingerprints, and the interface is beside it"
+  in assertEq
+    (between, left)
+    ((True, vec #["   Fresh lib", "   Fresh app"]), (True, False))
+    "a file another build is writing is left, and a unit's that is gone is removed"
+
+-- A unit's interface is kept after its answer has gone to what waits for it,
+-- and a build is not done until it is: one that could not be kept -- here,
+-- a file stands where the directory of interfaces should -- is a unit that
+-- did not build, to be compiled again by the build after.
+@test
+aUnitWhoseInterfaceCouldNotBeKeptIsNotBuilt : () -> () ! Runtime
+aUnitWhoseInterfaceCouldNotBeKeptIsNotBuilt u =
+  let
+    root = "target/build-unkept"
+    z = removeDirAll root
+    lib = Path.join root "lib"
+    a = write lib "Unit" ""
+    b = write lib "double.ml" "fun x -> x + x"
+    c = write (Path.join lib "target") "interfaces" "in the way"
+    first = built lib
+    d = removeFile (Path.joinAll #[lib, "target", "interfaces"])
+    second = built lib
+    third = built lib
+  in assertEq
+    (fst first, V.map (\(l : String) -> S.startsWith "   Failed lib" l) (V.take (snd first) 2), second, third)
+    (False, vec #[False, True], (True, vec #["   Compiled lib"]), (True, vec #["   Fresh lib"]))
+    "said compiled as its compiler answered, then failed; and built by the build after"
+
+@test
+aUnitThatFailsBlocksWhatDependsOnIt : () -> () ! Runtime
+aUnitThatFailsBlocksWhatDependsOnIt u =
+  let
+    root = "target/build-fail"
+    lib = Path.join root "lib"
+    app = Path.join root "app"
+    a = write lib "Unit" ""
+    b = write lib "bad.ml" "1 + true"
+    d = write app "Unit" "../lib\n"
+    e = write app "main.ml" "bad"
+  in case built app of
+    (ok, lines) -> assertEq
+      (ok, V.getOr "" lines 0, V.getOr "" lines (V.len lines - 1))
+      (False, "   Failed lib", "   Blocked app: lib did not build")
+      "the failure, and what it stopped"
+
+@test
+aBuildIsLinkedAgainOnlyWhenAUnitWasCompiledFromSomethingElse : () -> () ! Runtime
+aBuildIsLinkedAgainOnlyWhenAUnitWasCompiledFromSomethingElse u =
+  let
+    root = "target/build-link"
+    z = removeDirAll root
+    lib = Path.join root "lib"
+    app = Path.join root "app"
+    a = write lib "Unit" ""
+    b = write lib "double.ml" "fun x -> x + x"
+    d = write app "Unit" "../lib\n"
+    e = write app "main.ml" "double 21"
+    first = lined (withOutput (\(v : ()) -> buildLinked app))
+    second = lined (withOutput (\(v : ()) -> buildLinked app))
+    -- A body changes and no interface does: one unit is compiled, and what
+    -- it wrote is another program's, so the link runs.
+    f = write lib "double.ml" "fun x -> x * 2"
+    third = lined (withOutput (\(v : ()) -> buildLinked app))
+    out = Path.joinAll #[app, "target", "link"]
+  in assertEq
+    (
+      vec #[first, second, third],
+      readToString (Path.join out "program"),
+      M.map (\(t : String) -> L.length (S.lines t)) (Res.toMaybe (readToString (Path.join out "runs")))
+    )
+    (
+      vec #[
+        (True, vec #["   Compiled lib", "   Compiled app", "   Linked app"]),
+        (True, vec #["   Fresh lib", "   Fresh app", "   Fresh link"]),
+        (True, vec #["   Compiled lib", "   Fresh app", "   Linked app"])],
+      Ok "lib\napp",
+      Just 2
+    )
+    "each build, the program, and how often it was put together"
+
+tuned : String -> Vector (String, String) -> String -> (Bool, Vector String) ! Runtime
+tuned profile set root = lined (withOutput (\(u : ()) -> buildTuned profile set root))
+
+@test
+aBuildIsMadeAsAProfileAndKeptApartFromAnother : () -> () ! Runtime
+aBuildIsMadeAsAProfileAndKeptApartFromAnother u =
+  let
+    root = "target/build-tuned"
+    z = removeDirAll root
+    lib = Path.join root "lib"
+    app = Path.join root "app"
+    a = write lib "Unit" "# gently\n"
+    b = write lib "double.ml" "fun x -> x + x"
+    c = write app "Unit" "../lib\n"
+    d = write app "main.ml" "double 21"
+    both = vec #[(True, vec #["   Compiled lib", "   Compiled app"])]
+    neither = vec #[(True, vec #["   Fresh lib", "   Fresh app"])]
+    got = \(profile : String) (unit : String) -> readOr (Path.joinAll #[app, "target", profile, "units", unit, "got"])
+    e = assertEq (vec #[tuned "debug" V.empty app, tuned "debug" V.empty app]) (V.append both neither) "built, and then up to date"
+    f = assertEq (vec #[tuned "release" V.empty app]) both "as another profile, built again"
+    g = assertEq (vec #[tuned "debug" V.empty app]) neither "and what was built as the first is where it was"
+  in assertEq
+    (got "debug" "app", got "release" "app", got "release" "lib")
+    ("low once []", "high twice []", "low twice []")
+    "each unit compiled with its own: the profile's, and under it what its manifest says"
+
+@test
+anOptionRebuildsWhatDependsOnItAndNothingElse : () -> () ! Runtime
+anOptionRebuildsWhatDependsOnItAndNothingElse u =
+  let
+    root = "target/build-options"
+    z = removeDirAll root
+    lib = Path.join root "lib"
+    a = write lib "Unit" ""
+    b = write lib "double.ml" "fun x -> x + x"
+    first = tuned "debug" V.empty lib
+    named = tuned "debug" (vec #[("label", "mine"), ("jobs", "4")]) lib
+    -- Told to check twice, a unit pinned to once is what it was: not compiled.
+    w = write lib "Unit" "# never twice\n"
+    pinned = tuned "debug" (vec #[("twice", "true")]) lib
+    flagged = tuned "debug" (vec #[("flags", "fast, gpu")]) lib
+    again = tuned "debug" (vec #[("flags", "fast, gpu")]) lib
+    got = readOr (Path.joinAll #[lib, "target", "debug", "units", "lib", "got"])
+    c = assertEq
+      (vec #[first, named, pinned, flagged, again])
+      (vec #[
+        (True, vec #["   Compiled lib"]),
+        (True, vec #["   Fresh lib"]),
+        (True, vec #["   Fresh lib"]),
+        (True, vec #["   Compiled lib"]),
+        (True, vec #["   Fresh lib"])])
+      "an option nothing depends on changes nothing; one compiling does, compiles"
+  in assertEq got "low once [fast,gpu]" "with what the command line set"
+
+whyNot : Result String TunedOptions -> String
+whyNot r = case r of
+  Err why -> why
+  Ok _ -> ""
+
+@test
+whatIsWrongWithAnOptionIsSaid : () -> () ! Runtime
+whatIsWrongWithAnOptionIsSaid u =
+  let
+    o = tunedDefaults ()
+    a = assertEq (whyNot (tunedWith o (vec #[("level", "Medium")]))) "`level` is one of Low, High, not `Medium`" "a choice that is not one of them"
+    b = assertEq (whyNot (tunedWith o (vec #[("twice", "maybe")]))) "`twice` is true or false, not `maybe`" "a truth that is not one"
+    c = assertEq
+      (whyNot (tunedWith o (vec #[("speed", "9")])))
+      "miniml has no option `speed`: it has `level`, `twice`, `flags`, `label`, `jobs`"
+      "an option there is not"
+    d = assertEq
+      (case tunedWith o (vec #[("jobs", "8"), ("jobs", "none"), ("twice", "yes")]) of
+        Ok x -> (tunedJobs x, tunedTwice x)
+        Err _ -> (Just 0, False))
+      (Nothing, True)
+      "several, in turn, the last standing"
+    e = assertEq tunedProfiles (vec #["debug", "release"]) "the profiles there are"
+    f = assertEq
+      (fst (withOutput (\(v : ()) -> buildTuned "fast" V.empty "target/build-options/lib")), V.len tunedOptionHelp)
+      (False, 5)
+      "and a profile there is not is no build"
+  in assertEq (fst (tuned "debug" (vec #[("level", "Medium")]) "target/build-options/lib")) False "nor is a build told something that is wrong"
+
+@test
+aBuildInTurnBuildsTheSame : () -> () ! Runtime
+aBuildInTurnBuildsTheSame u =
+  let
+    root = "target/build-in-turn"
+    -- From nothing: what an earlier run of this test built would be up to date.
+    z = removeDirAll root
+    a = write (Path.join root "one") "Unit" ""
+    b = write (Path.join root "one") "double.ml" "fun x -> x + x"
+    c = write (Path.join root "two") "Unit" ""
+    d = write (Path.join root "two") "id.ml" "fun x -> x"
+    e = write (Path.join root "app") "Unit" "../one\n../two\n"
+    f = write (Path.join root "app") "main.ml" "double (id 21)"
+    first = lined (withOutput (\(v : ()) -> buildInTurn (Path.join root "app")))
+    second = lined (withOutput (\(v : ()) -> buildInTurn (Path.join root "app")))
+  in assertEq
+    (vec #[first, second])
+    (vec #[
+      (True, vec #["   Compiled one", "   Compiled two", "   Compiled app"]),
+      (True, vec #["   Fresh one", "   Fresh two", "   Fresh app"])])
+    "each unit, one after another"
+
+lineAt : Vector String -> String -> Int
+lineAt lines l = V.foldl (\(found : Int) (i : Int) -> if V.getOr "" lines i == l then i else found) (0 - 1) (V.range 0 (V.len lines))
+
+@test
+aUnitStartsWhenWhatItDependsOnIsDone : () -> () ! Runtime
+aUnitStartsWhenWhatItDependsOnIsDone u =
+  -- `near` depends on `quick` alone, and `far` on `slow` alone. Whichever of
+  -- them finishes first, each is compiled after its own and all four are.
+  let
+    root = "target/build-as-ready"
+    -- From nothing: what an earlier run of this test built would be up to date.
+    z = removeDirAll root
+    a = write (Path.join root "quick") "Unit" ""
+    b = write (Path.join root "quick") "id.ml" "fun x -> x"
+    c = write (Path.join root "slow") "Unit" ""
+    d = write (Path.join root "slow") "double.ml" "fun x -> x + x"
+    e = write (Path.join root "near") "Unit" "../quick\n"
+    f = write (Path.join root "near") "one.ml" "id 1"
+    g = write (Path.join root "far") "Unit" "../slow\n"
+    h = write (Path.join root "far") "two.ml" "double 1"
+    i = write (Path.join root "app") "Unit" "../near\n../far\n"
+    j = write (Path.join root "app") "main.ml" "one + two"
+  in case built (Path.join root "app") of
+    (ok, lines) -> let
+      k = assertEq (ok, V.len lines) (True, 5) "all five compiled"
+      l = assertEq
+        (lineAt lines "   Compiled quick" < lineAt lines "   Compiled near", lineAt lines "   Compiled slow" < lineAt lines "   Compiled far")
+        (True, True)
+        "each after its own"
+    in assertEq (V.getOr "" lines 4) "   Compiled app" "and the one that needs them all, last"
+
+-- --- a unit compiled in parts ---------------------------------------------------
+
+compiledIn : String -> Vector String ! Runtime
+compiledIn log = V.fromList (S.lines (readOr log))
+
+@test
+aUnitIsCompiledAPartAtATime : () -> () ! Runtime
+aUnitIsCompiledAPartAtATime u =
+  let
+    root = "target/build-parts"
+    z = removeDirAll root
+    app = Path.join root "app"
+    a = write app "Unit" ""
+    b = write app "a.ml" "-- use b\n1"
+    c = write app "b.ml" "-- use a\n2"
+    d = write app "c.ml" "-- use a\n3"
+    e = write app "d.ml" "4"
+    log = Path.joinAll #[app, "target", "units", "app", "compiled.log"]
+    first = withOutput (\(v : ()) -> buildParted app)
+    afterFirst = compiledIn log
+    f = write app "c.ml" "-- use a\n33"
+    second = withOutput (\(v : ()) -> buildParted app)
+    afterSecond = compiledIn log
+    x = assertEq
+      (fst first, V.len afterFirst, V.any (\(l : String) -> l == "a.ml+b.ml") afterFirst, V.any (\(l : String) -> l == "d.ml") afterFirst)
+      (True, 3, True, True)
+      "three parts, a and b together, those that do not import each other at once"
+  in assertEq (fst second, V.drop afterSecond 3) (True, vec #["c.ml"]) "a file changed, and only its part was compiled again"
+
+-- --- what a unit depends on, fetched --------------------------------------------
+
+gitIn : String -> List String -> Result String String ! Runtime
+gitIn dir args = P.runOk "git" ("-C" :: dir :: "-c" :: "user.email=t@t" :: "-c" :: "user.name=t" :: args)
+
+toplevel : String -> String ! Runtime
+toplevel dir = case gitIn dir ("rev-parse" :: "--show-toplevel" :: Nil) of
+  Ok out -> S.trim out
+  Err _ -> dir
+
+@test
+whatAUnitFetchesIsLockedAndMovedOnlyByAnUpdate : () -> () ! Runtime
+whatAUnitFetchesIsLockedAndMovedOnlyByAnUpdate u =
+  let
+    root = "target/build-fetched"
+    z = removeDirAll root
+    y = removeDirAll "target/fetched-cache"
+    repo = Path.join root "double"
+    a = write repo "Unit" ""
+    b = write repo "double.ml" "fun x -> x + x"
+    c = gitIn repo ("init" :: "--quiet" :: "-b" :: "main" :: Nil)
+    d = gitIn repo ("add" :: "-A" :: Nil)
+    e = gitIn repo ("commit" :: "--quiet" :: "-m" :: "one" :: Nil)
+    f = gitIn repo ("tag" :: "v1.0.0" :: Nil)
+    url = toplevel repo
+    app = Path.join root "app"
+    g = write app "Unit" ("git double " ++ url ++ " 1.0.0\n")
+    h = write app "main.ml" "double 21"
+    lockNow = \(v : ()) -> readOr (Path.join app "Unit.lock")
+    first = withOutput (\(v : ()) -> buildFetched app)
+    locked = lockNow ()
+    -- A release after it: the build keeps to the one in the lock file.
+    i = write repo "double.ml" "fun x -> x * 2"
+    j = gitIn repo ("commit" :: "--quiet" :: "-am" :: "two" :: Nil)
+    k = gitIn repo ("tag" :: "v1.1.0" :: Nil)
+    second = withOutput (\(v : ()) -> buildFetched app)
+    afterSecond = lockNow ()
+    dry = withOutput (\(v : ()) -> updateFetched app V.empty True)
+    afterDry = lockNow ()
+    update = withOutput (\(v : ()) -> updateFetched app V.empty False)
+    afterUpdate = lockNow ()
+    -- What the lock file pins is in the cache: a build needs no network.
+    offline = withOutput (\(v : ()) -> buildFetchedWith True True app)
+    -- A manifest asking for what the lock file does not pin, built locked.
+    w = write app "Unit" ("git double " ++ url ++ " 1.1.0\n")
+    refused = withOutput (\(v : ()) -> buildFetchedWith False True app)
+    x1 = assertEq
+      (fst first, S.contains "version = \"1.0.0\"" locked, S.contains ("source = \"git+" ++ url ++ "?version=1.0.0\"") locked)
+      (True, True, True)
+      "the release that meets the manifest, fetched, built and locked"
+    x2 = assertEq (fst second, afterSecond == locked) (True, True) "a newer release is not taken by a build"
+    x3 = assertEq
+      (fst dry, S.contains "   Updating double 1.0.0 -> 1.1.0" (snd dry), afterDry == locked)
+      (True, True, True)
+      "a dry run says what would move and writes nothing"
+    x4 = assertEq (fst update, S.contains "version = \"1.1.0\"" afterUpdate) (True, True) "an update moves the lock"
+    x5 = assertEq (fst offline, S.contains "   Compiled app" (snd offline)) (True, True) "built offline from the cache"
+  in assertEq
+    (fst refused, S.contains "the build is locked" (snd refused), lockNow () == afterUpdate)
+    (False, True, True)
+    "a locked build refuses what the lock file does not pin"
+
+-- --- what a language says of its compiler -------------------------------------
+
+@test
+aSaltChangedCompilesEveryUnitAgainAndLinksThem : () -> () ! Runtime
+aSaltChangedCompilesEveryUnitAgainAndLinksThem u =
+  let
+    root = "target/build-salted"
+    z = removeDirAll root
+    y = writeString "target/salt-units" "one"
+    lib = Path.join root "lib"
+    app = Path.join root "app"
+    a = write lib "Unit" ""
+    b = write lib "double.ml" "fun x -> x + x"
+    c = write app "Unit" "../lib\n"
+    d = write app "main.ml" "double 21"
+    build = \(v : ()) -> withOutput (\(w : ()) -> buildSalted app)
+    first = build ()
+    second = build ()
+    e = writeString "target/salt-units" "two"
+    third = build ()
+    x = assertEq (fst first, fst second, fst third) (True, True, True) "each build"
+    w = assertEq (said (snd second)) (vec #["   Fresh lib", "   Fresh app", "   Fresh link"]) "the same salt, nothing to do"
+  in assertEq
+    (V.take (said (snd third)) 3)
+    (vec #["   Compiled lib", "   Compiled app", "   Linked app"])
+    "another salt: every unit, though its sources are the same, and the link"
+
+countIn : String -> Int ! Runtime
+countIn log = L.length (S.lines (readOr log))
+
+@test
+aSaltChangedCompilesEveryPartAgain : () -> () ! Runtime
+aSaltChangedCompilesEveryPartAgain u =
+  let
+    root = "target/build-salted-parts"
+    z = removeDirAll root
+    y = writeString "target/salt-parts" "one"
+    app = Path.join root "app"
+    a = write app "Unit" ""
+    b = write app "a.ml" "1"
+    c = write app "b.ml" "2"
+    log = Path.joinAll #[app, "target", "units", "app", "compiled.log"]
+    build = \(v : ()) -> fst (withOutput (\(w : ()) -> buildSaltedParts app))
+    first = build ()
+    afterFirst = countIn log
+    second = build ()
+    afterSecond = countIn log
+    d = writeString "target/salt-parts" "two"
+    third = build ()
+  in assertEq
+    ((first, second, third), afterFirst, afterSecond, countIn log)
+    ((True, True, True), 2, 2, 4)
+    "two parts, none the same salt, and both again with another"
+
+@test
+aPartIsCompiledAgainWhenAUnitItsUnitDependsOnChanges : () -> () ! Runtime
+aPartIsCompiledAgainWhenAUnitItsUnitDependsOnChanges u =
+  let
+    root = "target/build-parts-deps"
+    z = removeDirAll root
+    lib = Path.join root "lib"
+    app = Path.join root "app"
+    a = write lib "Unit" ""
+    b = write lib "one.ml" "1"
+    c = write app "Unit" "../lib\n"
+    d = write app "a.ml" "1"
+    e = write app "b.ml" "2"
+    log = Path.joinAll #[app, "target", "units", "app", "compiled.log"]
+    build = \(v : ()) -> fst (withOutput (\(w : ()) -> buildParted app))
+    first = build ()
+    afterFirst = countIn log
+    -- `lib` is fresh, its interface read back from where it is kept: a part
+    -- that did not change is still what it was compiled from.
+    f = write app "a.ml" "11"
+    second = build ()
+    afterSecond = countIn log
+    -- `lib`'s interface changes, and nothing of `app` does.
+    g = write lib "two.ml" "2"
+    third = build ()
+  in assertEq
+    ((first, second, third), afterFirst, afterSecond, countIn log)
+    ((True, True, True), 2, 3, 5)
+    "both parts; the one that changed; and both, against the new interface"
+
+-- A build as compiled by the program `exe`: what `Lingua.Make.compilerId`
+-- is told, as a driver would say it.
+asCompiler : String -> (() -> Bool ! Runtime) -> Bool ! Runtime
+asCompiler exe act =
+  let
+    s = setEnv "LINGUA_COMPILER" exe
+    r = act ()
+    t = removeEnv "LINGUA_COMPILER"
+  in r
+
+@test
+aPartIsCompiledAgainByAnotherCompiler : () -> () ! Runtime
+aPartIsCompiledAgainByAnotherCompiler u =
+  let
+    root = "target/build-parts-compiler"
+    z = removeDirAll root
+    app = Path.join root "app"
+    a = write app "Unit" ""
+    b = write app "a.ml" "1"
+    c = write app "b.ml" "2"
+    log = Path.joinAll #[app, "target", "units", "app", "compiled.log"]
+    build = \(exe : String) -> asCompiler exe (\(v : ()) -> fst (withOutput (\(w : ()) -> buildParted app)))
+    first = build "compiler-one"
+    afterFirst = countIn log
+    second = build "compiler-one"
+    afterSecond = countIn log
+    third = build "compiler-two"
+  in assertEq
+    ((first, second, third), afterFirst, afterSecond, countIn log)
+    ((True, True, True), 2, 2, 4)
+    "both parts; none by the same compiler; both by another, not what the last one kept"
+
+@test
+aPartWithOptionsIsCompiledAgainByAnotherCompiler : () -> () ! Runtime
+aPartWithOptionsIsCompiledAgainByAnotherCompiler u =
+  let
+    root = "target/build-parts-tuned"
+    z = removeDirAll root
+    app = Path.join root "app"
+    a = write app "Unit" ""
+    b = write app "a.ml" "1"
+    log = Path.joinAll #[app, "target", "debug", "units", "app", "compiled.log"]
+    build = \(exe : String) -> asCompiler exe (\(v : ()) -> fst (withOutput (\(w : ()) -> buildTunedParts "debug" V.empty app)))
+    first = build "compiler-one"
+    second = build "compiler-one"
+    afterSecond = countIn log
+    third = build "compiler-two"
+  in assertEq ((first, second, third), afterSecond, countIn log) ((True, True, True), 1, 2) "once, and again"
+
+-- --- several roots in one home ---------------------------------------------------
+
+-- A home with no unit of its own, `lib` and two roots that depend on it.
+home : String -> (String, String, String, String) ! Runtime
+home root =
+  let
+    z = removeDirAll root
+    ws = Path.join root "ws"
+    lib = Path.join ws "lib"
+    one = Path.join ws "one"
+    two = Path.join ws "two"
+    a = write lib "Unit" ""
+    b = write lib "double.ml" "fun x -> x + x"
+    c = write one "Unit" "../lib\n"
+    d = write one "main.ml" "double 1"
+    e = write two "Unit" "../lib\n"
+    f = write two "main.ml" "double 2"
+  in (ws, lib, one, two)
+
+homed : String -> Vector String -> (Bool, Vector String) ! Runtime
+homed ws roots = lined (withOutput (\(u : ()) -> buildHomedIn ws roots))
+
+runsOf : String -> Maybe Int ! Runtime
+runsOf out = M.map (\(t : String) -> L.length (S.lines t)) (Res.toMaybe (readToString (Path.join out "runs")))
+
+@test
+rootsInAHomeShareTheirUnitsAndEachIsLinkedByItself : () -> () ! Runtime
+rootsInAHomeShareTheirUnitsAndEachIsLinkedByItself u =
+  case home "target/build-home" of
+    (ws, lib, one, two) -> let
+      roots = vec #[one, two]
+      first = homed ws roots
+      second = homed ws roots
+      -- A body changes in one root: the other is linked as it was.
+      a = write two "main.ml" "double 3"
+      third = homed ws roots
+      out = \(root : String) -> linkDirOf ws "" root
+      x = assertEq
+        (vec #[first, second, third])
+        (vec #[
+          (True, vec #["   Compiled ws/lib", "   Compiled ws/one", "   Compiled ws/two", "   Linked ws/one", "   Linked ws/two"]),
+          (True, vec #["   Fresh ws/lib", "   Fresh ws/one", "   Fresh ws/two", "   Fresh link ws/one", "   Fresh link ws/two"]),
+          (True, vec #["   Fresh ws/lib", "   Fresh ws/one", "   Compiled ws/two", "   Fresh link ws/one", "   Linked ws/two"])])
+        "`lib` once for both; and each link by itself"
+      y = assertEq
+        (readToString (Path.join (out one) "program"), readToString (Path.join (out two) "program"), runsOf (out one), runsOf (out two))
+        (Ok "lib\none", Ok "lib\ntwo", Just 1, Just 2)
+        "a link is given what its root reaches, and no other root's unit"
+    in assertEq
+      (out one, exists (Path.join one "target"), exists (Path.join ws "target"))
+      ("target/build-home/ws/target/link/ws_one", False, True)
+      "what is kept is in the home's `target`, not a member's"
+
+@test
+aBuildOfSomeRootsLeavesWhatTheOthersBuilt : () -> () ! Runtime
+aBuildOfSomeRootsLeavesWhatTheOthersBuilt u =
+  case home "target/build-home-some" of
+    (ws, lib, one, two) -> let
+      first = homed ws (vec #[one])
+      second = homed ws (vec #[two])
+      third = homed ws (vec #[one])
+      a = write lib "double.ml" "fun x -> x * 2"
+      fourth = homed ws (vec #[one])
+      fifth = homed ws (vec #[two])
+    in assertEq
+      (vec #[first, second, third, fourth, fifth])
+      (vec #[
+        (True, vec #["   Compiled ws/lib", "   Compiled ws/one", "   Linked ws/one"]),
+        (True, vec #["   Fresh ws/lib", "   Compiled ws/two", "   Linked ws/two"]),
+        (True, vec #["   Fresh ws/lib", "   Fresh ws/one", "   Fresh link ws/one"]),
+        (True, vec #["   Compiled ws/lib", "   Fresh ws/one", "   Linked ws/one"]),
+        (True, vec #["   Fresh ws/lib", "   Fresh ws/two", "   Linked ws/two"])])
+      "nothing built twice for going between them; and `lib`'s change reaches each when it is built"
+
+@test
+aHomeMayBeARootThatAMemberDependsOn : () -> () ! Runtime
+aHomeMayBeARootThatAMemberDependsOn u =
+  let
+    root = "target/build-home-unit"
+    z = removeDirAll root
+    ws = Path.join root "ws"
+    member = Path.join ws "member"
+    a = write ws "Unit" ""
+    b = write ws "double.ml" "fun x -> x + x"
+    c = write member "Unit" "..\n"
+    d = write member "main.ml" "double 1"
+    first = homed ws (vec #[ws, member, member])
+    x = assertEq
+      first
+      (True, vec #["   Compiled ws", "   Compiled ws/member", "   Linked ws", "   Linked ws/member"])
+      "no circle, and each root once however often it is named"
+  in assertEq
+    (readToString (Path.join (linkDirOf ws "" ws) "program"), readToString (Path.join (linkDirOf ws "" member) "program"))
+    (Ok "ws", Ok "ws\nmember")
+    "each with what it reaches"
+
+@test
+aRootThatFailsLeavesTheOthersLinked : () -> () ! Runtime
+aRootThatFailsLeavesTheOthersLinked u =
+  case home "target/build-home-fail" of
+    (ws, lib, one, two) -> let
+      a = write two "main.ml" "1 + true"
+    in case withOutput (\(v : ()) -> buildHomedIn ws (vec #[one, two])) of
+      (ok, text) -> let
+        x = assertEq
+          (ok, S.contains "   Linked ws/one\n" text, S.contains "Linked ws/two" text)
+          (False, True, False)
+          "the build fails, and what could be linked is"
+        b = write two "main.ml" "double 2"
+      in assertEq
+        (homed ws (vec #[one, two]))
+        (True, vec #["   Fresh ws/lib", "   Fresh ws/one", "   Compiled ws/two", "   Fresh link ws/one", "   Linked ws/two"])
+        "and the next links only what it did not"
+
+givenOne : String -> Vector String -> String -> (Vector String, String) ! Runtime
+givenOne ws roots one = case (givenHomedIn ws roots one : Result String (Given Interface)) of
+  Ok g -> (V.map (\(i : (String, Interface)) -> fst i) (unitImports g), unitOut g)
+  Err why -> (V.singleton why, "")
+
+@test
+aUnitOfAHomeIsReadBackAsItWasCompiled : () -> () ! Runtime
+aUnitOfAHomeIsReadBackAsItWasCompiled u =
+  case home "target/build-home-given" of
+    (ws, lib, one, two) -> let
+      a = homed ws (vec #[one, two])
+    in assertEq
+      (givenOne ws (vec #[one, two]) one)
+      (vec #[Path.normalize lib], "target/build-home-given/ws/target/units/ws_one")
+      "what a unit of the home was compiled from, from what the home keeps"
+
+@test
+rootsInAHomeAreBuiltAtOnceAsAnyUnitsAre : () -> () ! Runtime
+rootsInAHomeAreBuiltAtOnceAsAnyUnitsAre u =
+  case home "target/build-home-threads" of
+    (ws, lib, one, two) -> let
+      made = withOutput (\(v : ()) -> buildLinkedIn ws (vec #[one, two]))
+      again = withOutput (\(v : ()) -> buildLinkedIn ws (vec #[one, two]))
+    in assertEq
+      (fst made, S.contains "miniml: 3 compiled, 0 up to date\n" (snd made), fst again, S.contains "miniml: 0 compiled, 3 up to date\n" (snd again))
+      (True, True, True, True)
+      "`lib` once though two roots reach it, and nothing the second time"
+
+@test
+aBuildOfOneRootInAHomeOfItsOwnStaysAsItWas : () -> () ! Runtime
+aBuildOfOneRootInAHomeOfItsOwnStaysAsItWas u =
+  case home "target/build-home-alone" of
+    (ws, lib, one, two) -> let
+      a = withOutput (\(v : ()) -> buildHomed one)
+    in assertEq
+      (fst a, exists (Path.joinAll #[one, "target", "link", "program"]))
+      (True, True)
+      "the unit at `root`, its link directly in its own `target/link`"
+
+@test
+aRootIsGivenItsOwnOptionsAndTheHomeIsWhatOverridesAreTold : () -> () ! Runtime
+aRootIsGivenItsOwnOptionsAndTheHomeIsWhatOverridesAreTold u =
+  case home "target/build-home-tuned" of
+    (ws, lib, one, two) -> let
+      made = withOutput (\(v : ()) -> buildTaggedIn "debug" V.empty ws (vec #[one, two]))
+      tag = \(root : String) -> readToString (Path.join (linkDirOf ws "debug" root) "tag")
+    in assertEq
+      (fst made, tag one, tag two)
+      (True, Ok "debug ws one from one", Ok "debug ws two from two")
+      "under the profile's directory, each root's own"
+
+repoAt : String -> String -> String ! Runtime
+repoAt dir name =
+  let
+    a = write dir "Unit" ""
+    b = write dir (name ++ ".ml") "fun x -> x + x"
+    c = gitIn dir ("init" :: "--quiet" :: "-b" :: "main" :: Nil)
+    d = gitIn dir ("add" :: "-A" :: Nil)
+    e = gitIn dir ("commit" :: "--quiet" :: "-m" :: "one" :: Nil)
+    f = gitIn dir ("tag" :: "v1.0.0" :: Nil)
+  in toplevel dir
+
+namesIn : String -> (Bool, Bool) ! Runtime
+namesIn ws =
+  let
+    lock = readOr (Path.join ws "Unit.lock")
+  in (S.contains "name = \"first\"" lock, S.contains "name = \"second\"" lock)
+
+fetchedHome : Bool -> Bool -> String -> Vector String -> Bool ! Runtime
+fetchedHome offline locked ws roots = fst (withOutput (\(v : ()) -> buildFetchedHomeIn offline locked ws roots))
+
+@test
+aHomesLockCoversEveryRootAndABuildOfSomeDropsNothing : () -> () ! Runtime
+aHomesLockCoversEveryRootAndABuildOfSomeDropsNothing u =
+  let
+    root = "target/build-home-lock"
+    z = removeDirAll root
+    y = removeDirAll "target/fetched-home-cache"
+    first = repoAt (Path.join root "first") "first"
+    second = repoAt (Path.join root "second") "second"
+    ws = Path.join root "ws"
+    one = Path.join ws "one"
+    two = Path.join ws "two"
+    a = createDirAll ws
+    b = write one "Unit" ("git first " ++ first ++ " 1.0.0\n")
+    c = write one "main.ml" "first 1"
+    d = write two "Unit" ("git second " ++ second ++ " 1.0.0\n")
+    e = write two "main.ml" "second 2"
+    made = fetchedHome False False ws (vec #[one])
+    x = assertEq (made, namesIn ws) (True, (True, False)) "what the root reached"
+    madeTwo = fetchedHome False False ws (vec #[two])
+    x2 = assertEq (madeTwo, namesIn ws) (True, (True, True)) "and the other's added to it"
+    madeOne = fetchedHome False False ws (vec #[one])
+    x3 = assertEq (madeOne, namesIn ws) (True, (True, True)) "and none of it dropped by a build of one"
+    locked = fetchedHome True True ws (vec #[one])
+    x4 = assertEq (locked, namesIn ws) (True, (True, True)) "not a change, so a locked build may"
+    -- `one` no longer wants what it did: a build keeps it, as it cannot know
+    -- no other root does, and an update told of them all does not.
+    f = write one "Unit" ""
+    g = write one "main.ml" "1"
+    madeBoth = fetchedHome False False ws (vec #[one, two])
+    x5 = assertEq (madeBoth, namesIn ws) (True, (True, True)) "a build leaves it"
+    dry = fst (withOutput (\(v : ()) -> updateFetchedHomeIn ws (vec #[one, two]) V.empty True))
+    x6 = assertEq (dry, namesIn ws) (True, (True, True)) "and so does a dry run"
+    update = fst (withOutput (\(v : ()) -> updateFetchedHomeIn ws (vec #[one, two]) V.empty False))
+  in assertEq (update, namesIn ws) (True, (False, True)) "an update of every root drops it"
+
+@test
+rootsWhoseNamesWouldReadTheSameAreKeptApart : () -> () ! Runtime
+rootsWhoseNamesWouldReadTheSameAreKeptApart u =
+  let
+    root = "target/build-home-names"
+    z = removeDirAll root
+    ws = Path.join root "ws"
+    one = Path.joinAll #[ws, "a_b", "c"]
+    two = Path.joinAll #[ws, "a", "b_c"]
+    a = write one "Unit" ""
+    b = write one "one.ml" "1"
+    c = write two "Unit" ""
+    d = write two "two.ml" "true"
+    made = homed ws (vec #[one, two])
+    x = assertEq (fst made) True "both built"
+    y = assertEq
+      (readToString (Path.join (linkDirOf ws "" one) "program"), readToString (Path.join (linkDirOf ws "" two) "program"))
+      (Ok "c", Ok "b_c")
+      "each link its own"
+  in assertEq
+    (linkDirOf ws "" one == linkDirOf ws "" two, snd (homed ws (vec #[one, two])))
+    (False, vec #["   Fresh ws/a_b/c", "   Fresh ws/a/b_c", "   Fresh link ws/a_b/c", "   Fresh link ws/a/b_c"])
+    "and each unit's own, nothing taken for the other's"
+
+@test
+aBuildOrAnUpdateOfNoRootsIsRefused : () -> () ! Runtime
+aBuildOrAnUpdateOfNoRootsIsRefused u =
+  let
+    root = "target/build-home-none"
+    z = removeDirAll root
+    ws = Path.join root "ws"
+    a = write ws "Unit.lock" "# kept\n"
+    made = withOutput (\(v : ()) -> buildHomedIn ws V.empty)
+    update = withOutput (\(v : ()) -> updateFetchedHomeIn ws V.empty V.empty False)
+  in assertEq
+    (fst made, S.startsWith "error: " (snd made), fst update, S.startsWith "error: " (snd update), readToString (Path.join ws "Unit.lock"))
+    (False, True, False, True, Ok "# kept\n")
+    "said, and the lock file left as it was, not emptied"

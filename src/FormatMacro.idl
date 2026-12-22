@@ -178,7 +178,7 @@ elemCode sorts tokenFields rule fs w = case w of
         TMany _ -> True
         _ -> False)
       kinds = if token then V.concatMap (\(tf : TokenField) -> case tf of
-        TokenField r f ks -> if r == rule and f == n then ks else V.empty) tokenFields else kindsOf sorts (sortOf ty) V.empty
+        TokenField r f ks -> if r == rule and f == n then V.map displayedKind ks else V.empty) tokenFields else kindsOf sorts (sortOf ty) V.empty
     in Ok "Lingua.Format.child (Std.Collections.Vector.fromList #[${S.join ", " (V.toList (V.map quoted kinds))}]) ${if many then "True" else "False"}")
 
 wrapped : String -> Result (MacroP.Loc, String) String -> Result (MacroP.Loc, String) String

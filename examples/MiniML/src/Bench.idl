@@ -1,8 +1,22 @@
--- How fast the compiler is: a program of a few thousand lines, generated --
--- a front end's work at the size a real one does it. (Timing each phase
--- with a benchmark harness is not written yet.)
+-- How fast the compiler is: each of its phases, timed on a generated
+-- program of a few thousand lines -- a front end's work at the size a real
+-- one does it, to see where the time goes before anything is made faster.
+--
+--   idyll run examples/MiniML --release -- bench          -- 2000 `let`s
+--   idyll run examples/MiniML --release -- bench 8000
+--
+-- The phases, each on what the one before made, in bytes of source a second:
+-- lexing and parsing into the lossless tree, the typed AST read into
+-- `Surface`, resolution and desugaring into `Core`, inference, and running it.
 
+use Lingua.Diagnostic (Diagnostic, collect, message)
+use Lingua.Table (tabled)
+use Lingua.Green (Green)
+use Lingua.Query (Db)
 use MiniLanguage.Syntax
+use MiniLanguage.Names
+use MiniLanguage.Desugar
+use MiniLanguage.Eval
 use MiniLanguage.Types
 use MiniLanguage.Typing
 use MiniLanguage.Work
@@ -10,6 +24,12 @@ use Std.Collections.Vector as V
 use Std.Collections.Vector (Vector)
 use Std.String as S
 use Std.Result (isOk)
+use Std.Tuple (fst, snd)
+use Std.Bool (not)
+use Std.Exn (toResult)
+use Std.Console (println)
+use Std.Thread as Thread
+use Std.Bench (BenchConfig, Report, benchUnitsWith, report)
 use Std.Test (assertEq)
 
 -- A program of `n` `let`s, each defining a function from the one before it:
@@ -46,6 +66,101 @@ straight src =
       Ok t -> typeName (programType t)
       Err _ -> "?")
     _ -> "?"
+
+-- Each phase once per sample, three samples: a phase on a big program takes
+-- long enough that calibrating further only adds to the wait.
+config : BenchConfig
+config = BenchConfig { warmupNanos = 0, sampleNanos = 1, samples = 3 }
+
+-- Time every phase on a program of `n` `let`s, and say how it went.
+@pub
+benchmark : Int -> () ! {Console, Time}
+benchmark n =
+  let
+    src = program n
+    bytes = S.byteLength src
+    u = println "a program of ${n} lets, ${bytes} bytes\n"
+    parsed = parseMini src
+  in if not (V.isEmpty (snd parsed))
+    then println "the generated program does not parse: ${S.join ", " (V.toList (V.map shownError (snd parsed)))}"
+    else (case surfaceFromMini (fst parsed) of
+      Nothing -> println "the generated program has no surface"
+      Just surface -> phases src bytes surface)
+
+shownError : (Int, String) -> String
+shownError (at, why) = "(${at}, ${why})"
+
+shownResult : Result Diagnostic String -> String
+shownResult r = case r of
+  Ok s -> "Ok \"${s}\""
+  Err d -> "Err ${message d}"
+
+desugared : SurfaceProgram -> CoreProgram
+desugared surface = fst (fst (collect (\(u : ()) -> tabled (\(w : ()) -> desugar (resolved V.empty surface)))))
+
+phases : String -> Int -> SurfaceProgram -> () ! {Console, Time}
+phases src bytes surface =
+  let
+    core = desugared surface
+    a = println "it is ${shownResult (typeOf core)}, and runs to ${shownResult (run core)}\n"
+  in report (V.fromList #[
+    benchUnitsWith config "parse" bytes (\(u : ()) -> parseMini src),
+    benchUnitsWith config "surface" bytes (\(u : ()) -> surfaceFromMini (fst (parseMini src))),
+    benchUnitsWith config "resolve + desugar" bytes (\(u : ()) -> desugared surface),
+    benchUnitsWith config "infer" bytes (\(u : ()) -> typed core),
+    benchUnitsWith config "run" bytes (\(u : ()) -> run core)])
+
+-- Files 1, 2, ... of `db` set to `srcs`.
+@terminating
+filledFrom : Vector String -> Int -> Db SessionKey SessionValue -> Db SessionKey SessionValue ! {Thread, Mut, Div}
+filledFrom srcs i db = case V.get srcs i of
+  Nothing -> db
+  Just s -> (let
+    w = setSessionSource db (i + 1) s
+  in filledFrom srcs (i + 1) db)
+
+typedAll : Db SessionKey SessionValue -> Vector Int -> Bool ! {Thread, Mut, Div}
+typedAll db ids = isOk (toResult (\(u : ()) -> sessionTypedEach db ids))
+
+typedEach : Db SessionKey SessionValue -> Vector Int -> Bool ! {Thread, Mut, Div}
+typedEach db ids = isOk (toResult (\(u : ()) -> V.map (\(i : Int) -> sessionTyped db i) ids))
+
+-- What the queries cost, and what threads buy: `files` programs of `n` `let`s
+-- each, typed seven ways -- straight through the passes, as the session's
+-- queries in a batch, and as the session an editor keeps, each of the three
+-- one file after another and each file on a thread of its own, and the batch
+-- once more with its threads sharing the inputs -- and then what only the
+-- editor's session can do: asked again with nothing changed, and with one
+-- file edited.
+@pub
+drivers : Int -> Int -> () ! {Console, Time, Thread, Mut, Div}
+drivers files n =
+  let
+    srcs = V.map (\(i : Int) -> program (n + i)) (V.range 0 files)
+    ids = V.range 1 (files + 1)
+    bytes = V.foldl (\(acc : Int) (s : String) -> acc + S.byteLength s) 0 srcs
+    u = println "\n${files} files of about ${n} lets, ${bytes} bytes\n"
+    warm = filledFrom srcs 0 (newSession ())
+    w = typedAll warm ids
+    first = V.getOr "" srcs 0
+  in report (V.fromList #[
+    benchUnitsWith config "passes, in turn" bytes (\(v : ()) -> V.map straight srcs),
+    benchUnitsWith config "passes, threads" bytes (\(v : ()) -> Thread.parMap straight (V.toList srcs)),
+    benchUnitsWith config "batch, in turn" bytes (\(v : ()) -> typedAll (filledFrom srcs 0 (batchSession ())) ids),
+    benchUnitsWith config "batch, threads" bytes (\(v : ()) -> typedAll (parallelSession (filledFrom srcs 0 (batchSession ()))) ids),
+    benchUnitsWith config "batch, shared" bytes (\(v : ()) -> typedAll (sharedSession (filledFrom srcs 0 (batchSession ()))) ids),
+    benchUnitsWith config "queries, in turn" bytes (\(v : ()) -> typedAll (filledFrom srcs 0 (newSession ())) ids),
+    benchUnitsWith config "queries, threads" bytes (\(v : ()) -> typedAll (parallelSession (filledFrom srcs 0 (newSession ()))) ids),
+    benchUnitsWith config "queries, unchanged" bytes (\(v : ()) -> typedEach warm ids),
+    benchUnitsWith config "queries, 2 edits" bytes (\(v : ()) -> edited warm first ids)])
+
+edited : Db SessionKey SessionValue -> String -> Vector Int -> Bool ! {Thread, Mut, Div}
+edited warm first ids =
+  let
+    a = setSessionSource warm 1 "${first} -- edited\n"
+    b = typedEach warm ids
+    c = setSessionSource warm 1 first
+  in typedEach warm ids
 
 -- --- tests -------------------------------------------------------------------
 

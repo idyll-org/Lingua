@@ -8,6 +8,9 @@ use Lingua.Lang (Meta, metaStart, metaEnd)
 use Lingua.Lang.Meta.*
 use Lingua.Lsp (formatReply)
 use Lingua.Query (Db, QueryError)
+use Lingua.Diagnostic (Diagnostic)
+use Lingua.Red as R
+use Lingua.Red (Syntax)
 use MiniLanguage.Syntax
 use MiniLanguage.Types
 use MiniLanguage.Typing
@@ -21,6 +24,7 @@ use Std.Tuple (fst, snd)
 use Std.Exn (Exn, toResult)
 use Std.Json as J
 use Std.Test (assertEq)
+use Std.Bool (not)
 
 -- A query's answer, or `fallback` if it has none -- an input never set.
 answered : {a : Type} -> a -> (() -> a ! {Thread, Mut, Div, Exn (QueryError SessionKey)}) -> a ! {Thread, Mut, Div}
@@ -101,6 +105,84 @@ symbolsOf db file =
   V.concatMap
     (\(b : Binder) -> if binderKind b == "parameter" or binderKind b == "import" then V.empty else V.singleton (binderName b, binderKind b, binderAt b))
     (bindersOf db file)
+
+-- Where the parser found something wrong.
+@pub
+errorsOf : Db SessionKey SessionValue -> Int -> Vector Int ! {Thread, Mut, Div}
+errorsOf db file = answered V.empty (\(u : ()) -> V.map (\(e : (Int, String)) -> fst e) (snd (sessionParsed db file)))
+
+-- What there is to find: everything the entry binds, and what kind of thing
+-- each is.
+@pub
+declarationsOf : Db SessionKey SessionValue -> Int -> Vector (String, String, String) ! {Thread, Mut, Div}
+declarationsOf db file =
+  V.concatMap
+    (\(b : Binder) -> if binderKind b == "import" then V.empty else V.singleton (binderName b, binderKind b, "Bound in what is being typed."))
+    (bindersOf db file)
+
+@pub
+diagnosticsOf : Db SessionKey SessionValue -> Int -> Vector Diagnostic ! {Thread, Mut, Div}
+diagnosticsOf db file = answered V.empty (\(u : ()) -> case sessionTyped db file of
+  Ok _ -> V.empty
+  Err ds -> ds)
+
+-- What name resolution knows of a name that its spelling does not: a name
+-- bound to a function is a function's, where it is bound and wherever it is
+-- used. Each by the byte it starts at. An entry still being typed -- `let f
+-- x = x`, with no `in` yet -- is not a program, and has no names resolved:
+-- then it is what the tree itself shows.
+@pub
+resolvedOf : Db SessionKey SessionValue -> Int -> Vector (Int, String) ! {Thread, Mut, Div}
+resolvedOf db file =
+  let
+    binders = bindersOf db file
+  in if V.isEmpty binders then written (treeOf db file) else V.concatMap functionPlaces binders
+
+functionPlaces : Binder -> Vector (Int, String)
+functionPlaces b =
+  if binderKind b != "function" then V.empty else V.map (\(m : Meta) -> (metaStart m, "function")) (V.pushFront (binderUses b) (binderAt b))
+
+-- The same of a tree nothing was resolved in, by what is written: the name
+-- of a `let` with parameters after it, or whose value is a `fun`, is a
+-- function's -- and so is a name spelled as one of those, wherever it is.
+-- No scope is known here, so a name that hides another is not told from
+-- it; that is for when the entry is whole.
+written : Green Mini -> Vector (Int, String)
+written g =
+  let
+    nodes = everyNode (R.root g)
+    bound = V.concatMap boundFunction nodes
+    names = V.map (\(n : Syntax Mini) -> R.text n) bound
+  in V.append
+    (V.map (\(n : Syntax Mini) -> (R.offset n, "function")) bound)
+    (V.concatMap (\(s : Syntax Mini) -> if isKind "NameRef" s and V.any (\(n : String) -> n == R.text s) names then V.singleton (R.offset s, "function") else V.empty) nodes)
+
+isKind : String -> Syntax Mini -> Bool
+isKind name s = not (R.isTokenOf s) and displayMini (R.kindOf s) == name
+
+-- The name a `let` binds, if it binds a function: its fields read off the
+-- node's children, since an entry still being typed has a `let` with no
+-- `in` and no body, which the grammar's reader would not take.
+boundFunction : Syntax Mini -> Vector (Syntax Mini)
+boundFunction s =
+  if not (isKind "Let" s) then V.empty else (let
+    cs = R.children s
+    params = V.filter (isKind "Param") cs
+  in case V.find (isKind "Name") cs of
+    Nothing -> V.empty
+    Just n -> if not (V.isEmpty params) or valueIsFun cs then V.singleton n else V.empty)
+
+-- Whether the first node after a `let`'s `=` is a `fun`.
+valueIsFun : Vector (Syntax Mini) -> Bool
+valueIsFun cs = case V.findIndex (\(c : Syntax Mini) -> R.isTokenOf c and R.text c == "=") cs of
+  Nothing -> False
+  Just i -> (case V.find (\(c : Syntax Mini) -> not (R.isTokenOf c)) (V.drop cs (i + 1)) of
+    Just v -> isKind "Lam" v
+    Nothing -> False)
+
+@terminating
+everyNode : Syntax Mini -> Vector (Syntax Mini)
+everyNode s = if R.isTokenOf s then V.empty else V.pushFront (V.concatMap everyNode (R.children s)) s
 
 -- --- tests -------------------------------------------------------------------
 --

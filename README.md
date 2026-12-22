@@ -11,8 +11,8 @@ Compilers written as their specification, in Idyll.
 > `cli!`, `mcp!`, `format!`, `repl!`, `lsp!`, `dap!` and `make!` (below).
 > What Idyll changes in what they write is in
 > [docs/DESIGN.md](docs/DESIGN.md#this-port-what-idyll-changes). The MiniML
-> example (`examples/MiniML`) is partly ported: its units, block layout and
-> debugger parts, and some of its editor's, are still to come.
+> example (`examples/MiniML`) is ported with all of its tests; its `bench`
+> command cannot run yet (Idyll's Glade runs out of memory before it starts).
 >
 > It needs `Std.Terminal`, `Std.Net`, `Std.Tls` and `Std.Http`, which come
 > with Idyll pull request #87, and Idyll's macro layer (`Std.Macro`).

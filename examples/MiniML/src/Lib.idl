@@ -19,11 +19,20 @@
 --   Eval       running a program
 --   Work       (the original's `Compiler`) a database of queries: a file's text in, its type and value
 --              out, each step remembered (`database!`)
---   Main       the command line (`cli!`)
 --   Tool       a compiler's command line, with all `cli!` can say
 --   Editor     what the language server answers, over the session
 --   Server     the language server (`lsp!`)
 --   Prompt     the prompt (`repl!`), and a mode
+--   Agent      tools for an agent (`mcp!`)
+--   Debug      the debugger (`dap!`): `Core` run a step at a time
+--   Bench      how fast each phase is, timed on a generated program
+--   Units      units of `.ml` files, built (`make!`): their interfaces, the
+--              compiler a build is given, and builds with a link, options,
+--              parts, fetched dependencies and several roots
+--   Blocks     a language whose blocks are laid out (a layout pass over a
+--              hand-written lexer), and `format!`'s rules for it
+--
+-- `Units` and `Blocks` are not re-exported here: Blocks' `Token` is its own.
 
 @pub
 use MiniLanguage.Tokens
@@ -48,3 +57,259 @@ use MiniLanguage.Eval
 
 @pub
 use MiniLanguage.Work
+
+-- --- the command line --------------------------------------------------------
+--
+-- `check`, `run`, `repl`, `demo`, `build`, `lsp`, `debug`, `bench`, with
+-- their flags and help, a completion script, and their mistakes drawn
+-- (`cli!`); and `main`, which runs them.
+--
+--   idyll run examples/MiniML -- check a.ml b.ml
+--   idyll run examples/MiniML -- run a.ml
+--   idyll run examples/MiniML -- demo     -- a few programs, typed and run
+
+use Std.Collections.Vector as V
+use Std.Collections.Vector (Vector)
+use Std.Collections.List as L
+use Std.Maybe as M
+use Std.String as S
+use Std.Test (assertEq)
+use Lingua.CliMacro (cli)
+use Lingua.Cli (Asked)
+use Lingua.Cli.Asked.*
+use Lingua.Diagnostic (Diagnostic, message, renderAll, renderToOutput)
+use Lingua.Query (Db, QueryError)
+use Std.Exn (Exn, catch, toResult)
+use Std.Tuple (fst)
+use MiniLanguage.Prompt (runPrompt)
+use MiniLanguage.Server (serveServer)
+use MiniLanguage.Debug (debugDebugger)
+use MiniLanguage.Units (buildBuild)
+
+cli! {
+  pub Cli "miniml" "MiniML, typed and run by a compiler written with Lingua"
+    | check "Type-check each file and say its type" { files : [String] "the files to check" }
+    | run "Run a program and say its value and type" { file : String "the program" }
+    | repl "Type and run each line of standard input" {}
+    | demo "Type and run a few programs" {}
+    | build "Build a unit and every unit it depends on" {
+      root : Maybe String "the unit's directory; this one if none is given"
+    }
+    | lsp "Be a language server, on standard input and output" {}
+    | debug "Be a debug adapter, on standard input and output" {}
+    | bench "Time each phase of the compiler on a generated program" {
+      lines : Maybe String "how many lets; 2000 if none is given"
+    }
+}
+
+-- What the command line runs with: every command's.
+@pub
+effect Running = {Console, Stdin, Terminal, Fs, Process, Net, Random, Time, Test, Log, Mut, Thread, Div, Abort}
+
+@pub
+main : () -> () ! Running
+main u = catch failed (\(v : ()) -> command (argsCli ()))
+
+-- A query read before it was set, or one that needs itself: a mistake of the
+-- compiler's, not of the program it read. It is said, and the run fails.
+failed : QueryError SessionKey -> () ! {Console, Process}
+failed e =
+  let
+    w = putStr (failure e)
+  in exit 1
+
+failure : QueryError SessionKey -> String
+failure e = case e of
+  QueryError.Unset _ -> "miniml: a query was read before it was set\n"
+  QueryError.Cycle ks -> "miniml: ${V.len ks} queries need each other\n"
+  QueryError.Interrupted -> "miniml: a query was stopped before it answered\n"
+
+command : Cli -> () ! {Console, Stdin, Terminal, Fs, Process, Net, Random, Time, Test, Log, Mut, Thread, Div, Abort, Exn (QueryError SessionKey)}
+command cli = case cli of
+  Cli.Check r -> finish (checkFiles r.files)
+  Cli.Run r -> finish (runFile r.file)
+  Cli.Repl -> runPrompt ()
+  Cli.Demo -> demo ()
+  Cli.Build r -> finish (buildBuild (M.withDefault "." r.root))
+  Cli.Lsp -> serveServer ()
+  Cli.Debug -> debugDebugger ()
+  Cli.Bench r -> finish (benched (M.withDefault 2000 (M.andThen S.toInt r.lines)))
+
+-- The timing harness is `Bench`'s `benchmark n` then `drivers 8 (n / 8)`.
+-- A `main` that reaches it makes Glade run out of memory before the program
+-- starts, so the command says so and
+-- fails; the harness itself is in `Bench.idl`, as the original's.
+benched : Int -> Bool ! Console
+benched n =
+  let
+    u = putStrLn "miniml bench: the timing harness (${n} lets) cannot be run from this command line yet"
+  in False
+
+-- End with status 1 when something went wrong.
+finish : Bool -> () ! Process
+finish ok = if ok then () else exit 1
+
+-- Each of `paths` read into `db` -- as file 1, 2, ... -- or why one could not
+-- be.
+@terminating
+load : Db SessionKey SessionValue -> Vector String -> Vector (Int, String, String) -> Result String (Vector (Int, String, String)) ! {Fs, Thread, Mut, Div}
+load db paths done = case V.get paths (V.len done) of
+  Nothing -> Ok done
+  Just p -> (case readToString p of
+    Err why -> Err "cannot read ${p}: ${why}"
+    Ok text -> (let
+      i = V.len done + 1
+      w = setSessionSource db i text
+    in load db paths (V.pushBack done (i, p, text))))
+
+-- Each file's type, or its diagnostics drawn against it. The files are read
+-- once, so the session is a batch -- the passes run straight through, with
+-- nothing remembered for an edit that will not come -- and typed on threads
+-- of their own, which is this compiler asking for them: `parallelSession`.
+checkFiles : Vector String -> Bool ! {Console, Fs, Process, Thread, Mut, Div, Exn (QueryError SessionKey)}
+checkFiles paths =
+  let
+    db = parallelSession (batchSession ())
+  in case load db paths V.empty of
+    Err why -> (let
+      w = putStrLn why
+    in False)
+    Ok files -> saidAll files (sessionTypedEach db (V.map fileId files)) 0 True
+
+fileId : (Int, String, String) -> Int
+fileId (i, _, _) = i
+
+@terminating
+saidAll : Vector (Int, String, String) -> Vector (Result (Vector Diagnostic) String) -> Int -> Bool -> Bool ! {Console, Process}
+saidAll files typed i ok = case (V.get files i, V.get typed i) of
+  (Just (_, p, _), Just (Ok ty)) -> (let
+    w = putStrLn "${p}: ${ty}"
+  in saidAll files typed (i + 1) ok)
+  (Just (_, p, text), Just (Err ds)) -> (let
+    w = putStr (renderToOutput p text ds)
+  in saidAll files typed (i + 1) False)
+  _ -> ok
+
+-- A program's value and type, or its diagnostics: one file, read once.
+runFile : String -> Bool ! {Console, Fs, Process, Thread, Mut, Div, Exn (QueryError SessionKey)}
+runFile path =
+  let
+    db = batchSession ()
+  in case load db (V.singleton path) V.empty of
+    Err why -> (let
+      w = putStrLn why
+    in False)
+    Ok files -> (case sessionResult db 1 of
+      Ok out -> (let
+        w = putStrLn out
+      in True)
+      Err ds -> (let
+        w = putStr (renderToOutput path (sessionSource db 1) ds)
+      in False))
+
+-- What the REPL prints for a line: its value and type, or its diagnostics in
+-- colour where `renderToOutput` says so.
+shownEntry : String -> String ! {Process, Thread, Mut, Div}
+shownEntry src =
+  let
+    db = batchSession ()
+    w = setSessionSource db 0 src
+  in case toResult (\(u : ()) -> sessionResult db 0) of
+    Ok (Ok out) -> out
+    Ok (Err ds) -> renderToOutput "input.ml" src ds
+    Err e -> failure e
+
+demoPrograms : Vector String
+demoPrograms = V.fromList #[
+  "let rec fact n = if n < 2 then 1 else n * fact (n - 1) in fact 10",
+  "let id = fun x -> x in if id true then id 1 else 2",
+  "let add = fun x y -> x + y in let inc = add 1 in inc 41",
+  "fun x -> x x",
+  "1 + true",
+  "1 / 0",
+  "let x = in 1",
+  "let rec loop = loop in loop"]
+
+demo : () -> () ! {Console, Process, Thread, Mut, Div}
+demo u = demoFrom 0
+
+@terminating
+demoFrom : Int -> () ! {Console, Process, Thread, Mut, Div}
+demoFrom i = case V.get demoPrograms i of
+  Nothing -> ()
+  Just src -> (let
+    w = putStrLn "> ${src}\n${shownEntry src}\n"
+  in demoFrom (i + 1))
+
+-- --- tests -------------------------------------------------------------------
+
+asked : Vector String -> String
+asked args = case askCli args of
+  Ok (Cli.Check r) -> "check ${S.join " " (V.toList r.files)}"
+  Ok (Cli.Run r) -> "run ${r.file}"
+  Ok Cli.Repl -> "repl"
+  Ok Cli.Demo -> "demo"
+  Ok (Cli.Build r) -> "build ${M.withDefault "." r.root}"
+  Ok Cli.Lsp -> "lsp"
+  Ok Cli.Debug -> "debug"
+  Ok (Cli.Bench _) -> "bench"
+  Err (Help h) -> M.withDefault "" (L.head (S.split "\n" h))
+  Err (Complete c) -> "completions"
+  Err (Wrong d line) -> message d
+  Err (Ran _ _) -> "?"
+
+askedAll : List (List String) -> Vector String
+askedAll lines = V.fromList (L.map (\(l : List String) -> asked (V.fromList l)) lines)
+
+@test
+aCommandIsReadIntoItsConstructor : () -> () ! Test
+aCommandIsReadIntoItsConstructor u =
+  assertEq
+    (askedAll #[#["check", "a.ml", "b.ml"], #["run", "a.ml"], #["repl"], #["check"]])
+    (V.fromList #["check a.ml b.ml", "run a.ml", "repl", "check "])
+    "each command, its fields filled"
+
+@test
+helpIsAskedForAndGiven : () -> () ! Test
+helpIsAskedForAndGiven u =
+  assertEq
+    (askedAll #[Nil, #["help"], #["--help"], #["help", "run"], #["run", "--help"]])
+    (V.fromList #[
+      "miniml -- MiniML, typed and run by a compiler written with Lingua",
+      "miniml -- MiniML, typed and run by a compiler written with Lingua",
+      "miniml -- MiniML, typed and run by a compiler written with Lingua",
+      "miniml run -- Run a program and say its value and type",
+      "miniml run -- Run a program and say its value and type"
+    ])
+    "the program's help, or the command's"
+
+@test
+aMistakeIsSaidWhereItIs : () -> () ! Test
+aMistakeIsSaidWhereItIs u =
+  let
+    _ = assertEq
+      (askedAll #[#["chek", "a.ml"], #["run"], #["run", "a.ml", "b.ml"], #["run", "--fast", "a.ml"], #["completions", "fish"]])
+      (V.fromList #[
+        "there is no command `chek`",
+        "`run` needs <file>",
+        "`run` takes nothing more",
+        "`run` has no flag `--fast`",
+        "there are no completions for `fish`"
+      ])
+      "each mistake"
+  in case askCli (V.fromList #["run", "--fast", "a.ml"]) of
+    Err (Wrong d line) -> assertEq
+      (renderAll "command line" line (V.singleton d))
+      "Error: `run` has no flag `--fast`\n   ╭─[ command line:1:12 ]\n   │\n 1 │ miniml run --fast a.ml\n   │            ───┬──  \n   │               ╰──── `run` has no flag `--fast`\n   │ \n   │ Note: `run` takes no flags\n───╯\n"
+      "drawn under the flag"
+    _ -> assertEq True False "a mistake"
+
+@test
+aCompletionScriptNamesTheCommands : () -> () ! Test
+aCompletionScriptNamesTheCommands u =
+  case askCli (V.fromList #["completions", "bash"]) of
+    Err (Complete script) -> assertEq
+      (S.contains "compgen -W \"check run repl demo build lsp debug bench help completions\"" script)
+      True
+      script
+    _ -> assertEq True False "a script"

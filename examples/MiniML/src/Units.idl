@@ -1,0 +1,395 @@
+-- Units, and building them (`make!`). A unit is a directory of `.ml` files
+-- with a `Unit` file naming the units it depends on, a line each. Each file
+-- exports its program under the file's name -- `lib/double.ml` is `double` --
+-- and a unit's interface is what its files export, at their types.
+--
+-- The builds the tests in `TestsUnits` run are declared here, each with the
+-- functions it is given.
+
+use Lingua.MakeMacro (make)
+use Lingua.Make (Building, Given, Linking, Part, unitSources, unitImports, unitOut, linkRoot, linkUnits, linkOut, partSources, partOut, writeFile, appendFile)
+use Lingua.Data (Datum, Reflect, toDatum, fromDatum)
+use Lingua.Diagnostic (Diagnostic, renderToOutput)
+use Lingua.Resolve (Dep, GitRef, reqOf)
+use MiniLanguage.Types
+use MiniLanguage.Work
+use Std.Collections.Vector as V
+use Std.Collections.Vector (Vector)
+use Std.String as S
+use Std.Maybe as M
+use Std.Result as Res
+use Std.Tuple (fst, snd)
+use Std.Path as Path
+use Std.Process as P
+use Std.Exn (toResult)
+use Std.Bool (not)
+use Std.Hash (Hash, hash)
+
+make! {
+  pub Build "miniml"
+  | sources = ".ml"
+  | manifest = "Unit"
+  | compile = compileUnit
+}
+
+-- What a unit exports: each file's name, and the type of its program.
+@pub
+@derive(Debug, PartialEq)
+data Interface = Interface (Vector (String, Ty))
+
+instance Reflect Interface where
+  toDatum i = interfaceDatum i
+  fromDatum d = interfaceOfDatum d
+
+interfaceDatum : Interface -> Datum
+interfaceDatum (Interface xs) = Datum.List (V.map (\(x : (String, Ty)) -> Datum.Tag (fst x) (V.singleton (tyDatum (snd x)))) xs)
+
+interfaceOfDatum : Datum -> Result String Interface
+interfaceOfDatum d = case d of
+  Datum.List ds -> V.foldl exportOf (Ok (Interface V.empty)) ds
+  _ -> Err "not an interface"
+
+exportOf : Result String Interface -> Datum -> Result String Interface
+exportOf acc x = case (acc, x) of
+  (Ok (Interface xs), Datum.Tag n ts) -> (case M.map tyOfDatum (V.get ts 0) of
+    Just (Ok t) -> Ok (Interface (V.pushBack xs (n, t)))
+    _ -> Err "an export's type")
+  (Err e, _) -> Err e
+  _ -> Err "an export"
+
+-- A type as a `Datum`, and back.
+@terminating
+tyDatum : Ty -> Datum
+tyDatum t = case t of
+  Ty.Int -> Datum.Tag "Int" V.empty
+  Ty.Bool -> Datum.Tag "Bool" V.empty
+  Ty.Fun a b -> Datum.Tag "Fun" (V.fromList #[tyDatum a, tyDatum b])
+  Ty.Var n -> Datum.Tag "Var" (V.singleton (Datum.Int n))
+
+@terminating
+tyOfDatum : Datum -> Result String Ty
+tyOfDatum d = case d of
+  Datum.Tag t xs -> if t == "Int" then Ok Ty.Int
+    else if t == "Bool" then Ok Ty.Bool
+    else if t == "Var" then (case V.get xs 0 of
+      Just (Datum.Int n) -> Ok (Ty.Var n)
+      _ -> Err "a variable's number")
+    else if t == "Fun" then (case (V.get xs 0, V.get xs 1) of
+      (Just a, Just b) -> (case (tyOfDatum a, tyOfDatum b) of
+        (Ok x, Ok y) -> Ok (Ty.Fun x y)
+        (Err e, _) -> Err e
+        (_, Err e) -> Err e)
+      _ -> Err "a function's two sides")
+    else Err ("`" ++ t ++ "` is not a type")
+  _ -> Err "not a type"
+
+@pub
+exports : Interface -> Vector (String, Ty)
+exports (Interface xs) = xs
+
+-- The compiler, given a unit. Inside it, it is the compiler's business how
+-- the work is done: here, as a batch -- the unit's files read once and the
+-- passes run straight through, one file after another, with nothing kept for
+-- the next build. Whether a unit is compiled at all is the build's to say,
+-- and it is the build that runs units at once.
+@pub
+compileUnit : Given Interface -> Result String Interface ! Building
+compileUnit u = case toResult (\(v : ()) -> compiling u) of
+  Ok r -> r
+  Err why -> Err (debug why ++ "\n")
+
+importsOf : Given Interface -> Vector (String, Ty)
+importsOf u = V.concatMap (\(i : (String, Interface)) -> exports (snd i)) (unitImports u)
+
+compiling : Given Interface -> Result String Interface ! {Std.Exn.Exn (Lingua.Query.QueryError SessionKey) | Building}
+compiling u =
+  let
+    sources = unitSources u
+    files = V.range 1 (V.len sources + 1)
+    db = batchSession ()
+    a = setSessionImports db 0 (importsOf u)
+    b = V.foldl (\(acc : ()) (i : Int) -> setSessionSource db i (snd (V.getOr ("", "") sources (i - 1)))) () files
+    exported = sessionExported db files
+    named = V.map (\(s : (String, String)) -> Path.fileStem (fst s)) sources
+  in if V.all M.isJust exported
+    then (let
+      interface = V.map (\(i : Int) -> (V.getOr "" named i, M.withDefault Ty.Int (V.getOr Nothing exported i))) (V.range 0 (V.len named))
+      e = writeFile (Path.join (unitOut u) "types") (S.join "" (V.toList (V.map (\(x : (String, Ty)) -> fst x ++ " : " ++ typeName (snd x) ++ "\n") interface)))
+    in Ok (Interface interface))
+    else (let
+      linked = sessionLinkedEach db files
+    in Err (S.join "" (V.toList (V.map (\(i : Int) -> reportOf (V.get sources i) (V.get linked i)) (V.range 0 (V.len sources))))))
+
+reportOf : Maybe (String, String) -> Maybe (Result (Vector Diagnostic) Ty) -> String ! Process
+reportOf s l = case (s, l) of
+  (Just (path, text), Just (Err ds)) -> renderToOutput path text ds
+  _ -> ""
+
+-- --- the builds the tests run --------------------------------------------------
+
+-- A build with a link: once its units are built, the program is put
+-- together of what they wrote -- here, a line to each unit, and a line more
+-- in a file beside it each time the link runs.
+make! {
+  pub Linked "miniml"
+  | sources = ".ml"
+  | manifest = "Unit"
+  | compile = compileUnit
+  | link = linkProgram
+}
+
+linkProgram : Linking Interface -> Result String () ! Building
+linkProgram l =
+  let
+    names = V.map (\(u : (String, Interface, String)) -> unitName u) (linkUnits l)
+    a = writeFile (Path.join (linkOut l) "program") (S.join "\n" (V.toList names))
+    b = appendFile (Path.join (linkOut l) "runs") "ran\n"
+  in Ok ()
+
+unitName : (String, Interface, String) -> String
+unitName (dir, _, _) = Path.fileName dir
+
+-- A build with options: what a build can be told, each with what it is
+-- unless something says otherwise, and profiles, named sets of them. The
+-- compiler is handed a unit's own, typed, and writes down what it got.
+make! {
+  pub Tuned "miniml"
+  | sources = ".ml"
+  | manifest = "Unit"
+  | compile = compileTuned
+  | salt = noSalt
+  | options {
+      level : Low | High = Low "how hard to try"
+      twice : Bool = False "check each file twice"
+      flags : [String] = Std.Collections.Vector.empty "what is turned on"
+      label : String = "plain" "what the build is called" for nothing
+      jobs : Maybe Int = Nothing "how many at once" for nothing
+    }
+  | profile debug {}
+  | profile release { level = High, twice = True }
+  | overrides = tunedOverrides
+  | pinned = tunedPinned
+}
+
+compileTuned : TunedOptions -> Given Interface -> Result String Interface ! Building
+compileTuned o u =
+  let
+    level = case o.level of
+      TunedLevel.Low -> "low"
+      TunedLevel.High -> "high"
+    w = writeFile (Path.join (unitOut u) "got") (level ++ " " ++ (if o.twice then "twice" else "once") ++ " [" ++ S.join "," (V.toList o.flags) ++ "]")
+  in compileUnit u
+
+-- What the tests read of a build's options.
+@pub
+tunedJobs : TunedOptions -> Maybe Int
+tunedJobs o = o.jobs
+
+@pub
+tunedTwice : TunedOptions -> Bool
+tunedTwice o = o.twice
+
+-- A unit whose manifest says `# gently` is compiled at the low level
+-- whatever the profile: a unit's options are its own.
+tunedOverrides : String -> String -> String -> String -> Vector (String, String)
+tunedOverrides root dir manifest profile =
+  if S.contains "# gently" manifest then V.singleton ("level", "Low") else V.empty
+
+-- And one whose manifest says `# never twice` is checked once whatever the
+-- build is told, the command line included: what is pinned is applied last.
+tunedPinned : String -> String -> String -> String -> Vector (String, String)
+tunedPinned root dir manifest profile =
+  if S.contains "# never twice" manifest then V.singleton ("twice", "false") else V.empty
+
+-- The same build with no thread in it: `| parallel = false`.
+make! {
+  pub InTurn "miniml"
+  | sources = ".ml"
+  | manifest = "Unit"
+  | compile = compileUnit
+  | parallel = false
+}
+
+-- A unit's interface, of its parts': their names, in the order they were
+-- compiled. (`Std.Hash` has no instance for a vector, which the interface of
+-- a unit compiled in parts must have: so a type of its own.)
+@pub
+@derive(Debug, PartialEq)
+data PartNames = PartNames (Vector String)
+
+partNames : PartNames -> Vector String
+partNames (PartNames xs) = xs
+
+instance Hash PartNames where
+  hash n = hash (V.toList (partNames n))
+
+instance Reflect PartNames where
+  toDatum n = toDatum (partNames n)
+  fromDatum d = Res.map PartNames (fromDatum d)
+
+-- --- a unit compiled in parts ---------------------------------------------------
+--
+-- A build whose files say what they import, with a line `-- use name` naming
+-- another file of the unit: the files that import each other are compiled
+-- together, as a part, and each part again only when it must. A part's
+-- interface is its files' names; a unit's, its parts', in the order they
+-- were compiled. Each part compiled is written down in the unit's directory,
+-- so a test can say which were.
+make! {
+  pub Parted "miniml"
+  | sources = ".ml"
+  | manifest = "Unit"
+  | parts = importsIn
+  | compilePart = compiledPart
+  | assemble = assembledParts
+}
+
+importsIn : Vector (String, String) -> Vector (String, Vector String) ! Building
+importsIn sources = V.map (\(x : (String, String)) -> (fst x, V.concatMap (\(l : String) -> usedIn (fst x) l) (V.fromList (S.lines (snd x))))) sources
+
+usedIn : String -> String -> Vector String
+usedIn path l =
+  if S.startsWith "-- use " l then V.singleton (Path.join (M.withDefault "." (Path.parent path)) (S.trim (S.drop l 7) ++ ".ml"))
+  else V.empty
+
+compiledPart : Part PartNames String -> Result String String ! Building
+compiledPart x =
+  let
+    names = S.join "+" (V.toList (V.map (\(s : (String, String)) -> Path.fileName (fst s)) (partSources x)))
+    u = appendFile (Path.join (partOut x) "compiled.log") (names ++ "\n")
+  in Ok names
+
+assembledParts : Given PartNames -> Vector String -> Result String PartNames ! Building
+assembledParts g ps = Ok (PartNames ps)
+
+-- --- what a unit depends on, fetched --------------------------------------------
+--
+-- A build whose manifest may name a unit in a git repository, a line
+-- `git name url version`: fetched into a cache, the release chosen written
+-- down in `Unit.lock` beside the root unit's manifest, and that one built
+-- until an update moves it.
+make! {
+  pub Fetched "miniml"
+  | sources = ".ml"
+  | manifest = "Unit"
+  | compile = compileUnit
+  | dependencies = fetchedDeps
+  | lock = "Unit.lock"
+  | cache = "target/fetched-cache/git"
+  | salt = noSalt
+}
+
+fetchedDeps : String -> String -> String -> Result String (Vector Dep) ! Runtime
+fetchedDeps root dir text =
+  V.foldl depOf (Ok V.empty) (V.filter (\(l : String) -> not (S.isEmpty (S.trim l))) (V.fromList (S.lines text)))
+
+depOf : Result String (Vector Dep) -> String -> Result String (Vector Dep)
+depOf acc l = case acc of
+  Err e -> Err e
+  Ok ds -> let
+    ws = V.fromList (S.split " " (S.trim l))
+  in if V.len ws == 4 and V.getOr "" ws 0 == "git"
+    then (case reqOf (V.getOr "" ws 3) of
+      Just q -> Ok (V.pushBack ds (Dep.Git (V.getOr "" ws 1) (V.getOr "" ws 2) (GitRef.Release q)))
+      Nothing -> Err ("`" ++ V.getOr "" ws 3 ++ "` is not a version"))
+    else Ok (V.pushBack ds (Dep.Path (S.trim l)))
+
+-- --- what a language says of its compiler -------------------------------------
+--
+-- Run by a runtime, a compiler's own program is the runtime, which does not
+-- change when the compiler does: `salt` says what does. Here it is read from
+-- a file, which a test writes as a rebuilt compiler would change it.
+make! {
+  pub Salted "miniml"
+  | sources = ".ml"
+  | manifest = "Unit"
+  | compile = compileUnit
+  | link = linkProgram
+  | salt = saltOfUnits
+}
+
+make! {
+  pub SaltedParts "miniml"
+  | sources = ".ml"
+  | manifest = "Unit"
+  | parts = importsIn
+  | compilePart = compiledPart
+  | assemble = assembledParts
+  | salt = saltOfParts
+}
+
+noSalt : () -> String
+noSalt u = ""
+
+saltOfUnits : () -> String ! Runtime
+saltOfUnits u = Res.withDefault "" (readToString "target/salt-units")
+
+saltOfParts : () -> String ! Runtime
+saltOfParts u = Res.withDefault "" (readToString "target/salt-parts")
+
+-- A build in parts with options: each part is given them, and is compiled
+-- again by another compiler as one with none is.
+make! {
+  pub TunedParts "miniml"
+  | sources = ".ml"
+  | manifest = "Unit"
+  | parts = importsIn
+  | compilePart = tunedPart
+  | assemble = tunedParts
+  | options { twice : Bool = False "check each file twice" }
+}
+
+tunedPart : TunedPartsOptions -> Part PartNames String -> Result String String ! Building
+tunedPart o x = compiledPart x
+
+tunedParts : TunedPartsOptions -> Given PartNames -> Vector String -> Result String PartNames ! Building
+tunedParts o g ps = assembledParts g ps
+
+-- --- several roots in one home ---------------------------------------------------
+--
+-- A workspace: its units built as one graph into one `target`, a link for each
+-- of its roots. One unit after another, so that what is said comes in order.
+make! {
+  pub Homed "miniml"
+  | sources = ".ml"
+  | manifest = "Unit"
+  | compile = compileUnit
+  | link = linkProgram
+  | parallel = false
+}
+
+-- With options: `overrides` is told the home, and a link its own root's.
+make! {
+  pub Tagged "miniml"
+  | sources = ".ml"
+  | manifest = "Unit"
+  | compile = taggedUnit
+  | link = taggedLink
+  | parallel = false
+  | options { tag : String = "none" "what a link writes down" for link }
+  | overrides = tagOf
+}
+
+tagOf : String -> String -> String -> String -> Vector (String, String)
+tagOf root dir manifest profile = V.singleton ("tag", profile ++ " " ++ Path.fileName root ++ " " ++ Path.fileName dir)
+
+taggedUnit : TaggedOptions -> Given Interface -> Result String Interface ! Building
+taggedUnit o u = compileUnit u
+
+taggedLink : TaggedOptions -> Linking Interface -> Result String () ! Building
+taggedLink o l =
+  let
+    w = writeFile (Path.join (linkOut l) "tag") (o.tag ++ " from " ++ Path.fileName (linkRoot l))
+  in Ok ()
+
+-- With a lock: one, in the home, that a build of some roots only adds to. A
+-- cache of its own, as `Fetched`'s is removed by its own test.
+make! {
+  pub FetchedHome "miniml"
+  | sources = ".ml"
+  | manifest = "Unit"
+  | compile = compileUnit
+  | dependencies = fetchedDeps
+  | lock = "Unit.lock"
+  | cache = "target/fetched-home-cache/git"
+}

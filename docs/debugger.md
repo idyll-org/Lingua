@@ -150,6 +150,15 @@ transition.
   `next`, on the next line in the same function or one it returns to;
   `stepOut`, once the function returns.
 
+[examples/MiniML](../examples/MiniML/src/Debug.idl) is that machine, with
+the four tests of it: run to its end it comes to what the evaluator does; a
+breakpoint in `fact` stops at each call, with `n` 3 and then 2; a step into a
+call stops on its first line, a frame deeper; and a failure stops the
+program where it failed, still to be looked at. Its tests build the machine
+by hand (`machineDebugger = machine launched resumed ran …`), and the
+machine's effect is named (`effect Launching = {Fs}`): a row written in
+place, `Machine Cek {Fs}`, is read as an implicit argument.
+
 [examples/Session](../examples/Session/src/Debugger.idl) declares a debugger
 over a toy machine (a program of lines, one step each), which was run end to
 end against an editor's messages piped in.

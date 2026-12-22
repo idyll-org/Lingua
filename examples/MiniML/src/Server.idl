@@ -18,6 +18,7 @@ use Lingua.Lang (Meta)
 use Lingua.Lsp (Asked, told, request, positionIn, pathOf, newName, requestFailed, askedFile, askedText, askedParams, askedMethod)
 use Lingua.LspMacro (lsp)
 use Lingua.Green (Green)
+use Lingua.Diagnostic (Diagnostic)
 use MiniLanguage.Syntax
 use MiniLanguage.Work
 use MiniLanguage.Editor as E
@@ -26,8 +27,15 @@ lsp! {
   pub Server "miniml" for Session threaded
     | opened = placeOf
     | text = setSessionSource
+    | diagnostics = diagnosticsOf
     | tree = treeOf
+    | hover = hoverAt
+    | definition = definitionAt
     | references = referencesAt
+    | completion = completionAt
+    | symbols = symbolsOf
+    | format = formattedOf
+    | resolved = resolvedOf
     | requests = serverRequests
     | refuse = refusalOf
     | notifications = serverNotifications
@@ -106,6 +114,28 @@ referencesAt db file at = E.referencesAt db file at
 
 treeOf : (db : [] Db SessionKey SessionValue) -> (file : [] Int) -> Green Mini ! ServerEffects
 treeOf db file = E.treeOf db file
+
+-- The rest of what the server answers is `Editor`'s, over the session.
+diagnosticsOf : (db : [] Db SessionKey SessionValue) -> (file : [] Int) -> Vector Diagnostic ! ServerEffects
+diagnosticsOf db file = E.diagnosticsOf db file
+
+hoverAt : (db : [] Db SessionKey SessionValue) -> (file : [] Int) -> (at : [] Int) -> Maybe (Meta, String) ! ServerEffects
+hoverAt db file at = E.hoverAt db file at
+
+definitionAt : (db : [] Db SessionKey SessionValue) -> (file : [] Int) -> (at : [] Int) -> Vector (Int, Meta) ! ServerEffects
+definitionAt db file at = E.definitionAt db file at
+
+completionAt : (db : [] Db SessionKey SessionValue) -> (file : [] Int) -> (at : [] Int) -> Vector (String, String) ! ServerEffects
+completionAt db file at = E.completionAt db file at
+
+symbolsOf : (db : [] Db SessionKey SessionValue) -> (file : [] Int) -> Vector (String, String, Meta) ! ServerEffects
+symbolsOf db file = E.symbolsOf db file
+
+formattedOf : (db : [] Db SessionKey SessionValue) -> (file : [] Int) -> String ! ServerEffects
+formattedOf db file = E.formattedOf db file
+
+resolvedOf : (db : [] Db SessionKey SessionValue) -> (file : [] Int) -> Vector (Int, String) ! ServerEffects
+resolvedOf db file = E.resolvedOf db file
 
 -- --- tests: the server, told what an editor would tell it ---------------------
 
