@@ -1,0 +1,207 @@
+-- The Session database's language server, declared with `lsp!`, and tests
+-- of what it answers, told what an editor would tell it.
+
+use Std.Collections.Vector as V
+use Std.Collections.Vector (Vector)
+use Std.String as S
+use Std.Maybe as M
+use Std.Char as C
+use Std.Bool (not)
+use Std.Exn (Exn, toResult)
+use Std.Test (assertEq)
+use Std.Json as J
+use Std.Json (Json)
+use Lingua.Query (Db, QueryError)
+use Lingua.Lang (Meta)
+use Lingua.Lang.Meta.*
+use Lingua.Lsp (Asked, told, request, positionIn, pathOf, newName, requestFailed, askedFile, askedText, askedParams, askedMethod)
+use Lingua.LspMacro (lsp)
+use Lingua.Green as G
+use Lingua.Green (Green)
+use SessionExample.Session
+
+lsp! {
+  pub Server "session" for Session threaded
+    | opened = placeOf
+    | text = setSessionSource
+    | tree = treeOf
+    | references = referencesAt
+    | requests = serverRequests
+    | refuse = refusalOf
+    | notifications = serverNotifications
+}
+
+-- A query's answer, or `fallback` if it has none: an input never set.
+answered : {a : Type} -> a -> (() -> a ! {Thread, Mut, Div, Exn (QueryError SessionKey)}) -> a ! {Thread, Mut, Div}
+answered fallback act = case toResult act of
+  Ok x -> x
+  Err _ -> fallback
+
+-- What the session's server answers itself: a request of its own, for how
+-- many bytes a file has, and where it is; and one of the protocol's that
+-- Lingua has no feature for -- a hint after the text, saying the same.
+serverRequests : Vector (String, Db SessionKey SessionValue -> Asked -> Json ! ServerEffects)
+serverRequests = V.fromList #[("session/size", sizeOf), ("session/place", placeIn), ("textDocument/inlayHint", hintsOf)]
+
+sizeOf : (db : [] Db SessionKey SessionValue) -> (a : [] Asked) -> Json ! ServerEffects
+sizeOf db a = J.jInt (answered 0 (\(u : ()) -> sessionSize db (askedFile a)))
+
+placeIn : (db : [] Db SessionKey SessionValue) -> (a : [] Asked) -> Json ! ServerEffects
+placeIn db a = J.jString (answered "" (\(u : ()) -> sessionPlace db (askedFile a)))
+
+hintsOf : (db : [] Db SessionKey SessionValue) -> (a : [] Asked) -> Json ! ServerEffects
+hintsOf db a =
+  let
+    n = answered 0 (\(u : ()) -> sessionSize db (askedFile a))
+  in J.jArray (V.singleton (J.jObject (V.fromList #[("position", positionIn a (S.byteLength (S.trimEnd (askedText a)))), ("label", J.jString ": ${showInt n} bytes"), ("paddingLeft", J.jBool True)])))
+
+-- What the session's server will not do: make a name what no name can be.
+refusalOf : (db : [] Db SessionKey SessionValue) -> (a : [] Asked) -> Maybe (Int, String) ! ServerEffects
+refusalOf db a =
+  if askedMethod a != "textDocument/rename"
+    then Nothing
+    else (let
+      name = newName (askedParams a)
+    in if isName name then Nothing else Just (requestFailed, "`${name}` is not a name"))
+
+isName : String -> Bool
+isName s = case S.chars s of
+  c :: rest -> (C.isAlpha c or c == '_') and V.all isNameChar (V.fromList rest)
+  Nil -> False
+
+isNameChar : Char -> Bool
+isNameChar c = C.isAlphaNum c or c == '_'
+
+-- What the session's server hears of its own: an extension that moves a
+-- file without closing it says where it is now. What is wrong in a file is
+-- not where it is, so nothing is looked at again.
+serverNotifications : Vector (String, Db SessionKey SessionValue -> Asked -> Bool ! ServerEffects)
+serverNotifications = V.fromList #[("session/placed", placed)]
+
+placed : (db : [] Db SessionKey SessionValue) -> (a : [] Asked) -> Bool ! ServerEffects
+placed db a =
+  let
+    p = M.withDefault "" (M.andThen J.asString (J.get "place" (askedParams a)))
+    u = setSessionPlace db (askedFile a) p
+  in False
+
+-- Where a file the editor opened is on the disk.
+placeOf : (db : [] Db SessionKey SessionValue) -> (file : [] Int) -> (uri : [] String) -> () ! ServerEffects
+placeOf db file uri = setSessionPlace db file (pathOf uri)
+
+-- Every place the word the editor is on is written, as a whole word.
+referencesAt : (db : [] Db SessionKey SessionValue) -> (file : [] Int) -> (at : [] Int) -> Vector (Int, Meta) ! ServerEffects
+referencesAt db file at =
+  let
+    t = answered "" (\(u : ()) -> sessionSource db file)
+    w = wordAt t at
+  in if S.isEmpty w then V.empty else V.map (\(i : Int) -> (file, Meta i (i + S.byteLength w))) (V.filter (\(i : Int) -> wordAt t i == w and startsWord t i) (V.range 0 (S.byteLength t)))
+
+isWordByte : String -> Int -> Bool
+isWordByte t i = case S.byteAt t i of
+  Just b -> (b >= 97 and b <= 122) or (b >= 65 and b <= 90) or (b >= 48 and b <= 57) or b == 95
+  Nothing -> False
+
+startsWord : String -> Int -> Bool
+startsWord t i = isWordByte t i and not (i > 0 and isWordByte t (i - 1))
+
+@terminating
+wordStart : String -> Int -> Int
+wordStart t i = if i > 0 and isWordByte t (i - 1) then wordStart t (i - 1) else i
+
+@terminating
+wordEnd : String -> Int -> Int
+wordEnd t i = if isWordByte t i then wordEnd t (i + 1) else i
+
+-- The word at byte `i` (or just before it), if any.
+wordAt : String -> Int -> String
+wordAt t i = if isWordByte t i or (i > 0 and isWordByte t (i - 1)) then S.slice t (wordStart t i) (wordEnd t i) else ""
+
+-- What is in a file, as a lossless tree: a run of digits is a number, of
+-- letters a name, of spaces space, and any other character an operator.
+treeOf : (db : [] Db SessionKey SessionValue) -> (file : [] Int) -> Green String ! ServerEffects
+treeOf db file = textTree (answered "" (\(u : ()) -> sessionSource db file))
+
+textTree : String -> Green String
+textTree t = G.node "File" (V.fromList (pieces t 0))
+
+@terminating
+pieces : String -> Int -> List (Green String)
+pieces t i = case S.byteAt t i of
+  Nothing -> Nil
+  Just b -> (let
+    kind = kindOfByte b
+    j = if kind == "Op" then i + 1 else runEnd t kind (i + 1)
+  in G.token kind (S.slice t i j) :: pieces t j)
+
+@terminating
+runEnd : String -> String -> Int -> Int
+runEnd t kind i = case S.byteAt t i of
+  Just b -> if kindOfByte b == kind then runEnd t kind (i + 1) else i
+  Nothing -> i
+
+kindOfByte : Int -> String
+kindOfByte b = if b >= 48 and b <= 57 then "Number" else if (b >= 97 and b <= 122) or (b >= 65 and b <= 90) or b == 95 then "Ident" else if b == 32 or b == 10 or b == 9 or b == 13 then "Whitespace" else "Op"
+
+@test
+theServerColoursWhatItHolds : () -> () ! {Test, Thread, Mut, Div}
+theServerColoursWhatItHolds u =
+  let
+    db = newSession ()
+    w = setSessionSource db 1 "x + 12"
+  in assertEq (tokensServer db 1) (V.fromList #[(0, 1, 4), (2, 3, 7), (4, 6, 5)]) "a name, an operator and a number, and no space"
+
+-- --- tests: the server, told what an editor would tell it ---------------------
+
+message : List (String, Json) -> Json
+message fields = J.jObject (V.fromList (("jsonrpc", J.jString "2.0") :: fields))
+
+inFile : String -> Json
+inFile uri = J.jObject (V.fromList #[("textDocument", J.jObject (V.fromList #[("uri", J.jString uri)]))])
+
+opening : String -> String -> Json
+opening uri text = message #[("method", J.jString "textDocument/didOpen"), ("params", J.jObject (V.fromList #[("textDocument", J.jObject (V.fromList #[("uri", J.jString uri), ("text", J.jString text)]))]))]
+
+resultAt : Vector Json -> Int -> Maybe Json
+resultAt said i = M.andThen (J.get "result") (V.get said i)
+
+@test
+theServerAnswersARequestOfItsOwn : () -> () ! {Test, Thread, Mut, Div}
+theServerAnswersARequestOfItsOwn u =
+  let
+    said = told (V.fromList #[opening "file:///a.txt" "1 + 2\n", request 1 "session/size" (inFile "file:///a.txt")]) serveServerInTurn
+  in assertEq (resultAt said 1) (Just (J.jInt 6)) "how many bytes the file has, from the session an edit set the text of"
+
+@test
+theServerAnswersAMethodLinguaHasNoFeatureFor : () -> () ! {Test, Thread, Mut, Div}
+theServerAnswersAMethodLinguaHasNoFeatureFor u =
+  let
+    said = told (V.fromList #[request 1 "initialize" (J.jObject V.empty), opening "file:///a.txt" "1 + 2\n", request 2 "textDocument/inlayHint" (inFile "file:///a.txt")]) serveServerInTurn
+    a = assertEq (M.andThen (J.path (V.fromList #["result", "capabilities", "inlayHintProvider"])) (V.get said 0)) (Just (J.jBool True)) "it says it gives hints, having been given what answers them"
+  in assertEq (resultAt said 2) (Just (J.jArray (V.singleton (J.jObject (V.fromList #[("position", J.jObject (V.fromList #[("line", J.jInt 0), ("character", J.jInt 5)])), ("label", J.jString ": 6 bytes"), ("paddingLeft", J.jBool True)]))))) "a hint where the text ends, saying how long it is"
+
+@test
+theServerIsToldWhereAnOpenedFileIs : () -> () ! {Test, Thread, Mut, Div}
+theServerIsToldWhereAnOpenedFileIs u =
+  let
+    said = told (V.fromList #[opening "file:///c%3A/work/a.txt" "1 + 2\n", request 1 "session/place" (inFile "file:///c%3A/work/a.txt")]) serveServerInTurn
+  in assertEq (resultAt said 1) (Just (J.jString "c:/work/a.txt")) "its path"
+
+@test
+theServerHearsWhereAFileHasMoved : () -> () ! {Test, Thread, Mut, Div}
+theServerHearsWhereAFileHasMoved u =
+  let
+    said = told (V.fromList #[opening "file:///a.txt" "1 + 2\n", message #[("method", J.jString "session/placed"), ("params", J.jObject (V.fromList #[("textDocument", J.jObject (V.fromList #[("uri", J.jString "file:///a.txt")])), ("place", J.jString "/b.txt")]))], request 1 "session/place" (inFile "file:///a.txt")]) serveServerInTurn
+    a = assertEq (V.len said) 2 "nothing looked at again, having heard it"
+  in assertEq (resultAt said 1) (Just (J.jString "/b.txt")) "and where it is now"
+
+renaming : Int -> String -> Json
+renaming id to = request id "textDocument/rename" (J.jObject (V.fromList #[("textDocument", J.jObject (V.fromList #[("uri", J.jString "file:///a.txt")])), ("position", J.jObject (V.fromList #[("line", J.jInt 0), ("character", J.jInt 4)])), ("newName", J.jString to)]))
+
+@test
+theServerRefusesToRenameToWhatIsNoName : () -> () ! {Test, Thread, Mut, Div}
+theServerRefusesToRenameToWhatIsNoName u =
+  let
+    said = told (V.fromList #[opening "file:///a.txt" "let x = 1 in x\n", renaming 1 "2x", renaming 2 "y"]) serveServerInTurn
+    a = assertEq (M.andThen (J.get "error") (V.get said 1)) (Just (J.jObject (V.fromList #[("code", J.jInt (0 - 32803)), ("message", J.jString "`2x` is not a name")]))) "why not, as the request's failure"
+  in assertEq (M.map (\(j : Json) -> V.len (M.withDefault V.empty (J.asArray j))) (M.andThen (J.path (V.fromList #["result", "changes", "file:///a.txt"])) (V.get said 2))) (Just 2) "and a name, made of both places"

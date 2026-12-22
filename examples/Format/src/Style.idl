@@ -1,0 +1,97 @@
+-- A formatter declared with `format!` against a grammar's language, laying
+-- out the trees `Lingua.Format`'s own tests lay out with the same rules
+-- written by hand -- and writing what they write, which is what the original
+-- wrote.
+
+use Std.Test (assertEq)
+use Std.Collections.Vector as V
+use Std.Collections.Vector (Vector)
+use Std.String as S
+use Std.String (concatAll)
+use Lingua.Green (Green)
+use Lingua.Green as G
+use Lingua.FormatMacro (format)
+use FormatGrammar (mini)
+
+-- The grammar's kinds: here, each kind's name.
+Mini : Type
+Mini = String
+
+mini! {}
+
+format! {
+  pub Style for Mini
+  indent 2
+  | Let = "let" name "=" group(indent(line value) line "in") newline body
+  | Bin = lhs "+" indent(line rhs)
+  | Paren = "(" indent(cut expr) cut ")"
+  | Call = name tight "(" align(args) tight ")"
+  | Seq = nogroup items
+  | Item = expr tight ";" newline
+  | Within = group 12("[" items "]")
+  | Deep = "do" indent 4(newline items)
+}
+
+t : String -> String -> Green String
+t k s = G.token k s
+
+n : String -> List (Green String) -> Green String
+n k xs = G.node k (V.fromList xs)
+
+ws : String -> Green String
+ws s = G.token "Ws" s
+
+num : String -> Green String
+num s = n "Num" #[t "Int" s]
+
+name : String -> Green String
+name s = n "Name" #[t "Id" s]
+
+tree1 : Green String
+tree1 =
+  n "Seq" #[
+    n "Item" #[
+      n "Let" #[t "Kw" "let", ws " ", name "total", ws " ", t "Op" "=", ws "\n   ",
+        n "Bin" #[num "1", ws " ", t "Op" "+", ws "  ", n "Paren" #[t "Op" "(", num "2", ws " ", t "Op" "+", ws " ", name "three", t "Op" ")"]],
+        ws " ", t "Kw" "in", ws "\n", n "Call" #[name "show", t "Op" "(", name "total", ws " ", num "4", ws " ", num "55", t "Op" ")"]],
+      t "Op" ";"
+    ],
+    ws "\n\n\n",
+    t "Comment" "-- a comment",
+    ws "\n",
+    n "Item" #[n "Raw" #[t "Id" "keep", ws "   ", t "Id" "as", ws "\n      ", t "Id" "it", ws " ", t "Comment" "-- was"], t "Op" ";"],
+    ws "\n",
+    n "Item" #[n "Within" #[t "Op" "[", num "1", ws " ", num "2", ws " ", num "3", ws " ", num "4", ws " ", num "5", t "Op" "]"], t "Op" ";"],
+    ws "  ",
+    t "Comment" "-- end of line",
+    ws "\n",
+    n "Item" #[n "Deep" #[t "Kw" "do", ws " ", name "a", ws " ", name "b"], t "Op" ";"],
+    ws "\n"
+  ]
+
+tree2 : Green String
+tree2 = n "Let" #[t "Kw" "let", ws " ", name "x", ws " ", t "Op" "=", ws "\n", n "Bin" #[num "1", ws " ", t "Op" "+"]]
+
+tree3 : Green String
+tree3 = n "Seq" #[n "Item" #[n "Let" #[t "Kw" "let", ws " ", name "y", ws " ", t "Op" "=", ws " ", n "ErrorNode" #[t "Op" "?"], num "7", ws "\n    ", t "Kw" "in", ws "\n        ", name "y"], t "Op" ";"], ws "\n"]
+
+
+atWidth : String -> Green String -> Int -> String
+atWidth label g w = "== " ++ label ++ " width " ++ showInt w ++ "\n" ++ formatStyleWithin w g ++ "\n"
+
+shown : String -> Green String -> String
+shown label g = S.join "" (V.toList (V.map (\(w : Int) -> atWidth label g w) (V.fromList #[0, 8, 16, 30, 80]))) ++ "== " ++ label ++ " continuation [" ++ indentStyle g ++ "]\n"
+
+@test
+theDeclaredFormatterLaysOutAsTheRulesSay : () -> () ! Test
+theDeclaredFormatterLaysOutAsTheRulesSay u = assertEq (shown "tree1" tree1 ++ shown "tree2" tree2 ++ shown "tree3" tree3) expected "at each width, set in, and the next line's indent"
+
+@test
+withNoWidthItSetsLinesIn : () -> () ! Test
+withNoWidthItSetsLinesIn u = assertEq (formatStyle tree2) (formatStyleWithin 0 tree2) "a formatter with no width only indents"
+
+-- What the original wrote for the same cases.
+expected : String
+expected = concatAll #[
+    "== tree1 width 0\nlet total =\n  1 +  (2 + three) in\nshow(total 4 55);\n\n\n-- a comment\nkeep   as\nit -- was;\n[1 2 3 4 5];  -- end of line\ndo a b;\n\n== tree1 width 8\nlet total =\n  1 +\n    (\n      2\n    + three )\nin\nshow( total 4 55);\n\n-- a comment\nkeep   as\n      it -- was\n;\n[ 1 2 3 4 5 ] ;\n-- end of line\ndo\n    a b ;\n\n== tree1 width 16\nlet total =\n  1 +\n    (2+ three )\nin\nshow( total 4 55);\n\n-- a comment\nkeep   as\n      it -- was\n;\n[ 1 2 3 4 5 ] ;\n-- end of line\ndo\n    a b ;\n\n== tree1 width 30\nlet total = 1 + (2+ three ) in\nshow( total 4 55);\n\n-- a comment\nkeep   as\n      it -- was\n;\n[ 1 2 3 4 5 ] ;\n-- end of line\ndo\n    a b ;\n\n== tree1 width 80\nlet total = 1 + (2+ three ) in\nshow( total 4 55);\n\n-- a comment\nkeep   as\n      it -- was\n;\n[ 1 2 3 4 5 ] ;\n-- end of line\ndo\n    a b ;\n\n== tree1 continuation []\n== tree2 width 0\nlet x =\n  1 +\n== tree2 width 8\nlet x =\n  1 +\n== tree2 width 16\nlet x = 1 +\n== tree2 width 30\nlet x = 1 +\n== tree2 width 80\nlet x = 1 +\n== tree2 continuation [    ]\n== tree3 width 0\nlet y = ?7\nin\ny;\n\n== tree3 width 8\nlet y =\n  ? 7\nin\ny;\n\n== tree3 width 16\nlet y = ? 7 in\ny;\n\n== tree3 width 30\nlet y = ? 7 in\ny;\n\n== tree3 width 80\nlet y = ? 7 in\ny;\n\n== tree3 continuation []\n"
+  ]

@@ -1,0 +1,52 @@
+# Written by idyll. Commit this file: it is what makes a build on
+# another machine the build you tested. Change it with `idyll update`.
+
+version = 1
+
+[[package]]
+name = "Anstyle"
+source = "git+https://github.com/idyll-org/Bloom?branch=main"
+rev = "4961a05c800bf18e3f62b06e7af05737c29f3ca1"
+tree = "e940eb68a83986a59609241751ba1c3f00051e0b"
+
+[[package]]
+name = "Doodle"
+source = "git+https://github.com/idyll-org/Doodle?branch=main"
+rev = "99600ac4d9e25124832bd6a0a0bc781db3b35ee6"
+tree = "671603d1912eacc0f42158ef5911dcd53b9e5119"
+
+[[package]]
+name = "Fuzzy"
+source = "git+https://github.com/idyll-org/Fuzzy?branch=main"
+rev = "69b05906dc8c504a7af51c63f02eedff95ea5119"
+tree = "1b9fd38d12b5a454b7f306a1045e059ba3d05be2"
+
+[[package]]
+name = "LineEditor"
+source = "git+https://github.com/idyll-org/LineEditor?branch=main"
+rev = "95524f6bb39df0ea40ea717d23bad674bdea3d66"
+tree = "53e118f86230d54183c67d2d0d36fd7ae8fa2fa0"
+
+[[package]]
+name = "Nettle"
+source = "git+https://github.com/idyll-org/Nettle?branch=main"
+rev = "fb6398b03dec53edcae853bfb0edead8229bbad9"
+tree = "b6a812915ebba0c8b2592fe9f1b6c08ec3b044d4"
+
+[[package]]
+name = "Pretty"
+source = "git+https://github.com/idyll-org/Pretty?branch=main"
+rev = "bda3caed6246c01138c536c870c2858308f956ad"
+tree = "7c998f21048e84649dea736a67dfe0c2a6d8c103"
+
+[[package]]
+name = "Scythe"
+source = "git+https://github.com/idyll-org/Scythe?branch=main"
+rev = "01e61fe2dd8da725d24f63e5cad6b7721aaeec0e"
+tree = "f680fc16ac78bf111e335afa65fda88443bb74ca"
+
+[[package]]
+name = "UnicodeWidth"
+source = "git+https://github.com/idyll-org/UnicodeWidth?branch=main"
+rev = "fa8f2d4e32e84b8a677eb5fc1d2e5a5bc118fa92"
+tree = "9d46dfb66c2f6228d868a4894d367bcb676f18f4"

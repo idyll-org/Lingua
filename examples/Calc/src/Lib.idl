@@ -1,0 +1,439 @@
+-- A calculator's syntax, from its ungrammar: a lossless tree for any input.
+--
+-- `idyll run` parses a small program and prints its tree; `idyll test` checks
+-- that every input -- right, wrong or empty -- comes back byte for byte, and
+-- that errors land where they belong.
+--
+-- The tokens are declared in `calc.scythe` (Scythe's generator writes
+-- `Tokens.idl`); the syntax, its languages and passes are Lingua's macro
+-- calls in `Grammar.idl`.
+
+@pub
+use Calculator.Tokens
+
+@pub
+use Calculator.Grammar
+
+use Calculator.Tokens (Token)
+use Calculator.Grammar
+use Lingua.Green (Green, dump, text)
+use Lingua.Red as R
+use Lingua.Red (Syntax)
+use Std.Collections.Vector as V
+use Std.Collections.Vector (Vector)
+use Std.String as S
+use Std.Tuple (fst, snd)
+use Std.Test (assertEq)
+use Std.Maybe as M
+use Std.State (runState)
+use Lingua.Lang (Meta, spanMeta)
+use Lingua.Query as Q
+use Lingua.Query (Db, QueryError)
+use Std.Exn (toResult)
+
+-- The tree of `input`, drawn.
+@pub
+drawn : String -> String
+drawn input = dump displayCalc (fst (parseCalc input))
+
+main : () -> () ! Eff
+main u =
+  let
+    input = "let rate = 2 * (x + 40); // how much\nf(rate, 1);\n"
+  in putStrLn (drawn input)
+
+vec : {a : Type} -> List a -> Vector a
+vec xs = V.fromList xs
+
+lines : String -> Vector String
+lines s = vec (S.split "\n" s)
+
+count : String -> Vector String -> Int
+count l ls = V.len (V.filter (\(x : String) -> x == l) ls)
+
+-- --- tests -------------------------------------------------------------------
+
+roundTrips : String -> () ! Test
+roundTrips input = assertEq (text (fst (parseCalc input))) input "every byte, back"
+
+@test
+everyInputComesBackByteForByte : () -> () ! Test
+everyInputComesBackByteForByte u =
+  let
+    _ = roundTrips "let x = 1 + 2 * 3;\n"
+    _ = roundTrips ""
+    _ = roundTrips "   // only a comment\n"
+    _ = roundTrips "let = ;;; ) ( 1 2 +"
+  in roundTrips "f(1, (2), g(3))(4);"
+
+@test
+multiplicationBindsTighter : () -> () ! Test
+multiplicationBindsTighter u =
+  assertEq
+    (drawn "1 + 2 * 3;")
+    "File\n  ExprStmt\n    Bin\n      Literal\n        Number \"1\"\n      Whitespace \" \"\n      Plus \"+\"\n      Whitespace \" \"\n      Bin\n        Literal\n          Number \"2\"\n        Whitespace \" \"\n        Star \"*\"\n        Whitespace \" \"\n        Literal\n          Number \"3\"\n    Semi \";\""
+    "2 * 3 is the right side"
+
+@test
+subtractionAssociatesLeft : () -> () ! Test
+subtractionAssociatesLeft u =
+  case parseCalc "1 - 2 - 3;" of
+    (g, errs) -> let
+      _ = assertEq errs V.empty "no errors"
+    in assertEq (count "      Bin" (lines (dump displayCalc g))) 1 "(1 - 2) - 3: the left side is the nested one"
+
+@test
+aCallIsReadAfterWhatItCalls : () -> () ! Test
+aCallIsReadAfterWhatItCalls u =
+  case parseCalc "f(1)(2);" of
+    (g, errs) -> let
+      _ = assertEq errs V.empty "no errors"
+    in assertEq (count "    Call" (lines (dump displayCalc g))) 1 "one call at the top, holding the other"
+
+@test
+aMissingPieceIsSaidWhereItWouldBe : () -> () ! Test
+aMissingPieceIsSaidWhereItWouldBe u =
+  case parseCalc "let x = ;\nlet y = 2;" of
+    (g, errs) -> let
+      _ = assertEq (text g) "let x = ;\nlet y = 2;" "still every byte"
+    in assertEq errs (vec #[(8, "expected Expr")]) "at the `;`, and the next statement still parses"
+
+-- `x + 1;` as a generator might write it: the `x` and the `1` from its input,
+-- the rest from its template, standing where the input is.
+given : Vector (Token, Int, Int, String)
+given = vec #[(Token.Ident "x", 3, 4, "x"), (Token.Plus, 0, 20, "+"), (Token.Number "1", 9, 10, "1"), (Token.Semi, 0, 20, ";")]
+
+isBin : Syntax Calc -> Bool
+isBin s = R.kindOf s == Calc.NodeBin
+
+@test
+givenTokensAreParsedWhereTheyStand : () -> () ! Test
+givenTokensAreParsedWhereTheyStand u =
+  case parseCalcTokens given of
+    (g, errs) -> let
+      _ = assertEq errs V.empty "no errors"
+      _ = assertEq (text g) "x + 1 ;" "their texts, a space apart"
+      top = V.getOr (R.root g) (R.nodes (R.root g)) 0
+      bin = V.getOr (R.root g) (V.filter isBin (R.nodes top)) 0
+    in assertEq
+      (R.range bin, V.map R.range (R.tokens bin))
+      ((3, 10), vec #[(1, 2), (0, 20), (3, 4)])
+      "the sum from the `x` to the `1`; its `+` where the input is, the spaces where they are"
+
+@test
+anErrorInGivenTokensIsWhereTheyStand : () -> () ! Test
+anErrorInGivenTokensIsWhereTheyStand u =
+  case parseCalcTokens (vec #[(Token.Let, 0, 20, "let"), (Token.Equals, 0, 20, "="), (Token.Semi, 30, 31, ";")]) of
+    (g, errs) -> assertEq
+      errs
+      (vec #[(0, "expected `ident`"), (30, "expected Expr")])
+      "at the `=`, which stands where the input is, and at the `;`"
+
+@test
+aStrayTokenIsAnErrorAndTheRestParses : () -> () ! Test
+aStrayTokenIsAnErrorAndTheRestParses u =
+  case parseCalc ") 1;" of
+    (g, errs) -> let
+      _ = assertEq (V.len errs) 1 "one error"
+    in assertEq (V.any (\(l : String) -> l == "  ExprStmt") (lines (dump displayCalc g))) True "the `1;` after it"
+
+-- --- the typed AST -----------------------------------------------------------
+
+-- What a program's statements leave bound, reading only the typed AST.
+run : String -> Vector (String, Int)
+run input =
+  case astCalc (fst (parseCalc input)) of
+    Just file -> V.foldl step V.empty (calcFileStmts file)
+    Nothing -> V.empty
+
+step : Vector (String, Int) -> CalcStmt -> Vector (String, Int)
+step env (CalcStmt.Let l) =
+  case (calcLetName l, calcLetValue l) of
+    (Just n, Just v) -> V.pushBack env (R.text (syntaxCalcName n), value env v)
+    _ -> env
+step env (CalcStmt.ExprStmt _) = env
+
+@terminating
+value : Vector (String, Int) -> CalcExpr -> Int
+value env (CalcExpr.Literal l) =
+  case calcLiteralNumberToken l of
+    Just t -> case S.toInt (R.text t) of
+      Just n -> n
+      Nothing -> 0
+    Nothing -> 0
+value env (CalcExpr.NameRef n) =
+  case calcNameRefIdentToken n of
+    Just t -> lookup env (R.text t)
+    Nothing -> 0
+value env (CalcExpr.Paren p) =
+  case calcParenExpr p of
+    Just x -> value env x
+    Nothing -> 0
+value env (CalcExpr.Bin b) =
+  case (calcBinLhs b, calcBinOp b, calcBinRhs b) of
+    (Just l, Just op, Just r) -> apply (R.text op) (value env l) (value env r)
+    _ -> 0
+value env (CalcExpr.Call c) = 0
+
+@test
+theTypedTreeIsReadByLabel : () -> () ! Test
+theTypedTreeIsReadByLabel u =
+  assertEq
+    (run "let x = 2 * (3 + 4); // fourteen\nlet y = x - 10 - 1;\n")
+    (vec #[("x", 14), ("y", 3)])
+    "`lhs`, `op` and `rhs`, and names by their labels"
+
+@test
+anArgumentListIsEveryArgument : () -> () ! Test
+anArgumentListIsEveryArgument u =
+  case astCalc (fst (parseCalc "f(1, 2, 3);")) of
+    Just file -> case V.get (calcFileStmts file) 0 of
+      Just (CalcStmt.ExprStmt s) -> case calcExprStmtExpr s of
+        Just (CalcExpr.Call c) -> case calcCallArgList c of
+          Just args -> assertEq (V.len (calcArgListArgs args)) 3 "three"
+          Nothing -> assertEq 0 1 "an argument list"
+        _ -> assertEq 0 1 "a call"
+      _ -> assertEq 0 1 "a statement"
+    Nothing -> assertEq 0 1 "a file"
+
+
+-- --- languages and a pass ----------------------------------------------------
+--
+-- The language the grammar implies, `Surface`, and one without binary
+-- expressions, `Core`: an operator is a primitive applied to its arguments.
+-- `lower` copies everything but `Bin`, its children lowered first (all in
+-- `Grammar.idl`).
+
+core : String -> Maybe CoreProgram
+core input = M.map lower (surfaceFromCalc (fst (parseCalc input)))
+
+-- What a `Core` program leaves bound. A program is its tables and its root,
+-- and a node the row it is in them: read here by viewing a node as a value,
+-- and -- in `evalCore` -- by asking which production it is and reading its
+-- fields, which makes nothing at all.
+runCore : String -> Vector (String, Int)
+runCore input =
+  case core input of
+    Just p -> bindingsOf p
+    Nothing -> V.empty
+
+@test
+aPassRewritesWhatChangedAndCopiesTheRest : () -> () ! Test
+aPassRewritesWhatChangedAndCopiesTheRest u =
+  assertEq (runCore "let x = 2 * (3 + 4);\nlet y = x - 10 - 1;") (vec #[("x", 14), ("y", 3)]) "lowered, and the same answers"
+
+@test
+aRewrittenNodeKeepsWhereItCameFrom : () -> () ! Test
+aRewrittenNodeKeepsWhereItCameFrom u =
+  case core "let x = 1 + 2;" of
+    Just p -> let
+      a = coreArena p
+    in case viewCoreFile a (coreRoot p) of
+      CoreFileView.File stmts -> case V.get stmts 0 of
+        Just s -> case viewCoreStmt a s of
+          CoreStmtView.Let _ v -> assertEq (metaCoreExpr a v) (spanMeta 8 13) "the bytes of `1 + 2`"
+          _ -> assertEq 0 1 "a let"
+        Nothing -> assertEq 0 1 "a statement"
+    Nothing -> assertEq 0 1 "a program"
+
+@test
+aProgramWithSomethingMissingHasNoSurface : () -> () ! Test
+aProgramWithSomethingMissingHasNoSurface u =
+  assertEq (M.isJust (surfaceFromCalc (fst (parseCalc "let x = ;")))) False "the tree has an error in it"
+
+@test
+aPassMayPerformEffects : () -> () ! Test
+aPassMayPerformEffects u =
+  case surfaceFromCalc (fst (parseCalc "let x = 1 + 2 * 3;")) of
+    Just s -> case runState 0 (\(u2 : ()) -> lowerCounting s) of
+      (_, n) -> assertEq n 2 "two operators"
+    Nothing -> assertEq 0 1 "a program"
+
+
+@test
+aTablePassCaseMayTakeAChildRaw : () -> () ! Test
+aTablePassCaseMayTakeAChildRaw u =
+  case M.map lowerFolding (surfaceFromCalc (fst (parseCalc "let x = 0 + 2 * 3;\nlet y = 1 + x;"))) of
+    Just p -> let
+      a = coreArena p
+      top = case viewCoreFile a (coreRoot p) of
+        CoreFileView.File stmts -> M.map (viewCoreStmt a) (V.get stmts 0)
+      folded = case top of
+        Just (CoreStmtView.Let _ v) -> coreExprPrimOp a v
+        _ -> ""
+      _ = assertEq folded "*" "`0 +` is gone"
+    in assertEq (bindingsOf p) (vec #[("x", 6), ("y", 7)]) "and the rest lowered as before"
+    Nothing -> assertEq 0 1 "a program"
+
+-- --- passes from a tree -------------------------------------------------------
+
+@test
+aPassReadsATreeAsItIs : () -> () ! Test
+aPassReadsATreeAsItIs u =
+  assertEq (bindingsOf (lowerTree (R.root (fst (parseCalc "let x = 2 * (3 + 4);\nlet y = x - 10 - 1;"))))) (vec #[("x", 14), ("y", 3)]) "the same answers as from tables"
+
+-- The expression of the statement `i` of a file, if it is one.
+exprOf : Green Calc -> Int -> Maybe (Syntax Calc)
+exprOf g i =
+  case astCalc g of
+    Just f -> case V.get (calcFileStmts f) i of
+      Just (CalcStmt.ExprStmt s) -> M.map syntaxCalcExpr (calcExprStmtExpr s)
+      _ -> Nothing
+    Nothing -> Nothing
+
+@test
+aPassMayStartPartOfTheWayDown : () -> () ! Test
+aPassMayStartPartOfTheWayDown u =
+  case exprOf (fst (parseCalc "let x = 7;\n40 + 2;")) 1 of
+    Nothing -> assertEq "an expression" "" "the second statement's"
+    Just e -> let
+      p = writtenCore (\(u2 : ()) -> onlyExprsExpr e)
+      a = coreArena p
+    in assertEq (kindCoreExpr a (coreRoot p), V.map (coreExprLiteralNumber a) (coreExprPrimArgs a (coreRoot p))) (CoreExprKind.Prim, vec #["40@11", "2@16"]) "the sum, its numbers each with where its node was"
+
+@test
+aFoldReadsATreeAsItIs : () -> () ! Test
+aFoldReadsATreeAsItIs u =
+  let
+    g = fst (parseCalc "let x = a + f(b, c);\ng(x * 2);")
+    h = fst (parseCalc "let x = 1 + 2;")
+    _ = assertEq (referred (R.root g)) (vec #["a", "f", "b", "c", "g", "x"]) "left to right"
+  in assertEq (calls (R.root g), calls (R.root h)) (True, False) "a call is found anywhere"
+
+@test
+aFoldMayStartPartOfTheWayDownWithAContext : () -> () ! Test
+aFoldMayStartPartOfTheWayDownWithAContext u =
+  case exprOf (fst (parseCalc "(1 + (2)) * 3;")) 0 of
+    Just e -> assertEq (depthsOfExpr 0 e) (vec #[1, 2, 0]) "each number, how many parentheses it is in"
+    Nothing -> assertEq "an expression" "" "the statement's"
+
+-- --- queries -----------------------------------------------------------------
+--
+-- The calculator as a compiler of several files, each step a query: a file's
+-- text is an input, and everything else is worked out from it and remembered
+-- -- re-run only when something it read has changed.
+
+sumOf : Db SessionKey SessionValue -> Vector Int -> Result (QueryError SessionKey) Int ! {Thread, Mut, Div}
+sumOf db files = toResult (\(u : ()) -> sessionSum db files)
+
+twoFiles : () -> Db SessionKey SessionValue ! {Thread, Mut, Div}
+twoFiles u =
+  let
+    db = newSession ()
+    _ = setSessionSource db 1 "let x = 2 * 3;"
+    _ = setSessionSource db 2 "let y = 10 - 1;"
+    _ = sumOf db (vec #[1, 2])
+    _ = Q.takeLog db
+  in db
+
+@test
+aQueryIsWorkedOutOnceAndRemembered : () -> () ! {Test, Thread, Mut, Div}
+aQueryIsWorkedOutOnceAndRemembered u =
+  let
+    db = newSession ()
+    _ = setSessionSource db 1 "let x = 2 * 3;"
+    _ = setSessionSource db 2 "let y = 10 - 1;"
+    _ = assertEq (sumOf db (vec #[1, 2])) (Ok 15) "6 + 9"
+    _ = assertEq (V.len (Q.takeLog db)) 7 "tree, program and bindings for each file, and the sum"
+    _ = assertEq (sumOf db (vec #[1, 2])) (Ok 15) "asked again"
+  in assertEq (Q.takeLog db) V.empty "and nothing run for it"
+
+@test
+anEditReRunsOnlyTheFileItIsIn : () -> () ! {Test, Thread, Mut, Div}
+anEditReRunsOnlyTheFileItIsIn u =
+  let
+    db = twoFiles ()
+    _ = setSessionSource db 2 "let y = 10 - 2;"
+    _ = assertEq (sumOf db (vec #[1, 2])) (Ok 14) "6 + 8"
+  in assertEq (Q.takeLog db) (vec #[SessionKey.Tree 2, SessionKey.Program 2, SessionKey.Bindings 2, SessionKey.Sum (vec #[1, 2])]) "the first file untouched"
+
+-- The comment is in the tree, and the program's `meta` covers it, so both
+-- change; what the file binds does not, so the sum is not run again.
+@test
+aCommentStopsWhereTheAnswersAreTheSame : () -> () ! {Test, Thread, Mut, Div}
+aCommentStopsWhereTheAnswersAreTheSame u =
+  let
+    db = twoFiles ()
+    _ = setSessionSource db 1 "let x = 2 * 3; // six"
+    _ = assertEq (sumOf db (vec #[1, 2])) (Ok 15) "still 15"
+  in assertEq (Q.takeLog db) (vec #[SessionKey.Tree 1, SessionKey.Program 1, SessionKey.Bindings 1]) "cut off at the bindings"
+
+-- The sum is `persisted`: written with the files it read and a fingerprint
+-- of each, and read back into a new session -- where, the files being the
+-- same, nothing runs to answer it.
+@test
+aSessionIsKeptBetweenRuns : () -> () ! {Test, Thread, Mut, Div, Fs}
+aSessionIsKeptBetweenRuns u =
+  let
+    db = twoFiles ()
+    path = "target/calc-session.json"
+    _ = assertEq (saveSession db path) (Ok ()) "written"
+    db2 = newSession ()
+    _ = setSessionSource db2 1 "let x = 2 * 3;"
+    _ = setSessionSource db2 2 "let y = 10 - 1;"
+    _ = assertEq (loadSession db2 path) (Ok 1) "the sum, read back"
+    _ = assertEq (sumOf db2 (vec #[1, 2])) (Ok 15) "the same answer"
+    _ = assertEq (Q.takeLog db2) V.empty "and nothing run for it"
+    -- A file that changed since is worked out again, as far as it has to be.
+    db3 = newSession ()
+    _ = setSessionSource db3 1 "let x = 2 * 4;"
+    _ = setSessionSource db3 2 "let y = 10 - 1;"
+    _ = loadSession db3 path
+  in assertEq (sumOf db3 (vec #[1, 2])) (Ok 17) "8 + 9, from the new file"
+
+@test
+aFileNobodySetIsSaidToBe : () -> () ! {Test, Thread, Mut, Div}
+aFileNobodySetIsSaidToBe u =
+  let
+    db = twoFiles ()
+  in assertEq (sumOf db (vec #[1, 3])) (Err (QueryError.Unset (SessionKey.Source 3))) "file 3"
+
+-- --- a pass from a tree to a tree --------------------------------------------
+
+-- A statement of a `Paired` tree, read off it: `pairedLet` and the others
+-- read a production's fields off a node, if it is one (the original matched
+-- `PairedLet n (PairedPair l (PairedBin x op y))`, a pattern over the tree,
+-- which Idyll cannot write).
+pairedLine : Syntax Paired -> String
+pairedLine s =
+  case pairedLet s of
+    Just (n, v) -> case pairedPair v of
+      Just (l, r) -> case pairedBin r of
+        Just (x, op, y) -> "${R.text n} = ${R.text l} and ${R.text x} ${R.text op} ${R.text y}"
+        Nothing -> "${R.text n} = ${R.text v}"
+      Nothing -> "${R.text n} = ${R.text v}"
+    Nothing -> "?"
+
+@test
+aPassWritesATreeKeepingEveryByte : () -> () ! Test
+aPassWritesATreeKeepingEveryByte u =
+  let
+    input = "let x = 1 + 2 * 3;\nlet y = x;"
+    h = pairUp (R.root (fst (parseCalc input)))
+    _ = assertEq (text h) input "every byte, in order"
+  in assertEq (V.map pairedLine (R.nodes (R.root h))) (vec #["x = 1 and 2 * 3", "y = x"]) "the sum a pair, the product as it was"
+
+-- --- the abstract syntax, read off the tree -----------------------------------
+
+-- Each node rule reads a node of the tree: `calcLet s` is a `let`'s children,
+-- if `s` is one, which are read in their turn -- nothing is built to be read.
+-- (The original matched `CalcLet n (CalcBin l op r)`, a pattern over the
+-- tree, which Idyll cannot write.)
+calcLine : Syntax Calc -> String
+calcLine s =
+  case calcLet s of
+    Just (n, v) -> case calcBin v of
+      Just (l, op, r) -> "${R.text n} = ${R.text l} ${R.text op} ${R.text r}"
+      Nothing -> "${R.text n} = ${R.text v}"
+    Nothing -> "?"
+
+@test
+theTreeIsMatchedWithItsRulesPatterns : () -> () ! Test
+theTreeIsMatchedWithItsRulesPatterns u =
+  assertEq (V.map calcLine (R.nodes (R.root (fst (parseCalc "let x = 1 + 2;\nlet y = x;"))))) (vec #["x = 1 + 2", "y = x"]) "both lets, the first's value taken apart"
+
+@test
+aCaseMayAnswerSeveralNodes : () -> () ! Test
+aCaseMayAnswerSeveralNodes u =
+  case writingCore (\(u2 : ()) -> spreadFile (R.root (fst (parseCalc "let x = 1;\n2 + 3;")))) of
+    (rows, a) -> assertEq (V.map (kindCoreExpr a) rows) (vec #[CoreExprKind.Literal, CoreExprKind.Prim, CoreExprKind.Prim]) "the `let`'s value, and the sum twice"

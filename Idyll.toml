@@ -1,0 +1,11 @@
+[package]
+name = "Lingua"
+version = "0.1.0"
+
+[dependencies]
+Scythe = { git = "https://github.com/idyll-org/Scythe", branch = "main" }
+Nettle = { git = "https://github.com/idyll-org/Nettle", branch = "main" }
+Pretty = { git = "https://github.com/idyll-org/Pretty", branch = "main" }
+Fuzzy = { git = "https://github.com/idyll-org/Fuzzy", branch = "main" }
+Doodle = { git = "https://github.com/idyll-org/Doodle", branch = "main" }
+LineEditor = { git = "https://github.com/idyll-org/LineEditor", branch = "main" }

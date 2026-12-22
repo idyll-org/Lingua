@@ -1,0 +1,384 @@
+-- A calculator's syntax, from its ungrammar; the languages it implies; and a
+-- pass between them.
+
+use Lingua.Macros (syntax, lang, pass)
+use Calculator.Tokens (Token, foldToken)
+use Std.Collections.Vector as V
+use Std.State (get, put)
+use Std.String as S
+use Lingua.Red as R
+use Std.Tuple (fst, snd)
+use Std.Maybe as M
+use Std.Collections.Vector (Vector)
+use Lingua.Green (Green)
+use Lingua.Database (database)
+use Lingua.Lang (noMeta)
+use Lingua.Data as D
+use Std.Test (assertEq)
+
+syntax! {
+  pub Calc
+  lexer Token
+  trivia { Whitespace, Comment }
+  tokens {
+    "let" = Let,
+    "=" = Equals,
+    ";" = Semi,
+    "(" = LParen,
+    ")" = RParen,
+    "," = Comma,
+    "+" = Plus,
+    "-" = Minus,
+    "*" = Star,
+    "/" = Slash,
+    "ident" = Ident _,
+    "int_number" = Number _
+  }
+  precedence Expr { left "+" "-", left "*" "/", postfix Call }
+  grammar {
+    File = Stmt*
+
+    Stmt = Let | ExprStmt
+    Let = "let" name:Name "=" value:Expr ";"
+    ExprStmt = Expr ";"
+
+    Expr = Literal | NameRef | Paren | Bin | Call
+    Literal = "int_number"
+    NameRef = "ident"
+    Paren = "(" Expr ")"
+    Bin = lhs:Expr op:("+" | "-" | "*" | "/") rhs:Expr
+    Call = callee:Expr ArgList
+    ArgList = "(" args:(Expr ("," Expr)*)? ")"
+
+    Name = "ident"
+  }
+}
+
+-- The language the grammar implies, and one without binary expressions: an
+-- operator is a primitive applied to its arguments.
+lang! { pub Surface from Calc }
+
+lang! {
+  pub Core extends Surface
+  Expr - Bin
+  Expr + Prim { op : String, args : Vector Expr }
+}
+
+-- Everything but `Bin` is copied, its children lowered first.
+pass! {
+  pub lower : Surface -> Core
+    | Bin { lhs, op, rhs } -> Prim { op, args = V.fromList #[lhs, rhs] }
+}
+
+-- A pass may do anything an ordinary function may: this one counts the
+-- operators it lowers, with `Std.State`.
+pass! {
+  pub lowerCounting : Surface -> Core ! State Int
+    | Bin { lhs, op, rhs } -> (let u = put (get {Int} () + 1) in Prim { op, args = V.fromList #[lhs, rhs] })
+}
+
+-- A case that looks at a child before translating it: `0 + e` is `e`, and
+-- anything else a `Prim` of both sides -- its left one translated by the
+-- case itself, when it is kept.
+pass! {
+  pub lowerFolding : Surface -> Core
+    | Bin { raw lhs, op, rhs } ->
+        (if kindSurfaceExpr src lhs == SurfaceExprKind.Literal
+           and surfaceExprLiteralNumber src lhs == "0"
+           and op == "+" then rhs
+         else Prim { op, args = V.fromList #[lowerFoldingExpr src lhs, rhs] })
+}
+
+-- The same, read straight off the tree: no `Surface` tables in between.
+pass! {
+  pub lowerTree : Calc -> Core
+    | Bin { lhs, op, rhs } -> Prim { op, args = V.fromList #[lhs, rhs] }
+}
+
+-- `from Expr`: the pass is of expressions, and of what an expression holds.
+-- There is no function for a statement or a file, and none is asked for --
+-- what reads those calls `onlyExprsExpr` where it meets an expression. And
+-- `node` is the node a case is for: here, where a number was written.
+pass! {
+  pub onlyExprs : Calc -> Core from Expr
+    | Bin { lhs, op, rhs } -> Prim { op, args = V.fromList #[lhs, rhs] }
+    | Literal { number } -> Literal { number = number ++ "@" ++ S.fromInt (R.offset node) }
+}
+
+-- From a tree: the names a program refers to, in the order written -- a
+-- `let`'s own name is a `Name`, not a reference -- and whether it calls
+-- anything, a fold of truths.
+pass! {
+  pub referred : Calc -> Vector String fold V.empty V.append
+    | NameRef { ident } -> V.singleton ident
+}
+
+pass! {
+  pub calls : Calc -> Bool fold False (\(a : Bool) (b : Bool) -> a or b)
+    | Call {} -> True
+}
+
+-- A fold of part of a program, with a context: how deep in parentheses each
+-- number is, for an expression.
+pass! {
+  pub depthsOf : Calc -> Vector Int with depth : Int from Expr fold V.empty V.append
+    | Literal {} -> V.singleton depth
+    | Paren { later expr } -> expr (depth + 1)
+}
+
+-- A language of trees, as the parser's is, with a node of its own: two
+-- expressions side by side.
+lang! {
+  pub Paired extends Calc
+  Expr + Pair { left : Expr, right : Expr }
+}
+
+-- From the parser's trees to `Paired`'s: each sum made a pair of what it adds,
+-- and nothing else touched. The pair keeps what was between its sides -- here
+-- the `+` -- so the text is the text it was.
+pass! {
+  pub pairUp : Calc -> Paired
+    | Bin { lhs, raw op, rhs } ->
+        (if R.text op == "+" then Pair { left = lhs, right = rhs }
+         else Bin { lhs, op = LinguaW.kept op, rhs })
+}
+
+-- A case answers what its sort's function answers, and that need not be one
+-- node: a statement here is the expressions it runs, an expression statement
+-- twice over, and the file puts them together. A sort that answers something
+-- else says what a node that is not what its rule says answers too -- `| Stmt
+-- _ -> …` -- where a sort of nodes answers no node; and, as Idyll's
+-- signatures name every type, what that is: `(V.empty : Vector CoreExpr)`.
+pass! {
+  pub spread : Calc -> Core from File
+    | File _ -> (V.empty : Vector CoreExpr)
+    | Stmt _ -> (V.empty : Vector CoreExpr)
+    | File { stmts } -> V.concat stmts
+    | Let { value } -> V.singleton value
+    | ExprStmt { expr } -> V.fromList #[expr, expr]
+    | Bin { lhs, op, rhs } -> Prim { op, args = V.fromList #[lhs, rhs] }
+}
+
+-- --- what a `Core` program leaves bound --------------------------------------
+
+@pub
+lookup : Vector (String, Int) -> String -> Int
+lookup env name =
+  case V.find (\(p : (String, Int)) -> fst p == name) env of
+    Just p -> snd p
+    Nothing -> 0
+
+@pub
+apply : String -> Int -> Int -> Int
+apply op a b = if op == "+" then a + b else if op == "-" then a - b else if op == "*" then a * b else a / b
+
+@pub
+bindingsOf : CoreProgram -> Vector (String, Int)
+bindingsOf p =
+  let
+    a = coreArena p
+  in case viewCoreFile a (coreRoot p) of
+    CoreFileView.File stmts -> V.foldl (stepCore a) V.empty stmts
+
+stepCore : CoreArena -> Vector (String, Int) -> CoreStmt -> Vector (String, Int)
+stepCore a env s =
+  case viewCoreStmt a s of
+    CoreStmtView.Let name v -> V.pushBack env (coreNameIdent a name, evalCore a env v)
+    CoreStmtView.ExprStmt _ -> env
+
+@terminating
+evalCore : CoreArena -> Vector (String, Int) -> CoreExpr -> Int
+evalCore a env e =
+  case kindCoreExpr a e of
+    CoreExprKind.Literal -> M.withDefault 0 (S.toInt (coreExprLiteralNumber a e))
+    CoreExprKind.NameRef -> lookup env (coreExprNameRefIdent a e)
+    CoreExprKind.Paren -> evalCore a env (coreExprParenExpr a e)
+    CoreExprKind.Prim -> evalPrim (coreExprPrimOp a e) (V.map (evalCore a env) (coreExprPrimArgs a e))
+    CoreExprKind.Call -> 0
+
+evalPrim : String -> Vector Int -> Int
+evalPrim op xs = apply op (V.getOr 0 xs 0) (V.getOr 0 xs 1)
+
+-- --- queries -----------------------------------------------------------------
+--
+-- The calculator as a compiler of several files, each step a query: a file's
+-- text is an input, and everything else is worked out from it and remembered
+-- -- re-run only when something it read has changed. (Written here, beside
+-- the languages, rather than in `Lib.idl`: a test build does not find the
+-- instances another module writes by hand.)
+
+database! {
+  pub Session
+    | input source (file : Int) : String
+    | query tree (file : Int) : Green Calc = fst (parseCalc (querySource file))
+    | query program (file : Int) : Maybe CoreProgram =
+        M.map lower (surfaceFromCalc (queryTree file))
+    | query bindings (file : Int) : Vector (String, Int) =
+        (case queryProgram file of
+          Just p -> bindingsOf p
+          Nothing -> V.empty)
+    | persisted query sum (files : Vector Int) : Int =
+        V.foldl (\(acc : Int) (bs : Vector (String, Int)) -> acc + V.foldl (\(a : Int) (b : (String, Int)) -> a + snd b) 0 bs) 0 (queryBindingsEach files)
+}
+
+
+-- --- two sorts, a production of one name each -------------------------------
+--
+-- A variable is an expression, and a variable is a pattern: each sort has a
+-- `Var`, and what is written for each says which it is of. (`with modules`
+-- is read and has no effect here: Idyll cannot write a module inside a
+-- module, so everything is named flat -- `newShapesPatVar`,
+-- `shapesExprVarName`.)
+
+lang! {
+  Shapes with modules, reflect
+  Expr + Var { name : String }
+  Expr + Lam { param : Pat, body : Expr }
+  Pat + Var { name : String }
+  Pat + Wild {}
+}
+
+lang! {
+  Depths extends Shapes with modules
+  Expr - Var
+  Expr + Var { name : String, depth : Int }
+}
+
+-- How many `fun`s each variable is under. The case says which `Var` it is
+-- for; the `Var` it writes is the one of the sort it is writing, an
+-- expression's; and a pattern's `Var`, which no case is for, is copied.
+pass! {
+  deepen : Shapes -> Depths with depth : Int
+    | Expr.Var { name } -> Var { name, depth }
+    | Lam { param, later body } -> Lam { param, body = body (depth + 1) }
+}
+
+-- `fun x -> fun _ -> x`.
+nested : () -> ShapesProgram
+nested u = writtenShapes (\(u2 : ()) -> nestedRoot ())
+
+nestedRoot : () -> Int ! ShapesWriting
+nestedRoot u =
+  let
+    x = newShapesPatVar noMeta "x"
+    wild = newShapesPatWild noMeta
+    seen = newShapesExprVar noMeta "x"
+    inner = newShapesExprLam noMeta wild seen
+  in newShapesExprLam noMeta x inner
+
+-- Every name an expression binds or uses, outermost first: a `case` with an
+-- arm for each production of a sort, each by its sort's name and its own, is
+-- all of them.
+@terminating
+names : ShapesArena -> ShapesExpr -> Vector String
+names a e =
+  case viewShapesExpr a e of
+    shapesExprVar!{name} -> V.singleton name
+    shapesExprLam!{param, body} -> V.append (patNames a param) (names a body)
+
+patNames : ShapesArena -> ShapesPat -> Vector String
+patNames a p =
+  case viewShapesPat a p of
+    shapesPatVar!{name} -> V.singleton name
+    shapesPatWild!{} -> V.singleton "_"
+
+@test
+aProductionIsNamedByItsSortsModule : () -> () ! Test
+aProductionIsNamedByItsSortsModule u =
+  let
+    p = nested ()
+    a = shapesArena p
+    _ = assertEq (names a (shapesRoot p)) (V.fromList #["x", "_", "x"]) "the patterns' and the expressions', each by its own"
+  in case viewShapesExpr a (shapesRoot p) of
+    shapesExprLam!{param, _} -> assertEq (shapesPatVarName a param) "x" "a field, read by its flat name"
+    _ -> assertEq "a lam" "" "the root"
+
+-- `with reflect`: a program is a `Datum` and back -- its rows and its column
+-- of names -- so it can be kept where one can, a build's interface say.
+backOf : D.Datum -> Result String ShapesProgram
+backOf d = D.fromDatum d
+
+@test
+aProgramSurvivesItsTripThroughADatum : () -> () ! Test
+aProgramSurvivesItsTripThroughADatum u =
+  case backOf (D.toDatum (nested ())) of
+    Err why -> assertEq why "" "read back"
+    Ok q -> let
+      _ = assertEq (names (shapesArena q) (shapesRoot q)) (V.fromList #["x", "_", "x"]) "the same names"
+      wrong = case backOf (D.Datum.Int 1) of
+        Err e -> True
+        Ok _ -> False
+    in assertEq wrong True "and a number is no program"
+
+@test
+twoSortsEachHaveAProductionOfOneName : () -> () ! Test
+twoSortsEachHaveAProductionOfOneName u =
+  let
+    p = nested ()
+    a = shapesArena p
+  in case viewShapesExpr a (shapesRoot p) of
+    shapesExprLam!{param, body} -> let
+      _ = assertEq (kindShapesPat a param) ShapesPatKind.Var "the pattern's"
+    in case viewShapesExpr a body of
+      shapesExprLam!{_, inner} -> assertEq (kindShapesExpr a inner) ShapesExprKind.Var "the expression's"
+      _ -> assertEq "a lam" "" "the inner function"
+    _ -> assertEq "a lam" "" "the root"
+
+@test
+aCaseSaysWhichSortsProductionItIsFor : () -> () ! Test
+aCaseSaysWhichSortsProductionItIsFor u =
+  let
+    q = deepen 0 (nested ())
+    a = depthsArena q
+  in case viewDepthsExpr a (depthsRoot q) of
+    depthsExprLam!{param, body} -> let
+      -- The pattern's `Var` was copied as it was; the expression's, two
+      -- functions down, was written by the case.
+      _ = assertEq (depthsPatVarName a param) "x" "the pattern, copied"
+    in case viewDepthsExpr a body of
+      depthsExprLam!{_, inner} -> assertEq (depthsExprVarName a inner, depthsExprVarDepth a inner) ("x", 2) "the variable, and how deep"
+      _ -> assertEq "a lam" "" "the inner function"
+    _ -> assertEq "a lam" "" "the root"
+
+-- --- a fold of tables ------------------------------------------------------------
+--
+-- A pass that answers a value rather than a language: the cases are where
+-- something is found, or the context changes, and every other node answers
+-- its children's answers put together, left to right.
+
+-- Every name a program binds or uses, in the order written: only the
+-- productions that hold a name need a case. A `fun` answers its pattern's
+-- names and then its body's.
+pass! {
+  namesIn : Shapes -> Vector String fold V.empty V.append
+    | Expr.Var { name } -> V.singleton name
+    | Pat.Var { name } -> V.singleton name
+    | Wild {} -> V.singleton "_"
+}
+
+-- The names used and not bound, with the names bound around as the
+-- context: a `fun` folds its body with its pattern's names in it.
+pass! {
+  freeIn : Shapes -> Vector String with bound : Vector String fold V.empty V.append
+    | Expr.Var { name } -> if V.any (\(b : String) -> b == name) bound then V.empty else V.singleton name
+    | Pat.Var { name } -> V.singleton name
+    | Lam { param, later body } -> body (V.append bound param)
+}
+
+-- `fun _ -> y`.
+openOne : () -> ShapesProgram
+openOne u = writtenShapes (\(u2 : ()) -> openRoot ())
+
+openRoot : () -> Int ! ShapesWriting
+openRoot u =
+  let
+    wild = newShapesPatWild noMeta
+    y = newShapesExprVar noMeta "y"
+  in newShapesExprLam noMeta wild y
+
+@test
+aFoldAnswersItsChildrenPutTogetherWhereItHasNoCase : () -> () ! Test
+aFoldAnswersItsChildrenPutTogetherWhereItHasNoCase u =
+  let
+    _ = assertEq (namesIn (nested ())) (V.fromList #["x", "_", "x"]) "the same as the `case` by hand, `names`"
+  in assertEq (freeIn V.empty (nested ()), freeIn V.empty (openOne ())) (V.empty, V.fromList #["y"]) "a `fun` binds its name in its body"

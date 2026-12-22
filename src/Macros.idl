@@ -1,0 +1,197 @@
+-- Lingua's macros: `syntax!`, `lang!` and `pass!`.
+--
+--   syntax! { pub Calc lexer Token trivia { … } tokens { … } grammar { … } }
+--   lang! { pub Surface from Calc }
+--   lang! { pub Core extends Surface Expr - Bin Expr + Prim { op : String, args : Vector Expr } }
+--   pass! { pub lower : Surface -> Core | Bin { lhs, op, rhs } -> Prim { op, args = V.fromList #[lhs, rhs] } }
+--
+-- Each reads its call with the declaration's own parser (`Lingua.Gen`,
+-- `Lingua.Pass`) and answers the code it writes. `syntax!` leaves the
+-- language its grammar implies under the grammar's name, and `lang!` the
+-- language it makes under its own (`defineAs`); `lang!` and `pass!` read the
+-- languages they name back (`lookupAs`), so calls may come in any order.
+--
+-- The call's tokens are laid out as text again, each at the place it was
+-- written, so that what the parsers say is wrong is said where it is.
+
+use Std.Macro (TokenTree, Expand, Loc, Datum, Reflect, defineAs, lookupAs)
+use Std.Macro as M
+use Std.Macro.TokenTree.*
+use Std.Macro.Loc.*
+use Std.Collections.List as L
+use Std.Collections.Vector as V
+use Std.Collections.Vector (Vector)
+use Std.String as S
+use Std.Tuple (fst, snd)
+use Lingua.Data as D
+use Lingua.Lang (Lang, langName)
+use Lingua.Gen as Gen
+use Lingua.Pass as Pass
+
+-- --- the macros -----------------------------------------------------------------
+
+-- `syntax! { … }`: the grammar's parser, kinds and typed tree.
+@pub
+syntax : List TokenTree -> List TokenTree ! Expand
+syntax ts =
+  let
+    laid = laidOut "syntax" ts
+  in case Gen.generateWith (fst laid) of
+    Err (at, why) -> M.failAt (placeOf (snd laid) at) why
+    Ok (code, l) -> let
+      _ = defineAs (langName l) (datumOf (D.toDatum l))
+    in M.code "${trimmed code}\n\nuse Lingua.Rewrite as LinguaW\n\n${Pass.treeReadersCode l}" :: Nil
+
+-- `lang! { … }`: a language, from a grammar's or by a change to another's.
+@pub
+lang : List TokenTree -> List TokenTree ! Expand
+lang ts =
+  let
+    laid = laidOut "lang" ts
+    langs = named (langNames (M.unlaid ts))
+  in case Pass.langMacro (fst laid) langs of
+    Err (at, why) -> M.failAt (placeOf (snd laid) at) why
+    Ok (code, l) -> let
+      _ = defineAs (langName l) (datumOf (D.toDatum l))
+    in M.code (trimmed code) :: Nil
+
+-- `pass! { … }`: a pass from one language to another.
+@pub
+pass : List TokenTree -> List TokenTree ! Expand
+pass ts =
+  let
+    laid = laidOut "pass" ts
+    langs = named (passNames (M.unlaid ts))
+  in case Pass.passMacro (fst laid) langs of
+    Err (at, why) -> M.failAt (placeOf (snd laid) at) why
+    Ok code -> M.code (trimmed code) :: Nil
+
+-- Code without the comment lines and blank lines it starts with: what is put
+-- in a call's place starts with a declaration.
+@terminating
+trimmed : String -> String
+trimmed code =
+  if S.startsWith "--" code
+    then (case S.indexOf "\n" code of
+      Just i -> trimmed (S.drop code (i + 1))
+      Nothing -> "")
+    else if S.startsWith "\n" code then trimmed (S.drop code 1) else code
+
+-- --- the languages a call names -------------------------------------------------
+
+-- `[pub] Name from G` / `[pub] Name extends L`: the one it is made from.
+langNames : List TokenTree -> List String
+langNames (Word "pub" _ :: rest) = langNames rest
+langNames (Word n _ :: Word k _ :: Word g _ :: rest) = g :: Nil
+langNames _ = Nil
+
+-- `[pub] name : From -> To`: both.
+passNames : List TokenTree -> List String
+passNames (Word "pub" _ :: rest) = passNames rest
+passNames (Word n _ :: Punct ":" _ :: Word from _ :: Punct "->" _ :: Word to _ :: rest) = from :: to :: Nil
+passNames _ = Nil
+
+-- Each of `ns` that something defines, as a language: a name nothing defines
+-- is left out, for the declaration's parser to say so where it is written.
+@terminating
+named : List String -> Vector Lang ! Expand
+named Nil = V.empty
+named (n :: rest) =
+  let
+    here = case lookupAs {Datum} n of
+      Ok d -> case D.fromDatum (dataOf d) of
+        Ok l -> V.singleton l
+        Err e -> V.empty
+      Err e -> V.empty
+  in V.append here (named rest)
+
+-- --- data, as the macro layer keeps it --------------------------------------------
+
+@terminating
+datumOf : D.Datum -> Datum
+datumOf (D.Datum.Sym s) = Datum.Sym s
+datumOf (D.Datum.Str s) = Datum.DStr s
+datumOf (D.Datum.Int n) = Datum.DInt n
+datumOf (D.Datum.Float x) = Datum.Tag "Float" (Datum.DStr (display x) :: Nil)
+datumOf (D.Datum.Bool b) = Datum.DBool b
+datumOf (D.Datum.List ds) = Datum.DList (L.map datumOf (V.toList ds))
+datumOf (D.Datum.Rec fs) = Datum.Rec (L.map fieldOf (V.toList fs))
+datumOf (D.Datum.Tag t ds) = Datum.Tag t (L.map datumOf (V.toList ds))
+
+@terminating
+fieldOf : (String, D.Datum) -> (String, Datum)
+fieldOf (n, d) = (n, datumOf d)
+
+@terminating
+dataOf : Datum -> D.Datum
+dataOf (Datum.Sym s) = D.Datum.Sym s
+dataOf (Datum.DStr s) = D.Datum.Str s
+dataOf (Datum.DInt n) = D.Datum.Int n
+dataOf (Datum.DBool b) = D.Datum.Bool b
+dataOf (Datum.DList ds) = D.Datum.List (V.fromList (L.map dataOf ds))
+dataOf (Datum.Rec fs) = D.Datum.Rec (V.fromList (L.map dataField fs))
+dataOf (Datum.Tag t ds) = D.Datum.Tag t (V.fromList (L.map dataOf ds))
+dataOf (Datum.DCode ts) = D.Datum.Str (M.spaced ts)
+
+@terminating
+dataField : (String, Datum) -> (String, D.Datum)
+dataField (n, d) = (n, dataOf d)
+
+-- --- the call, as text --------------------------------------------------------------
+
+-- `kind { … }` with the call's tokens each where it was written, and where the
+-- text's first token is: a byte `b` of the text past `from` was written at
+-- `start + b - from`.
+@pub
+laidOut : String -> List TokenTree -> (String, (Int, Int))
+laidOut kind ts =
+  let
+    flat = M.unlaid ts
+    start = firstStart flat
+    opening = "${kind} { "
+    out = lay (Nil, start) flat
+  in ("${opening}${S.concatAll (L.reverse (fst out))} }", (start, S.byteLength opening))
+
+-- Where a byte of the text was written.
+@pub
+placeOf : (Int, Int) -> Int -> Loc
+placeOf (start, from) b = if start < 0 or b < from then Nowhere else At (start + b - from) (start + b - from + 1)
+
+@terminating
+firstStart : List TokenTree -> Int
+firstStart Nil = 0 - 1
+firstStart (t :: rest) =
+  case M.spanOf t of
+    At a b -> a
+    Nowhere -> firstStart rest
+
+@terminating
+lay : (List String, Int) -> List TokenTree -> (List String, Int)
+lay acc Nil = acc
+lay acc (t :: rest) = lay (layOne acc t) rest
+
+@terminating
+layOne : (List String, Int) -> TokenTree -> (List String, Int)
+layOne acc (Group d inner at) = put (lay (put acc (startAt at) (M.opening d)) inner) (endAt at - 1) (M.closing d)
+layOne acc (Laid items at) = lay acc (M.unlaid (Laid items at :: Nil))
+layOne acc (Fail why at) = acc
+layOne acc (Code s) = put acc (0 - 1) s
+layOne acc t = put acc (startAt (M.spanOf t)) (M.text t)
+
+startAt : Loc -> Int
+startAt (At a b) = a
+startAt Nowhere = 0 - 1
+
+endAt : Loc -> Int
+endAt (At a b) = b
+endAt Nowhere = 0 - 1
+
+-- `s` put at `at`, with spaces up to it; or, where that is behind what is
+-- already written (a token with no place, or one written longer than it was),
+-- a space after it.
+put : (List String, Int) -> Int -> String -> (List String, Int)
+put (out, cur) at s =
+  if at >= cur
+    then (s :: S.repeat " " (at - cur) :: out, at + S.byteLength s)
+    else (s :: " " :: out, cur + 1 + S.byteLength s)
+

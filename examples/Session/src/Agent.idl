@@ -1,0 +1,66 @@
+-- The Session database's queries served to agents, declared with `mcp!`, and
+-- tests of what the server answers.
+
+use Std.Collections.Vector as V
+use Std.Collections.Vector (Vector)
+use Std.Maybe as M
+use Std.Json as J
+use Std.Json (Json)
+use Std.Exn (Exn)
+use Std.Test (assertEq)
+use Lingua.Query (Db, QueryError)
+use Lingua.McpMacro (mcp)
+use SessionExample.Session
+
+-- How many bytes a file has.
+sizeTool : Db SessionKey SessionValue -> Int -> Result String String ! {Thread, Mut, Div, Exn (QueryError SessionKey)}
+sizeTool db file = Ok "${sessionSize db file} bytes"
+
+-- The bytes of the files from `first` up to `last`, or of `first` alone.
+totalTool : Db SessionKey SessionValue -> Int -> Maybe Int -> Result String Json ! {Thread, Mut, Div, Exn (QueryError SessionKey)}
+totalTool db first last = Ok (J.jObject (V.fromList #[("total", J.jInt (sessionTotal db (V.range first (M.withDefault first last + 1))))]))
+
+mcp! {
+  pub Agent "session" for Session
+  | instructions = "Sizes of the files of a session."
+  | tool size "how many bytes a file has" (file : Int) = sizeTool
+  | tool total "the bytes of several files" (first : Int, last : Maybe Int) = totalTool
+}
+
+-- --- tests -------------------------------------------------------------------
+
+call : Int -> String -> Json -> Json
+call id method params = J.jObject (V.fromList #[("jsonrpc", J.jString "2.0"), ("id", J.jInt id), ("method", J.jString method), ("params", params)])
+
+callTool : Int -> String -> Json -> Json
+callTool id n args = call id "tools/call" (J.jObject (V.fromList #[("name", J.jString n), ("arguments", args)]))
+
+at : List String -> Maybe Json -> Maybe Json
+at ks j = M.andThen (J.path (V.fromList ks)) j
+
+@test
+theServerListsItsToolsWithTheirSchemas : () -> () ! {Test, Thread, Mut, Div}
+theServerListsItsToolsWithTheirSchemas u =
+  let
+    db = newSession ()
+    first = answerAgent db (call 1 "initialize" (J.jObject (V.fromList #[("protocolVersion", J.jString "2025-03-26")])))
+    _ = assertEq (at #["result", "serverInfo", "name"] first, at #["result", "instructions"] first) (Just (J.jString "session"), Just (J.jString "Sizes of the files of a session.")) "what it is"
+    listed = answerAgent db (call 2 "tools/list" (J.jObject V.empty))
+    tools = M.withDefault V.empty (M.andThen J.asArray (at #["result", "tools"] listed))
+  in assertEq (V.map (\(t : Json) -> M.andThen J.asString (J.get "name" t)) tools, M.map J.render (M.andThen (J.path (V.fromList #["inputSchema", "required"])) (V.get tools 1))) (V.fromList #[Just "size", Just "total"], Just (J.render (J.jArray (V.fromList #[J.jString "first"])))) "each tool, and what an agent must give it"
+
+@test
+aToolAsksTheDatabase : () -> () ! {Test, Thread, Mut, Div}
+aToolAsksTheDatabase u =
+  let
+    db = newSession ()
+    _ = setSessionSource db 1 "abc"
+    _ = setSessionSource db 2 "de"
+    sized = answerAgent db (callTool 1 "size" (J.jObject (V.fromList #[("file", J.jInt 1)])))
+    _ = assertEq (at #["result", "content"] sized) (Just (J.jArray (V.fromList #[J.jObject (V.fromList #[("type", J.jString "text"), ("text", J.jString "3 bytes")])]))) "the handler's text"
+    summed = answerAgent db (callTool 2 "total" (J.jObject (V.fromList #[("first", J.jInt 1), ("last", J.jInt 2)])))
+    _ = assertEq (at #["result", "structuredContent", "total"] summed) (Just (J.jInt 5)) "a value, as data"
+    unset = answerAgent db (callTool 3 "size" (J.jObject (V.fromList #[("file", J.jInt 9)])))
+    _ = assertEq (at #["result", "isError"] unset) (Just (J.jBool True)) "an input nobody set is the tool's error"
+    missing = answerAgent db (callTool 4 "size" (J.jObject V.empty))
+  in assertEq (at #["error", "code"] missing) (Just (J.jInt (0 - 32602))) "an argument missing is not what the tool takes"

@@ -1,0 +1,6 @@
+[package]
+name = "ToolExample"
+version = "0.1.0"
+
+[dependencies]
+Lingua = { path = "../.." }

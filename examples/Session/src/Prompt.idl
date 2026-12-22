@@ -1,0 +1,181 @@
+-- The Session database's prompt, declared with `repl!`, and a mode of its
+-- own a command enters; and tests of the prompt, given keys.
+--
+-- What is typed is file 0 of the session; entering it says how many bytes it
+-- has (the database's `size` query).
+
+use Std.Collections.Vector as V
+use Std.Collections.Vector (Vector)
+use Std.String as S
+use Std.Exn (Exn, toResult)
+use Std.Bool (not)
+use Std.Tuple (snd)
+use Std.Test (assertEq)
+use Std.Console (withOutput)
+use Std.Terminal as T
+use Std.Terminal (Event, Key, Code)
+use Std.Char as C
+use Lingua.Query (Db, QueryError)
+use Lingua.Repl (Reply)
+use Lingua.ReplMacro (repl)
+use SessionExample.Session
+use SessionExample.Server (tokensServer)
+
+-- The prompt, over the session: entries answered with their size, the
+-- session's own commands, and a mode.
+repl! {
+  pub Prompt "session" for Session
+    | text = setSessionSource
+    | eval = shownIn
+    | commands = promptCommands
+    | modes = promptModes
+    | prompt = "> "
+    | history = ".session_history"
+}
+
+-- A mode (`repl!` written `for Session mode`): a prompt of its own, entered
+-- with `:scratch`, where each entry is answered as at the prompt, and `:keep`
+-- leaves it, handing the last entry back to begin the next line below.
+repl! {
+  Scratch "scratch" for Session mode
+    | text = setSessionSource
+    | eval = keptIn
+    | commands = scratchCommands
+    | start = scratchStarted
+    | status = scratchStatus
+    | prompt = "scratch> "
+}
+
+promptModes : Vector (String, Db SessionKey SessionValue -> String -> Maybe String ! PromptEffects)
+promptModes = V.fromList #[("scratch", modeScratch)]
+
+-- A query's answer, or `fallback` if it has none: an input never set.
+answered : {a : Type} -> a -> (() -> a ! {Thread, Mut, Div, Exn (QueryError SessionKey)}) -> a ! {Thread, Mut, Div}
+answered fallback act = case toResult act of
+  Ok x -> x
+  Err _ -> fallback
+
+-- What entering a text prints: how many bytes it has.
+shownIn : Db SessionKey SessionValue -> Int -> String ! {Thread, Mut, Div}
+shownIn db file = answered "no text" (\(u : ()) -> "${showInt (sessionSize db file)} bytes")
+
+-- What the mode keeps between lines goes in an input of the database: the
+-- last entry, as file 99. The entry being typed is file 0.
+keptFile : Int
+keptFile = 99
+
+keptIn : Db SessionKey SessionValue -> Int -> String ! {Thread, Mut, Div}
+keptIn db file =
+  let
+    u = setSessionSource db keptFile (answered "" (\(v : ()) -> sessionSource db file))
+  in shownIn db file
+
+scratchStarted : Db SessionKey SessionValue -> String -> String
+scratchStarted db arg = if S.isEmpty arg then "scratch: try things, and :keep the last" else "scratch: ${arg}"
+
+scratchStatus : Db SessionKey SessionValue -> Int -> String
+scratchStatus db file = "-- scratch --"
+
+scratchCommands : Vector (String, String, String, Db SessionKey SessionValue -> String -> Reply ! ScratchEffects)
+scratchCommands = V.fromList #[("keep", "", "leave, with the last entry for the line below", keepLast), ("drop", "", "leave, with nothing", dropAll)]
+
+keepLast : (db : [] Db SessionKey SessionValue) -> (rest : [] String) -> Reply ! ScratchEffects
+keepLast db rest = Reply.Back (answered "" (\(u : ()) -> sessionSource db keptFile))
+
+dropAll : (db : [] Db SessionKey SessionValue) -> (rest : [] String) -> Reply ! ScratchEffects
+dropAll db rest = Reply.Leave ""
+
+-- The session's own lines at the prompt: `:size`, how many bytes a text has
+-- without entering it, `:try`, which enters one to see, and `:scratch`.
+promptCommands : Vector (String, String, String, Db SessionKey SessionValue -> String -> Reply ! PromptEffects)
+promptCommands = V.fromList #[("size", "TEXT", "how many bytes a text has, without entering it", sizeOfEntry), ("try", "", "enter an example", tryOne), ("scratch", "[NOTE]", "try things in a scratch prompt", scratchOne)]
+
+sizeOfEntry : (db : [] Db SessionKey SessionValue) -> (rest : [] String) -> Reply ! PromptEffects
+sizeOfEntry db rest =
+  let
+    u = setSessionSource db 0 rest
+  in Reply.Said "${rest} : ${answered "no text" (\(v : ()) -> showInt (sessionSize db 0))}"
+
+tryOne : (db : [] Db SessionKey SessionValue) -> (rest : [] String) -> Reply ! PromptEffects
+tryOne db rest = Reply.Entry "hello, world"
+
+scratchOne : (db : [] Db SessionKey SessionValue) -> (rest : [] String) -> Reply ! PromptEffects
+scratchOne db rest = Reply.Mode "scratch" rest
+
+-- --- tests: the prompt, given keys -------------------------------------------
+
+charKey : Char -> Key
+charKey c = T.key (Code.Character (C.toString c))
+
+typing : String -> Vector Key
+typing text = V.map charKey (V.fromList (S.chars text))
+
+enter : Vector Key
+enter = V.singleton (T.key Code.Enter)
+
+pressed : Key -> Event
+pressed k = Event.Pressed k
+
+-- What the prompt writes, given `keys` and then no more.
+prompted : Vector Key -> String ! {Console, Fs, Mut, Thread, Div}
+prompted keys =
+  let
+    out = snd (withOutput (\(u : ()) -> T.withEvents (V.map pressed keys) (\(v : ()) -> runPrompt ())))
+    w = removeFile ".session_history"
+  in out
+
+@test
+anEntryIsEvaluatedWhenItIsEntered : () -> () ! {Test, Console, Fs, Mut, Thread, Div}
+anEntryIsEvaluatedWhenItIsEntered u =
+  assertEq (S.contains "\n\r5 bytes\n" (prompted (V.append (typing "1 + 2") enter))) True "what it says, on a line of its own"
+
+@test
+aCommandOfTheLanguagesIsRunWithTheRestOfItsLine : () -> () ! {Test, Console, Fs, Mut, Thread, Div}
+aCommandOfTheLanguagesIsRunWithTheRestOfItsLine u =
+  let
+    out = prompted (V.append (typing ":size 1 + 2") enter)
+  in assertEq (S.contains "1 + 2 : 5\n" out and not (S.contains "5 bytes" out)) True "what it is, and it was not entered"
+
+@test
+aCommandMayEnterAnEntry : () -> () ! {Test, Console, Fs, Mut, Thread, Div}
+aCommandMayEnterAnEntry u =
+  assertEq (S.contains "12 bytes\n" (prompted (V.append (typing ":try") enter))) True "what `:try` enters is evaluated as if it had been typed"
+
+@test
+helpSaysTheLanguagesCommandsAndThePromptsOwn : () -> () ! {Test, Console, Fs, Mut, Thread, Div}
+helpSaysTheLanguagesCommandsAndThePromptsOwn u =
+  let
+    out = prompted (V.append (typing ":help") enter)
+  in assertEq (S.contains ":size TEXT" out and S.contains ":theme [NAME]" out and S.contains ":quit" out) True "each with what is written after it"
+
+@test
+quitEndsThePrompt : () -> () ! {Test, Console, Fs, Mut, Thread, Div}
+quitEndsThePrompt u =
+  assertEq (S.contains "2 bytes" (prompted (V.concat (V.fromList #[typing ":quit", enter, typing "12", enter])))) False "what is typed after it is not read"
+
+@test
+tabCompletesACommandAtThePrompt : () -> () ! {Test, Console, Fs, Mut, Thread, Div}
+tabCompletesACommandAtThePrompt u =
+  assertEq (S.contains "7 : 1\n" (prompted (V.concat (V.fromList #[typing ":si", V.singleton (T.key Code.Tab), typing " 7", enter])))) True "`:si`, Tab, is `:size`"
+
+@test
+aModeIsEnteredWorkedInAndLeftWithWhatItKept : () -> () ! {Test, Console, Fs, Mut, Thread, Div}
+aModeIsEnteredWorkedInAndLeftWithWhatItKept u =
+  let
+    out = prompted (V.concat (V.fromList #[typing ":scratch", enter, typing "40 + 1", enter, typing "40 + 22", enter, typing ":keep", enter, enter]))
+    a = assertEq (S.contains "scratch: try things" out and S.contains "-- scratch --" out) True "it says it began, and shows its status above its lines"
+    b = assertEq (S.contains "6 bytes" out) True "what is entered in it is answered"
+  in assertEq (S.contains "scratch> " out and V.len (V.fromList (S.split "7 bytes" out)) == 3) True "under its own prompt; and what it kept begins the next line below, entered there too"
+
+@test
+aThemeIsChosenAtThePrompt : () -> () ! {Test, Console, Fs, Mut, Thread, Div}
+aThemeIsChosenAtThePrompt u =
+  -- What is typed is coloured by the session's server (`lsp!`): a number
+  -- orange in the theme a prompt starts in. `:theme quiet` is for the
+  -- prompt, not the session: it is not entered, and what is typed after it
+  -- is shown as that theme shows it -- a number magenta.
+  let
+    out = prompted (V.concat (V.fromList #[typing "12", enter, typing ":theme quiet", enter, typing "34", enter]))
+    a = assertEq (S.contains "\u001b[38;5;215m12\u001b[0m" out) True "before, as the first theme has a number"
+    b = assertEq (S.contains "\u001b[35m34\u001b[0m" out) True "after, as `quiet` has it"
+  in assertEq (S.contains "2 bytes" out and not (S.contains "12 bytes" out)) True "and the line that chose it was no entry"

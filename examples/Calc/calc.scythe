@@ -1,0 +1,19 @@
+-- The calculator's tokens: `src/Tokens.idl` is written from this by Scythe's
+-- generator. Whitespace and comments are tokens here -- no `@skip` -- so the
+-- tree keeps them.
+@derive(Lexer)
+@pub data Token
+  = @regex("[ \t\r\n]+") Whitespace
+  | @regex("//[^\n]*") Comment
+  | @token("let") Let
+  | @token("=") Equals
+  | @token(";") Semi
+  | @token("(") LParen
+  | @token(")") RParen
+  | @token(",") Comma
+  | @token("+") Plus
+  | @token("-") Minus
+  | @token("*") Star
+  | @token("/") Slash
+  | @regex("[0-9]+") Number String
+  | @regex("[a-zA-Z_][a-zA-Z0-9_]*") Ident String

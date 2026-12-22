@@ -1,0 +1,7 @@
+[package]
+name = "FormatExample"
+version = "0.1.0"
+
+[dependencies]
+Lingua = { path = "../.." }
+FormatGrammar = { path = "grammar" }

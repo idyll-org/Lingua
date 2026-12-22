@@ -1,0 +1,46 @@
+# What `main` has to pass: the package's tests on each of Idyll's runtimes,
+# Glade (the default) and Silo (`--release`), and each example's tests.
+# The formatter is not checked yet: `idyll fmt` breaks strings with holes
+# and the bodies of macro calls, which most of Lingua is written in.
+
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Idyll
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/idyll-org/Idyll/master/scripts/install.sh | sh
+          echo "$HOME/.idyll/bin" >> "$GITHUB_PATH"
+
+      - name: Versions
+        run: idyll --version
+
+      - name: Test (Glade)
+        run: idyll test
+      - name: Test (Silo)
+        run: idyll test --release
+
+      - name: Examples
+        run: |
+          for e in examples/*/; do
+            (cd "$e" && idyll test) || exit 1
+          done
