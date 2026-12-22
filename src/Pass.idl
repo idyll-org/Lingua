@@ -121,7 +121,7 @@ dropHeader code =
 
 fileHeader : String -> String
 fileHeader prelude =
-  "-- Written by Lingua's generator from a file of declarations. Change the\n-- declarations and write it again rather than changing this.\n\nuse Lingua.Lang (Meta, LangTables, LangWriting)\nuse Lingua.Lang as LinguaL\nuse Lingua.Buf as LinguaBuf\nuse Lingua.Buf (Buf)\nuse Std.Maybe as LinguaM\nuse Std.State as LinguaState\nuse Std.State (State)\nuse Std.Tuple (fst)\nuse Lingua.Green as LinguaG\nuse Lingua.Green (Green)\nuse Lingua.Red as LinguaR\nuse Std.Collections.Vector as LinguaV\nuse Std.Collections.Vector (Vector)\n${usesOf prelude}\n"
+  "-- Written by Lingua's generator from a file of declarations. Change the\n-- declarations and write it again rather than changing this.\n\nuse Lingua.Lang (Meta, LangTables, LangWriting)\nuse Lingua.Lang as LinguaL\nuse Lingua.Buf as LinguaBuf\nuse Lingua.Buf (Buf)\nuse Std.Maybe as LinguaM\nuse Std.State as LinguaState\nuse Std.State (State)\nuse Std.Tuple (fst, snd)\nuse Lingua.Green as LinguaG\nuse Lingua.Green (Green)\nuse Lingua.Red as LinguaR\nuse Std.Collections.Vector as LinguaV\nuse Std.Collections.Vector (Vector)\n${usesOf prelude}\n"
 
 -- The `use` lines of the text above the declarations.
 usesOf : String -> String
@@ -377,6 +377,7 @@ tablesCode l =
     V.map (\(k : Int) -> "lingua_${n}_c${k} : ${n}Arena -> Array ${paren (V.getOr "" cols k)}\nlingua_${n}_c${k} (${n}Arena _${S.concatAll (V.toList (V.map (\(i : Int) -> if i == k then " x" else " _") ks))}) = x\n\n") ks,
     V.singleton "-- Empty tables, to write a program into.\n${pub}new${n}Builder : () -> ${n}Builder\nnew${n}Builder u = new${n}BuilderFor 0\n\n-- The same, for a program of about `rows` nodes.\n${pub}new${n}BuilderFor : Int -> ${n}Builder\nnew${n}BuilderFor lingua_rows = ${n}Builder (LinguaL.writingFor lingua_rows)${bufs}\n\n-- What has been written, as a program's tables.\n${pub}freeze${n} : ${n}Builder -> ${n}Arena\nfreeze${n} (${n}Builder lingua_w${bound}) = ${n}Arena (LinguaL.frozen lingua_w)${frozen}\n\n-- A `${n}` program being written: the tables so far, as an effect of its own\n-- (a pass may use `State` for itself).\n${pub}effect ${n}Writing where\n  lingua_${n}_get : () -> ${n}Builder\n  lingua_${n}_put : (b : ${n}Builder) -> ()\n\nlingua_${n}_threaded : {a : Type} -> (body : (u : ()) -> a ! {${n}Writing | e}) -> ((b : ${n}Builder) -> (a, ${n}Builder) ! e) ! e\nlingua_${n}_threaded body = handle body () with\n  return x -> \\(b : ${n}Builder) -> (x, b)\n  lingua_${n}_get u k -> \\(b : ${n}Builder) -> k b b\n  lingua_${n}_put new k -> \\(b : ${n}Builder) -> k () new\n\n-- A program written by `body`, whose answer is its root.\n${pub}written${n} : (body : (u : ()) -> Int ! {${n}Writing | e}) -> ${n}Program ! e\nwritten${n} body =\n  case lingua_${n}_threaded body (new${n}Builder ()) of\n    (r, b) -> ${n}Program (freeze${n} b) r\n\n-- What `body` answers, and the tables it wrote: for a body that answers\n-- something other than one root.\n${pub}writing${n} : {lingua_a : Type} -> (body : (u : ()) -> lingua_a ! {${n}Writing | e}) -> (lingua_a, ${n}Arena) ! e\nwriting${n} body =\n  case lingua_${n}_threaded body (new${n}Builder ()) of\n    (r, b) -> (r, freeze${n} b)\n\n-- Where a node starts and ends.\n${pub}${lower}Start : ${n}Arena -> Int -> Int\n${lower}Start a e = LinguaL.startOf (lingua_${n}_t a) e\n\n${pub}${lower}End : ${n}Arena -> Int -> Int\n${lower}End a e = LinguaL.endOf (lingua_${n}_t a) e\n\n",
     V.map (\(t : Ty) -> readHelper l t) (elementTys l),
+    V.map (\(t : Ty) -> putHelper l t) (putTys l),
     V.singleton (sameCode l),
     V.singleton (if hasOption "reflect" l then reflectCode l else "")
   ])))
@@ -477,16 +478,28 @@ slotsIn : Vector Int -> String
 slotsIn idx = S.concatAll (V.toList (V.map (\(i : Int) -> " lingua_u${i}") idx))
 
 -- What a field is handed to the writing of its row as: its slot, or -- for a
--- list or an option -- the slots of its elements.
+-- list or an option -- the same of each of its elements, written as slots of
+-- their own when the row is.
 @terminating
 slotTy : Lang -> Ty -> String
-slotTy l (TMany x) = "(Vector Int)"
-slotTy l (TOpt x) = "(Vector Int)"
+slotTy l (TMany x) = "(Vector ${slotTy l x})"
+slotTy l (TOpt x) = "(Vector ${slotTy l x})"
 slotTy l _ = "Int"
 
+-- The column a value of type `t` puts its elements in, if any: where a list
+-- of strings, or an option of a float, keeps what it holds.
+@terminating
+columnTy : Ty -> Maybe String
+columnTy (TPrim n) = if n == "Int" or n == "Bool" then Nothing else Just n
+columnTy (TMany x) = columnTy x
+columnTy (TOpt x) = columnTy x
+columnTy (TSort _) = Nothing
+
 -- A field's value made into what its row's writing takes: put in its column
--- first, if it is kept in one. Binds `lingua_v<i>`, and the column as it is
--- after, under a name of its own (a `let` binds each name once).
+-- first, if it is kept in one -- a list's or an option's elements each put
+-- there as a single field of their type is. Binds `lingua_v<i>`, and the
+-- column as it is after, under a name of its own (a `let` binds each name
+-- once).
 pushField : Lang -> Ty -> Int -> (String, Vector String) -> (String, Vector String)
 pushField l t i (code, cur) =
   case t of
@@ -499,19 +512,85 @@ pushField l t i (code, cur) =
           was = V.getOr "" cur k
           now = "lingua_c${k}_${i}"
         in (code ++ "      lingua_v${i} = LinguaBuf.len ${was}\n      ${now} = LinguaBuf.push ${was} lingua_f${i}\n", V.set cur k now)
-    TMany x -> (code ++ "      lingua_v${i} = ${elementsOf l x "lingua_f${i}"}\n", cur)
-    TOpt x -> (code ++ "      lingua_v${i} = ${elementsOf l x "(LinguaM.withDefault LinguaV.empty (LinguaM.map LinguaV.singleton lingua_f${i}))"}\n", cur)
-    _ -> (code ++ "      lingua_v${i} = lingua_f${i}\n", cur)
+    TSort _ -> (code ++ "      lingua_v${i} = lingua_f${i}\n", cur)
+    _ -> case columnTy t of
+      Nothing -> (code ++ "      lingua_v${i} = ${plainSlots l t "lingua_f${i}" 0}\n", cur)
+      Just c -> let
+        k = columnOf l c
+        was = V.getOr "" cur k
+        now = "lingua_c${k}_${i}"
+      in (code ++ "      lingua_p${i} = lingua_${langName l}_put${tyKey t} ${was} lingua_f${i}\n      lingua_v${i} = fst lingua_p${i}\n      ${now} = snd lingua_p${i}\n", V.set cur k now)
 
--- The slots of a list's elements: the elements, when each is its own.
-elementsOf : Lang -> Ty -> String -> String
-elementsOf l x v = if isWordTy x then v else "(LinguaV.map (\\(lingua_y : ${valueTy l x}) -> 0) ${v})"
+-- What a value with nothing in a column is handed over as: a node or a
+-- number itself, a truth 1 or 0, a list or an option the same of each
+-- element (an option a list of none or one). `d` numbers the names a list
+-- inside a list binds.
+@terminating
+plainSlots : Lang -> Ty -> String -> Int -> String
+plainSlots l (TPrim n) v d = if n == "Bool" then "(if ${v} then 1 else 0)" else v
+plainSlots l (TSort _) v d = v
+plainSlots l (TMany x) v d =
+  case x of
+    TPrim n -> if n == "Bool" then "(LinguaV.map (\\(lingua_y${d} : Bool) -> if lingua_y${d} then 1 else 0) ${v})" else v
+    TSort _ -> v
+    _ -> "(LinguaV.map (\\(lingua_y${d} : ${valueTy l x}) -> ${plainSlots l x "lingua_y${d}" (d + 1)}) ${v})"
+plainSlots l (TOpt x) v d = plainSlots l (TMany x) (optionAsList v) d
 
--- In the writing of a row: a list's slots written first, its place bound.
+optionAsList : String -> String
+optionAsList v = "(LinguaM.withDefault LinguaV.empty (LinguaM.map LinguaV.singleton ${v}))"
+
+-- The types whose values are put in a column by a helper of their own: each
+-- list and option of a field whose elements are kept in one, and the types
+-- of their elements.
+putTys : Lang -> Vector Ty
+putTys l =
+  V.foldl (\(acc : Vector Ty) (t : Ty) -> if V.any (\(u : Ty) -> u == t) acc then acc else V.pushBack acc t) V.empty (V.concatMap (\(p : Prod) -> V.concatMap (\(f : Field) -> putNeeds (fieldTy f)) (prodFields p)) (allProds l))
+
+@terminating
+putNeeds : Ty -> Vector Ty
+putNeeds t =
+  case t of
+    TMany x -> if M.isJust (columnTy x) then V.pushBack (V.append (elementNeeds x) (putNeeds x)) t else V.empty
+    TOpt x -> if M.isJust (columnTy x) then V.pushBack (V.pushBack (V.append (elementNeeds x) (putNeeds x)) (TMany x)) t else V.empty
+    _ -> V.empty
+
+-- An element kept in a column, put there by a helper of its own type.
+elementNeeds : Ty -> Vector Ty
+elementNeeds x =
+  case x of
+    TPrim _ -> V.singleton x
+    _ -> V.empty
+
+-- `lingua_<L>_put<key>`: a value of type `t` put in its column `b`, answering
+-- the slot of each element and the column after.
+putHelper : Lang -> Ty -> String
+putHelper l t =
+  let
+    n = langName l
+    c = paren (M.withDefault "Int" (columnTy t))
+    name = "lingua_${n}_put${tyKey t}"
+    head = "${name} : Buf ${c} -> ${valueTy l t} -> (${slotTy l t}, Buf ${c})\n"
+  in case t of
+    TMany x -> "${head}${name} lingua_b lingua_xs = LinguaV.foldl lingua_${n}_step${tyKey t} (LinguaV.empty, lingua_b) lingua_xs\n\nlingua_${n}_step${tyKey t} : (Vector ${slotTy l x}, Buf ${c}) -> ${valueTy l x} -> (Vector ${slotTy l x}, Buf ${c})\nlingua_${n}_step${tyKey t} (lingua_rs, lingua_b) lingua_x =\n  case lingua_${n}_put${tyKey x} lingua_b lingua_x of\n    (lingua_r, lingua_b2) -> (LinguaV.pushBack lingua_rs lingua_r, lingua_b2)\n\n"
+    TOpt x -> "${head}${name} lingua_b lingua_m = lingua_${n}_put${tyKey (TMany x)} lingua_b (${optionAsList "lingua_m"})\n\n"
+    _ -> "${head}${name} lingua_b lingua_x =\n  let\n    lingua_at = LinguaBuf.len lingua_b\n  in (lingua_at, LinguaBuf.push lingua_b lingua_x)\n\n"
+
+-- In the writing of a row: a list's slots written first -- a list inside it
+-- before them -- its place bound.
 listField : Lang -> Ty -> Int -> String
-listField l (TMany _) i = "let lingua_v${i} = LinguaL.list lingua_u${i} in "
-listField l (TOpt _) i = "let lingua_v${i} = LinguaL.list lingua_u${i} in "
+listField l (TMany x) i = "let lingua_v${i} = LinguaL.list ${listSlots l x "lingua_u${i}" 0} in "
+listField l (TOpt x) i = "let lingua_v${i} = LinguaL.list ${listSlots l x "lingua_u${i}" 0} in "
 listField l _ i = "let lingua_v${i} = lingua_u${i} in "
+
+-- The slots of a list whose elements are `x`: a list or an option among them
+-- written first, as a list of its own.
+@terminating
+listSlots : Lang -> Ty -> String -> Int -> String
+listSlots l x v d =
+  case x of
+    TMany y -> "(LinguaV.map (\\(lingua_z${d} : ${slotTy l x}) -> LinguaL.list ${listSlots l y "lingua_z${d}" (d + 1)}) ${v})"
+    TOpt y -> "(LinguaV.map (\\(lingua_z${d} : ${slotTy l x}) -> LinguaL.list ${listSlots l y "lingua_z${d}" (d + 1)}) ${v})"
+    _ -> v
 
 -- Field `i` of production `p`, read off a node.
 accessor : Lang -> Sort -> Prod -> Int -> String

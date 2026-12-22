@@ -16,6 +16,7 @@ use Lingua.LspMacro (lsp)
 use Lingua.DapMacro (dap)
 use Lingua.Emit (expandedWith)
 use Std.String as S
+use Lingua.Pass (langMacro)
 
 -- `name! { … }`'s text, expanded by `run`: what it wrote, or where it gave up
 -- and why.
@@ -117,3 +118,12 @@ aDebuggerHasOnlyTheFeaturesItHasAndNeedsItsMachine u =
   let
     a = assertEq (failure (expanded dap "dap! { D \"l\" | launch = l | watch = w }")) (Err (28, "a debugger has no feature `watch`: the features are `launch`, `resume`, `run`, `breakpoints`, `frames`, `scopes`, `variables`, `evaluate`, `output`")) "at the feature"
   in assertEq (failure (expanded dap "dap! { D \"l\" | launch = l | resume = r }")) (Err (0, "a debugger needs `run`: see `Lingua.Dap`")) "the first it needs that it was not given"
+
+-- What `lang!` writes for a language with a string field calls `snd`, and the
+-- `use` lines it starts with bring it in: the calling module needs none.
+@test
+whatLangWritesImportsTheTupleFunctionsItCalls : () -> () ! Test
+whatLangWritesImportsTheTupleFunctionsItCalls u =
+  case langMacro "lang { Probe Item + Item { name : String } }" V.empty of
+    Ok (code, _) -> assertEq (S.contains "(snd lingua_done)" code, S.contains "use Std.Tuple (fst, snd)\n" code) (True, True) "calls snd, and imports it"
+    Err (at, why) -> assertEq why "" "written"

@@ -1,0 +1,102 @@
+-- Fields whose values are kept in columns -- strings and floats, alone, in a
+-- list or in an option -- and lists of truths and of lists, written and read
+-- back: each element is put where a single field of its type would be.
+--
+-- This module imports nothing from `Std.Tuple`: what `lang!` writes imports
+-- what it uses.
+
+use Lingua.Macros (lang)
+use Lingua.Lang (noMeta)
+use Std.Collections.Vector as V
+use Std.Collections.Vector (Vector)
+use Std.Test (assertEq)
+
+lang! {
+  pub Fields
+  Item + Item { name : String, tags : Vector String, note : Maybe String, weights : Vector Float, more : Vector Item }
+}
+
+lang! {
+  Named
+  Thing + Thing { name : String }
+}
+
+leaf : String -> Vector String -> Maybe String -> Vector Float -> Int ! FieldsWriting
+leaf name tags note weights = newFieldsItem noMeta name tags note weights V.empty
+
+two : () -> Int ! FieldsWriting
+two u =
+  let
+    a = leaf "first" (V.fromList #["a", "b"]) (Just "noted") (V.fromList #[1.5, 2.5])
+    b = leaf "second" (V.fromList #["c"]) Nothing (V.fromList #[3.25, 4.0, 5.0])
+  in newFieldsItem noMeta "root" (V.fromList #["x", "y", "z"]) (Just "top") V.empty (V.fromList #[a, b])
+
+-- The two children of the root, in order.
+children : FieldsProgram -> Vector Int
+children p = fieldsItemMore (fieldsArena p) (fieldsRoot p)
+
+@test
+aListOfStringsReadsBack : () -> () ! Test
+aListOfStringsReadsBack u =
+  let
+    p = writtenFields two
+    a = fieldsArena p
+    cs = children p
+  in assertEq (V.map (fieldsItemTags a) (V.pushFront cs (fieldsRoot p))) (V.fromList #[V.fromList #["x", "y", "z"], V.fromList #["a", "b"], V.fromList #["c"]]) "each node's tags, its own"
+
+@test
+anOptionOfAStringReadsBack : () -> () ! Test
+anOptionOfAStringReadsBack u =
+  let
+    p = writtenFields two
+    a = fieldsArena p
+    cs = children p
+  in assertEq (V.map (fieldsItemNote a) (V.pushFront cs (fieldsRoot p))) (V.fromList #[Just "top", Just "noted", Nothing]) "each node's note, or none"
+
+@test
+aListOfFloatsReadsBack : () -> () ! Test
+aListOfFloatsReadsBack u =
+  let
+    p = writtenFields two
+    a = fieldsArena p
+    cs = children p
+  in assertEq (V.map (fieldsItemWeights a) (V.pushFront cs (fieldsRoot p))) (V.fromList #[V.empty, V.fromList #[1.5, 2.5], V.fromList #[3.25, 4.0, 5.0]]) "each node's weights"
+
+@test
+aStringBesideListsOfStringsReadsBack : () -> () ! Test
+aStringBesideListsOfStringsReadsBack u =
+  let
+    p = writtenFields two
+    a = fieldsArena p
+    cs = children p
+  in assertEq (V.map (fieldsItemName a) (V.pushFront cs (fieldsRoot p))) (V.fromList #["root", "first", "second"]) "each node's name"
+
+@test
+aStringFieldNeedsNoUseLinesOfItsOwn : () -> () ! Test
+aStringFieldNeedsNoUseLinesOfItsOwn u =
+  let
+    p = writtenNamed (\(u2 : ()) -> newNamedThing noMeta "it")
+  in assertEq (namedThingName (namedArena p) (namedRoot p)) "it" "the name written"
+
+-- Lists inside lists, truths, and options inside lists.
+lang! {
+  Nested
+  Row + Row { cells : Vector (Vector String), flags : Vector Bool, gaps : Vector (Maybe String), scale : Maybe Float, deep : Vector (Vector Int) }
+}
+
+nestedRow : () -> Int ! NestedWriting
+nestedRow u =
+  newNestedRow noMeta (V.fromList #[V.fromList #["a", "b"], V.empty, V.fromList #["c"]]) (V.fromList #[True, False, True]) (V.fromList #[Just "g", Nothing, Just "h"]) (Just 0.5) (V.fromList #[V.fromList #[1, 2], V.fromList #[3]])
+
+@test
+listsInsideListsReadBack : () -> () ! Test
+listsInsideListsReadBack u =
+  let
+    p = writtenNested nestedRow
+    a = nestedArena p
+    r = nestedRoot p
+    _ = assertEq (nestedRowCells a r) (V.fromList #[V.fromList #["a", "b"], V.empty, V.fromList #["c"]]) "the cells"
+    _ = assertEq (nestedRowFlags a r) (V.fromList #[True, False, True]) "the flags"
+    _ = assertEq (nestedRowGaps a r) (V.fromList #[Just "g", Nothing, Just "h"]) "the gaps"
+    _ = assertEq (nestedRowScale a r) (Just 0.5) "the scale"
+  in assertEq (nestedRowDeep a r) (V.fromList #[V.fromList #[1, 2], V.fromList #[3]]) "the deep"
