@@ -44,14 +44,19 @@ fromTrees (t :: rest) = L.append (fromTree t) (fromTrees rest)
 fromTree : M.TokenTree -> List D.TokenTree
 fromTree (Std.Macro.TokenTree.Word w at) = Lingua.Decl.TokenTree.Word w (declLoc at) :: Nil
 fromTree (Std.Macro.TokenTree.Punct p at) = Lingua.Decl.TokenTree.Punct p (declLoc at) :: Nil
-fromTree (Std.Macro.TokenTree.Str s at) = Lingua.Decl.TokenTree.Str (unquoted (M.renderString s)) (declLoc at) :: Nil
-fromTree (Std.Macro.TokenTree.Chr c at) = Lingua.Decl.TokenTree.Chr (unquoted (M.text (Std.Macro.TokenTree.Chr c at))) (declLoc at) :: Nil
+fromTree (Std.Macro.TokenTree.Str s at) =
+  Lingua.Decl.TokenTree.Str (unquoted (M.renderString s)) (declLoc at) :: Nil
+fromTree (Std.Macro.TokenTree.Chr c at) =
+  Lingua.Decl.TokenTree.Chr (unquoted (M.text (Std.Macro.TokenTree.Chr c at))) (declLoc at) :: Nil
 fromTree (Std.Macro.TokenTree.Num n at) = Lingua.Decl.TokenTree.Num n (declLoc at) :: Nil
-fromTree (Std.Macro.TokenTree.Real x at) = Lingua.Decl.TokenTree.Real (display x) (declLoc at) :: Nil
-fromTree (Std.Macro.TokenTree.Group d inner at) = Lingua.Decl.TokenTree.Group (declDelim d) (V.fromList (fromTrees inner)) (declLoc at) :: Nil
-fromTree (Std.Macro.TokenTree.Laid items at) = case M.inside (Std.Macro.TokenTree.Laid items at) of
-  Just inner -> fromTrees inner
-  Nothing -> Nil
+fromTree (Std.Macro.TokenTree.Real x at) =
+  Lingua.Decl.TokenTree.Real (display x) (declLoc at) :: Nil
+fromTree (Std.Macro.TokenTree.Group d inner at) =
+  Lingua.Decl.TokenTree.Group (declDelim d) (V.fromList (fromTrees inner)) (declLoc at) :: Nil
+fromTree (Std.Macro.TokenTree.Laid items at) =
+  case M.inside (Std.Macro.TokenTree.Laid items at) of
+    Just inner -> fromTrees inner
+    Nothing -> Nil
 fromTree (Std.Macro.TokenTree.Code s) = Lingua.Decl.TokenTree.Word s Lingua.Decl.Loc.Nowhere :: Nil
 fromTree (Std.Macro.TokenTree.Fail why at) = Nil
 
@@ -83,16 +88,21 @@ macroDelim Lingua.Decl.Delim.Brace = Std.Macro.Delim.Brace
 @terminating
 between : Int -> Int -> List M.TokenTree -> List M.TokenTree
 between a b Nil = Nil
-between a b (t :: rest) = case M.spanOf t of
-  Std.Macro.Loc.At s e -> if s >= a and e <= b
-    then t :: between a b rest
-    else if e <= a or s >= b then between a b rest else L.append (between a b (innerOf t)) (between a b rest)
-  Std.Macro.Loc.Nowhere -> between a b rest
+between a b (t :: rest) =
+  case M.spanOf t of
+    Std.Macro.Loc.At s e ->
+      if s >= a and e <= b
+        then t :: between a b rest
+        else if e <= a or s >= b
+          then between a b rest
+          else L.append (between a b (innerOf t)) (between a b rest)
+    Std.Macro.Loc.Nowhere -> between a b rest
 
 innerOf : M.TokenTree -> List M.TokenTree
-innerOf t = case M.inside t of
-  Just ts -> ts
-  Nothing -> Nil
+innerOf t =
+  case M.inside t of
+    Just ts -> ts
+    Nothing -> Nil
 
 -- `between`, of a pair of bytes.
 @pub
@@ -112,9 +122,11 @@ failAtByte at why = M.failAt (Std.Macro.Loc.At at (at + 1)) why
 -- were written nowhere.
 @pub
 template : String -> List (String, List M.TokenTree) -> List M.TokenTree ! Expand
-template text holes = case D.readTokens text of
-  Err (at, why) -> M.fail ("Lingua wrote what it cannot read back (${why}) in: ${S.slice text (atLeast 0 (at - 40)) (at + 40)}")
-  Ok ts -> filled holes (declared text (dotted (V.toList ts)) True)
+template text holes =
+  case D.readTokens text of
+    Err (at, why) ->
+      M.fail ("Lingua wrote what it cannot read back (${why}) in: ${S.slice text (atLeast 0 (at - 40)) (at + 40)}")
+    Ok ts -> filled holes (declared text (dotted (V.toList ts)) True)
 
 -- A dotted name, `Std.Hash.Hash`, is one word, as Idyll reads it (the
 -- reader of declarations reads the dots as punctuation).
@@ -124,7 +136,8 @@ dotted (Lingua.Decl.TokenTree.Word a (Lingua.Decl.Loc.At i j) :: Lingua.Decl.Tok
   if j == j2 and k == k2
     then dotted (Lingua.Decl.TokenTree.Word "${a}.${b}" (Lingua.Decl.Loc.At i l) :: rest)
     else Lingua.Decl.TokenTree.Word a (Lingua.Decl.Loc.At i j) :: dotted (Lingua.Decl.TokenTree.Punct "." (Lingua.Decl.Loc.At j2 k) :: Lingua.Decl.TokenTree.Word b (Lingua.Decl.Loc.At k2 l) :: rest)
-dotted (Lingua.Decl.TokenTree.Group d inner at :: rest) = Lingua.Decl.TokenTree.Group d (V.fromList (dotted (V.toList inner))) at :: dotted rest
+dotted (Lingua.Decl.TokenTree.Group d inner at :: rest) =
+  Lingua.Decl.TokenTree.Group d (V.fromList (dotted (V.toList inner))) at :: dotted rest
 dotted (t :: rest) = t :: dotted rest
 dotted Nil = Nil
 
@@ -150,25 +163,30 @@ startsLine text i = i == 0 or S.byteAt text (i - 1) == Just 10
 @terminating
 filled : List (String, List M.TokenTree) -> List D.TokenTree -> List M.TokenTree ! Expand
 filled holes Nil = Nil
-filled holes (Lingua.Decl.TokenTree.Punct "$" p :: Lingua.Decl.TokenTree.Word w at :: rest) = case holeOf w holes of
-  Just ts -> L.append ts (filled holes rest)
-  Nothing -> M.fail ("Lingua's template has a hole `$${w}` it was given nothing for")
+filled holes (Lingua.Decl.TokenTree.Punct "$" p :: Lingua.Decl.TokenTree.Word w at :: rest) =
+  case holeOf w holes of
+    Just ts -> L.append ts (filled holes rest)
+    Nothing -> M.fail ("Lingua's template has a hole `$${w}` it was given nothing for")
 filled holes (t :: rest) = written holes t :: filled holes rest
 
 @terminating
 written : List (String, List M.TokenTree) -> D.TokenTree -> M.TokenTree ! Expand
 written holes (Lingua.Decl.TokenTree.Word w at) = M.name w
 written holes (Lingua.Decl.TokenTree.Punct p at) = M.punct p
-written holes (Lingua.Decl.TokenTree.Str s at) = Std.Macro.TokenTree.Str (unescaped s) Std.Macro.Loc.Nowhere
-written holes (Lingua.Decl.TokenTree.Chr c at) = Std.Macro.TokenTree.Chr (charOf (unescaped c)) Std.Macro.Loc.Nowhere
+written holes (Lingua.Decl.TokenTree.Str s at) =
+  Std.Macro.TokenTree.Str (unescaped s) Std.Macro.Loc.Nowhere
+written holes (Lingua.Decl.TokenTree.Chr c at) =
+  Std.Macro.TokenTree.Chr (charOf (unescaped c)) Std.Macro.Loc.Nowhere
 written holes (Lingua.Decl.TokenTree.Num n at) = Std.Macro.TokenTree.Num n Std.Macro.Loc.Nowhere
 written holes (Lingua.Decl.TokenTree.Real r at) = M.name r
-written holes (Lingua.Decl.TokenTree.Group d inner at) = Std.Macro.TokenTree.Group (macroDelim d) (filled holes (V.toList inner)) Std.Macro.Loc.Nowhere
+written holes (Lingua.Decl.TokenTree.Group d inner at) =
+  Std.Macro.TokenTree.Group (macroDelim d) (filled holes (V.toList inner)) Std.Macro.Loc.Nowhere
 
 charOf : String -> Char
-charOf s = case S.chars s of
-  c :: _ -> c
-  Nil -> charFromCode 0
+charOf s =
+  case S.chars s of
+    c :: _ -> c
+    Nil -> charFromCode 0
 
 holeOf : String -> List (String, List M.TokenTree) -> Maybe (List M.TokenTree)
 holeOf w Nil = Nothing
@@ -192,7 +210,12 @@ unescapedFrom s i n from acc =
       else unescapedFrom s (i + 1) n from acc
 
 escapeOf : String -> String
-escapeOf c = if c == "n" then "\n" else if c == "t" then "\t" else if c == "r" then "\r" else if c == "0" then charString (charFromCode 0) else c
+escapeOf c =
+  if c == "n"
+    then "\n"
+    else if c == "t"
+      then "\t"
+      else if c == "r" then "\r" else if c == "0" then charString (charFromCode 0) else c
 
 -- A name as a token a macro makes up.
 @pub
@@ -245,25 +268,35 @@ toTree : D.TokenTree -> M.TokenTree
 toTree (Lingua.Decl.TokenTree.Word w at) = Std.Macro.TokenTree.Word w (macroLoc at)
 toTree (Lingua.Decl.TokenTree.Punct p at) = Std.Macro.TokenTree.Punct p (macroLoc at)
 toTree (Lingua.Decl.TokenTree.Str s at) = Std.Macro.TokenTree.Str (unescaped s) (macroLoc at)
-toTree (Lingua.Decl.TokenTree.Chr c at) = Std.Macro.TokenTree.Chr (charOf (unescaped c)) (macroLoc at)
+toTree (Lingua.Decl.TokenTree.Chr c at) =
+  Std.Macro.TokenTree.Chr (charOf (unescaped c)) (macroLoc at)
 toTree (Lingua.Decl.TokenTree.Num n at) = Std.Macro.TokenTree.Num n (macroLoc at)
 toTree (Lingua.Decl.TokenTree.Real r at) = Std.Macro.TokenTree.Word r (macroLoc at)
-toTree (Lingua.Decl.TokenTree.Group d inner at) = Std.Macro.TokenTree.Group (macroDelim d) (L.map toTree (dotted (V.toList inner))) (macroLoc at)
+toTree (Lingua.Decl.TokenTree.Group d inner at) =
+  Std.Macro.TokenTree.Group (macroDelim d) (L.map toTree (dotted (V.toList inner))) (macroLoc at)
 
 -- What `run` answers for `call`, written out as text -- each `;` at the top
 -- a new line, as the compiler writes it -- or the byte it gave up at and why.
 -- Run settled, with nothing defined: a `lookup` answers `Nothing`.
 @pub
-expandedText : (List M.TokenTree -> List M.TokenTree ! Expand) -> List M.TokenTree -> Result (Int, String) String
+expandedText
+   : (List M.TokenTree -> List M.TokenTree ! Expand)
+  -> List M.TokenTree
+  -> Result (Int, String) String
 expandedText run call = expandedWith Nil run call
 
 -- `expandedText`, with `scope` defined.
 @pub
-expandedWith : List (String, M.Datum) -> (List M.TokenTree -> List M.TokenTree ! Expand) -> List M.TokenTree -> Result (Int, String) String
-expandedWith scope run call = case M.ran True scope (\(u : ()) -> run call) 0 of
-  Std.Macro.Ran.Ran ts ds ws n -> Ok (rendered ts)
-  Std.Macro.Ran.RanWaiting x -> Err (0, "waits on ${x}")
-  Std.Macro.Ran.RanFailed at why -> Err (startOfLoc at, why)
+expandedWith
+   : List (String, M.Datum)
+  -> (List M.TokenTree -> List M.TokenTree ! Expand)
+  -> List M.TokenTree
+  -> Result (Int, String) String
+expandedWith scope run call =
+  case M.ran True scope (\(u : ()) -> run call) 0 of
+    Std.Macro.Ran.Ran ts ds ws n -> Ok (rendered ts)
+    Std.Macro.Ran.RanWaiting x -> Err (0, "waits on ${x}")
+    Std.Macro.Ran.RanFailed at why -> Err (startOfLoc at, why)
 
 startOfLoc : M.Loc -> Int
 startOfLoc (Std.Macro.Loc.At a b) = a
@@ -285,7 +318,8 @@ macroDatum : LD.Datum -> M.Datum
 macroDatum (Lingua.Data.Datum.Sym s) = Std.Macro.Datum.Sym s
 macroDatum (Lingua.Data.Datum.Str s) = Std.Macro.Datum.DStr s
 macroDatum (Lingua.Data.Datum.Int n) = Std.Macro.Datum.DInt n
-macroDatum (Lingua.Data.Datum.Float x) = Std.Macro.Datum.Tag "Float" (Std.Macro.Datum.DStr (display x) :: Nil)
+macroDatum (Lingua.Data.Datum.Float x) =
+  Std.Macro.Datum.Tag "Float" (Std.Macro.Datum.DStr (display x) :: Nil)
 macroDatum (Lingua.Data.Datum.Bool b) = Std.Macro.Datum.DBool b
 macroDatum (Lingua.Data.Datum.List ds) = Std.Macro.Datum.DList (L.map macroDatum (V.toList ds))
 macroDatum (Lingua.Data.Datum.Rec fs) = Std.Macro.Datum.Rec (L.map macroField (V.toList fs))

@@ -15,7 +15,9 @@ vec xs = V.fromList xs
 aDiagnosticIsDrawnWhereItIs : () -> () ! Test
 aDiagnosticIsDrawnWhereItIs u =
   assertEq
-    (renderAll "main.ml" "let x = 1 + true in x" (vec #[withLabel (Meta 8 9) "this is an `Int`" (errorAt (Meta 12 16) "cannot unify Bool with Int")]))
+    (renderAll "main.ml" "let x = 1 + true in x" (vec #[
+      withLabel (Meta 8 9) "this is an `Int`" (errorAt (Meta 12 16) "cannot unify Bool with Int")
+    ]))
     "Error: cannot unify Bool with Int\n   ╭─[ main.ml:1:13 ]\n   │\n 1 │ let x = 1 + true in x\n   │         ┬   ────  \n   │         ╰───────── this is an `Int`\n───╯\n"
     "the span, and the label beside it"
 
@@ -31,7 +33,10 @@ collectKeepsWhatWasReported : () -> () ! Test
 collectKeepsWhatWasReported u =
   let
     got = collect saying
-  in assertEq (fst got, V.map message (snd got)) (3, vec #["one", "two"]) "the answer, and both, in order"
+  in assertEq (fst got, V.map message (snd got)) (3, vec #[
+    "one",
+    "two"
+  ]) "the answer, and both, in order"
 
 @test
 aTerminalGetsColour : () -> () ! Test
@@ -51,12 +56,23 @@ allOfIsNoneIfAnyIs u =
 aLanguageSurvivesItsTripThroughADatum : () -> () ! Test
 aLanguageSurvivesItsTripThroughADatum u =
   let
-    l = Lingua.Lang.Lang.Lang
-      "Core"
-      "File"
-      (vec #[Lingua.Lang.Sort.Sort "Expr" (vec #[Lingua.Lang.Prod.Prod "Lit" (vec #[Lingua.Lang.Field.Field "value" (Lingua.Lang.Ty.TPrim "String") "" False])])])
-      "Core"
-      (vec #["s"])
-      (Lingua.Lang.Keeping.AsTrees (vec #["TokenInt"]) (vec #["TokenSpace"]) (vec #[Lingua.Lang.TokenField.TokenField "Lit" "value" (vec #["TokenInt"])]))
-      (vec #["In"])
+    l =
+      Lingua.Lang.Lang.Lang
+        "Core"
+        "File"
+        (vec #[
+          Lingua.Lang.Sort.Sort
+            "Expr"
+            (vec #[
+              Lingua.Lang.Prod.Prod
+                "Lit"
+                (vec #[Lingua.Lang.Field.Field "value" (Lingua.Lang.Ty.TPrim "String") "" False])
+            ])
+        ])
+        "Core"
+        (vec #["s"])
+        (Lingua.Lang.Keeping.AsTrees (vec #["TokenInt"]) (vec #["TokenSpace"]) (vec #[
+          Lingua.Lang.TokenField.TokenField "Lit" "value" (vec #["TokenInt"])
+        ]))
+        (vec #["In"])
   in assertEq (Lingua.Data.fromDatum {Lingua.Lang.Lang} (Lingua.Data.toDatum l)) (Ok l) "the same language back"

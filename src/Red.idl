@@ -79,10 +79,7 @@ text (Syntax g i) = textAt g i
 
 @pub
 parent : {k : Type} -> Syntax k -> Maybe (Syntax k)
-parent (Syntax g i) =
-  let
-    p = parentAt g i
-  in if p < 0 then Nothing else Just (Syntax g p)
+parent (Syntax g i) = let p = parentAt g i in if p < 0 then Nothing else Just (Syntax g p)
 
 -- Its parent, the parent's parent, and so on up to the root.
 @pub
@@ -130,7 +127,8 @@ childWhere p (Syntax g i) = whereGo p g i (firstChild g i)
 
 @terminating
 whereGo : {k : Type} -> (Green k -> Int -> Bool) -> Green k -> Int -> Int -> Maybe (Syntax k)
-whereGo p g i c = if c < 0 then Nothing else if p g c then Just (Syntax g c) else whereGo p g i (nextSibling g i c)
+whereGo p g i c =
+  if c < 0 then Nothing else if p g c then Just (Syntax g c) else whereGo p g i (nextSibling g i c)
 
 -- Every child whose slot `p` holds of, in order.
 @pub
@@ -138,9 +136,18 @@ childrenWhere : {k : Type} -> (Green k -> Int -> Bool) -> Syntax k -> Vector (Sy
 childrenWhere p (Syntax g i) = allGo p g i (firstChild g i) V.empty
 
 @terminating
-allGo : {k : Type} -> (Green k -> Int -> Bool) -> Green k -> Int -> Int -> Vector (Syntax k) -> Vector (Syntax k)
+allGo
+   : {k : Type}
+  -> (Green k -> Int -> Bool)
+  -> Green k
+  -> Int
+  -> Int
+  -> Vector (Syntax k)
+  -> Vector (Syntax k)
 allGo p g i c acc =
-  if c < 0 then acc else allGo p g i (nextSibling g i c) (if p g c then V.pushBack acc (Syntax g c) else acc)
+  if c < 0
+    then acc
+    else allGo p g i (nextSibling g i c) (if p g c then V.pushBack acc (Syntax g c) else acc)
 
 -- The token covering byte `at`, if any does.
 @pub
@@ -160,7 +167,8 @@ nodeAt : {k : Type} -> Int -> Syntax k -> Maybe (Syntax k)
 nodeAt at (Syntax g i) =
   if isTokenAt g i or not (inside g at i)
     then Nothing
-    else case childWhere (\(h : Green k) (c : Int) -> not (isTokenAt h c) and inside h at c) (Syntax g i) of
+    else case childWhere (\(h : Green k) (c : Int) ->
+      not (isTokenAt h c) and inside h at c) (Syntax g i) of
       Just c -> nodeAt at c
       Nothing -> Just (Syntax g i)
 

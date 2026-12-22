@@ -20,17 +20,23 @@ use Lingua.Pass (langMacro)
 
 -- `name! { … }`'s text, expanded by `run`: what it wrote, or where it gave up
 -- and why.
-expanded : (List M.TokenTree -> List M.TokenTree ! M.Expand) -> String -> Result (Int, String) String
-expanded run text = case readTokens text of
-  Err e -> Err e
-  Ok ts -> case V.toList ts of
-    _ :: Punct "!" _ :: Group _ inner _ :: Nil -> expandedText run (toMacro inner)
-    _ -> Err (0, "not a call")
+expanded
+   : (List M.TokenTree -> List M.TokenTree ! M.Expand)
+  -> String
+  -> Result (Int, String) String
+expanded run text =
+  case readTokens text of
+    Err e -> Err e
+    Ok ts ->
+      case V.toList ts of
+        _ :: Punct "!" _ :: Group _ inner _ :: Nil -> expandedText run (toMacro inner)
+        _ -> Err (0, "not a call")
 
 failure : Result (Int, String) String -> Result (Int, String) String
-failure r = case r of
-  Ok _ -> Ok "written"
-  Err e -> Err e
+failure r =
+  case r of
+    Ok _ -> Ok "written"
+    Err e -> Err e
 
 @test
 aCommandDeclaredTwiceIsSaidAtTheSecond : () -> () ! Test
@@ -68,15 +74,18 @@ aPromptHasOnlyTheFeaturesItHas u =
 aPromptsTextIsWrittenInQuotes : () -> () ! Test
 aPromptsTextIsWrittenInQuotes u =
   let
-    a = assertEq (failure (expanded repl "repl! { P \"l\" for Db | text = t | eval = e | prompt = p }")) (Err (45, "`prompt` is text, in quotes")) "a word where text goes"
+    a =
+      assertEq (failure (expanded repl "repl! { P \"l\" for Db | text = t | eval = e | prompt = p }")) (Err (45, "`prompt` is text, in quotes")) "a word where text goes"
   in assertEq (failure (expanded repl "repl! { P \"l\" for Db | text = t | eval = e | own = \"help edit\" }")) (Err (45, "the prompt has no command `:edit` of its own: they are `:help`, `:quit` and `:theme`")) "and what it says is checked"
 
 @test
 aPromptNeedsTextAndOneWayToAnswer : () -> () ! Test
 aPromptNeedsTextAndOneWayToAnswer u =
   let
-    a = assertEq (failure (expanded repl "repl! { P \"l\" for Db | eval = e }")) (Err (0, "a prompt needs `text`: how what is typed is given to the compiler")) "no text"
-    b = assertEq (failure (expanded repl "repl! { P \"l\" for Db | text = t }")) (Err (0, "a prompt needs `eval`, what entering it prints -- or `answer`, the same a part at a time, to standard output and standard error, or `speak`, each part as it comes")) "nothing to answer with"
+    a =
+      assertEq (failure (expanded repl "repl! { P \"l\" for Db | eval = e }")) (Err (0, "a prompt needs `text`: how what is typed is given to the compiler")) "no text"
+    b =
+      assertEq (failure (expanded repl "repl! { P \"l\" for Db | text = t }")) (Err (0, "a prompt needs `eval`, what entering it prints -- or `answer`, the same a part at a time, to standard output and standard error, or `speak`, each part as it comes")) "nothing to answer with"
   in assertEq (failure (expanded repl "repl! { P \"l\" for Db | text = t | eval = e | answer = a }")) (Err (0, "a prompt has one of `eval`, `answer` and `speak`: they say the same")) "two ways"
 
 -- A database with a language server that has its tree is coloured by the
@@ -86,14 +95,19 @@ aPromptIsColouredByItsDatabasesServer : () -> () ! Test
 aPromptIsColouredByItsDatabasesServer u =
   let
     call = "repl! { P \"l\" for Db | text = t | eval = e }"
-    served = case readTokens call of
-      Ok ts -> case V.toList ts of
-        _ :: Punct "!" _ :: Group _ inner _ :: Nil -> expandedWith (("LinguaLspForDb", M.Datum.DStr "Server") :: Nil) repl (toMacro inner)
-        _ -> Err (0, "not a call")
-      Err e -> Err e
-    colours = \(r : Result (Int, String) String) -> case r of
-      Ok text -> S.contains "tokensServer" text
-      Err _ -> False
+    served =
+      case readTokens call of
+        Ok ts ->
+          case V.toList ts of
+            _ :: Punct "!" _ :: Group _ inner _ :: Nil ->
+              expandedWith (("LinguaLspForDb", M.Datum.DStr "Server") :: Nil) repl (toMacro inner)
+            _ -> Err (0, "not a call")
+        Err e -> Err e
+    colours =
+      \(r : Result (Int, String) String) ->
+        case r of
+          Ok text -> S.contains "tokensServer" text
+          Err _ -> False
   in assertEq (colours served, colours (expanded repl call)) (True, False) "by the server's tokens, and with none, not at all"
 
 -- `lsp!`'s mistakes.
@@ -107,7 +121,8 @@ aServerHasOnlyTheFeaturesItHas u =
 aServerNeedsTextAndResolvedNeedsATree : () -> () ! Test
 aServerNeedsTextAndResolvedNeedsATree u =
   let
-    a = assertEq (failure (expanded lsp "lsp! { S \"l\" for Db | hover = h }")) (Err (0, "a server needs `text`: how the editor's text is given to the compiler")) "no text"
+    a =
+      assertEq (failure (expanded lsp "lsp! { S \"l\" for Db | hover = h }")) (Err (0, "a server needs `text`: how the editor's text is given to the compiler")) "no text"
   in assertEq (failure (expanded lsp "lsp! { S \"l\" for Db | text = t | resolved = r }")) (Err (0, "`resolved` says what the tree's tokens are: a server that has it needs `tree`")) "resolved without a tree"
 
 -- `dap!`'s mistakes.
@@ -116,7 +131,8 @@ aServerNeedsTextAndResolvedNeedsATree u =
 aDebuggerHasOnlyTheFeaturesItHasAndNeedsItsMachine : () -> () ! Test
 aDebuggerHasOnlyTheFeaturesItHasAndNeedsItsMachine u =
   let
-    a = assertEq (failure (expanded dap "dap! { D \"l\" | launch = l | watch = w }")) (Err (28, "a debugger has no feature `watch`: the features are `launch`, `resume`, `run`, `breakpoints`, `frames`, `scopes`, `variables`, `evaluate`, `output`")) "at the feature"
+    a =
+      assertEq (failure (expanded dap "dap! { D \"l\" | launch = l | watch = w }")) (Err (28, "a debugger has no feature `watch`: the features are `launch`, `resume`, `run`, `breakpoints`, `frames`, `scopes`, `variables`, `evaluate`, `output`")) "at the feature"
   in assertEq (failure (expanded dap "dap! { D \"l\" | launch = l | resume = r }")) (Err (0, "a debugger needs `run`: see `Lingua.Dap`")) "the first it needs that it was not given"
 
 -- What `lang!` writes for a language with a string field calls `snd`, and the
@@ -125,5 +141,6 @@ aDebuggerHasOnlyTheFeaturesItHasAndNeedsItsMachine u =
 whatLangWritesImportsTheTupleFunctionsItCalls : () -> () ! Test
 whatLangWritesImportsTheTupleFunctionsItCalls u =
   case langMacro "lang { Probe Item + Item { name : String } }" V.empty of
-    Ok (code, _) -> assertEq (S.contains "(snd lingua_done)" code, S.contains "use Std.Tuple (fst, snd)\n" code) (True, True) "calls snd, and imports it"
+    Ok (code, _) ->
+      assertEq (S.contains "(snd lingua_done)" code, S.contains "use Std.Tuple (fst, snd)\n" code) (True, True) "calls snd, and imports it"
     Err (at, why) -> assertEq why "" "written"

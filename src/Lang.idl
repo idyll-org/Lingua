@@ -106,27 +106,31 @@ langWith (Lang _ _ _ _ _ _ w) = w
 
 @pub
 isTreeLang : Lang -> Bool
-isTreeLang l = case langKeeping l of
-  AsTrees _ _ _ -> True
-  AsTables -> False
+isTreeLang l =
+  case langKeeping l of
+    AsTrees _ _ _ -> True
+    AsTables -> False
 
 @pub
 treeTokens : Lang -> Vector String
-treeTokens l = case langKeeping l of
-  AsTrees ts _ _ -> ts
-  AsTables -> V.empty
+treeTokens l =
+  case langKeeping l of
+    AsTrees ts _ _ -> ts
+    AsTables -> V.empty
 
 @pub
 treeTrivia : Lang -> Vector String
-treeTrivia l = case langKeeping l of
-  AsTrees _ tv _ -> tv
-  AsTables -> V.empty
+treeTrivia l =
+  case langKeeping l of
+    AsTrees _ tv _ -> tv
+    AsTables -> V.empty
 
 @pub
 tokenFields : Lang -> Vector TokenField
-tokenFields l = case langKeeping l of
-  AsTrees _ _ fs -> fs
-  AsTables -> V.empty
+tokenFields l =
+  case langKeeping l of
+    AsTrees _ _ fs -> fs
+    AsTables -> V.empty
 
 @pub
 sortName : Sort -> String
@@ -163,7 +167,8 @@ fieldIsToken (Field _ _ _ t) = t
 -- The sort a production belongs to.
 @pub
 sortOfProd : Lang -> String -> Maybe Sort
-sortOfProd l p = V.find (\(s : Sort) -> V.any (\(q : Prod) -> prodName q == p) (sortProds s)) (langSorts l)
+sortOfProd l p =
+  V.find (\(s : Sort) -> V.any (\(q : Prod) -> prodName q == p) (sortProds s)) (langSorts l)
 
 @pub
 findSort : Lang -> String -> Maybe Sort
@@ -197,9 +202,10 @@ tyOf _ = Err "not a `Ty`"
 
 @terminating
 tyIn : Vector Datum -> (Ty -> Ty) -> Result String Ty
-tyIn ds f = case V.get ds 0 of
-  Just d -> Std.Result.map f (tyOf d)
-  Nothing -> Err "not a `Ty`"
+tyIn ds f =
+  case V.get ds 0 of
+    Just d -> Std.Result.map f (tyOf d)
+    Nothing -> Err "not a `Ty`"
 
 instance Reflect Field where
   toDatum f = fieldDatum f
@@ -209,11 +215,13 @@ fieldDatum : Field -> Datum
 fieldDatum (Field n t a k) = ctor "Field" (V.fromList #[toDatum n, tyDatum t, toDatum a, toDatum k])
 
 fieldOf : Datum -> Result String Field
-fieldOf d = case fieldsOf "Field" 4 d of
-  Err e -> Err e
-  Ok ds -> case (fieldAt ds 0, tyOf (V.getOr d ds 1), fieldAt ds 2, fieldAt ds 3) of
-    (Ok n, Ok t, Ok a, Ok k) -> Ok (Field n t a k)
-    _ -> Err "not a `Field`"
+fieldOf d =
+  case fieldsOf "Field" 4 d of
+    Err e -> Err e
+    Ok ds ->
+      case (fieldAt ds 0, tyOf (V.getOr d ds 1), fieldAt ds 2, fieldAt ds 3) of
+        (Ok n, Ok t, Ok a, Ok k) -> Ok (Field n t a k)
+        _ -> Err "not a `Field`"
 
 instance Reflect Prod where
   toDatum p = prodDatum p
@@ -223,11 +231,13 @@ prodDatum : Prod -> Datum
 prodDatum (Prod n fs) = ctor "Prod" (V.fromList #[toDatum n, toDatum fs])
 
 prodOf : Datum -> Result String Prod
-prodOf d = case fieldsOf "Prod" 2 d of
-  Err e -> Err e
-  Ok ds -> case (fieldAt ds 0, fieldAt ds 1) of
-    (Ok n, Ok fs) -> Ok (Prod n fs)
-    _ -> Err "not a `Prod`"
+prodOf d =
+  case fieldsOf "Prod" 2 d of
+    Err e -> Err e
+    Ok ds ->
+      case (fieldAt ds 0, fieldAt ds 1) of
+        (Ok n, Ok fs) -> Ok (Prod n fs)
+        _ -> Err "not a `Prod`"
 
 instance Reflect Sort where
   toDatum s = sortDatum s
@@ -237,25 +247,30 @@ sortDatum : Sort -> Datum
 sortDatum (Sort n ps) = ctor "Sort" (V.fromList #[toDatum n, toDatum ps])
 
 sortOf : Datum -> Result String Sort
-sortOf d = case fieldsOf "Sort" 2 d of
-  Err e -> Err e
-  Ok ds -> case (fieldAt ds 0, fieldAt ds 1) of
-    (Ok n, Ok ps) -> Ok (Sort n ps)
-    _ -> Err "not a `Sort`"
+sortOf d =
+  case fieldsOf "Sort" 2 d of
+    Err e -> Err e
+    Ok ds ->
+      case (fieldAt ds 0, fieldAt ds 1) of
+        (Ok n, Ok ps) -> Ok (Sort n ps)
+        _ -> Err "not a `Sort`"
 
 instance Reflect TokenField where
   toDatum f = tokenFieldDatum f
   fromDatum d = tokenFieldOf d
 
 tokenFieldDatum : TokenField -> Datum
-tokenFieldDatum (TokenField.TokenField p n ks) = ctor "TokenField" (V.fromList #[toDatum p, toDatum n, toDatum ks])
+tokenFieldDatum (TokenField.TokenField p n ks) =
+  ctor "TokenField" (V.fromList #[toDatum p, toDatum n, toDatum ks])
 
 tokenFieldOf : Datum -> Result String TokenField
-tokenFieldOf d = case fieldsOf "TokenField" 3 d of
-  Err e -> Err e
-  Ok ds -> case (fieldAt ds 0, fieldAt ds 1, fieldAt ds 2) of
-    (Ok p, Ok n, Ok ks) -> Ok (TokenField.TokenField p n ks)
-    _ -> Err "not a `TokenField`"
+tokenFieldOf d =
+  case fieldsOf "TokenField" 3 d of
+    Err e -> Err e
+    Ok ds ->
+      case (fieldAt ds 0, fieldAt ds 1, fieldAt ds 2) of
+        (Ok p, Ok n, Ok ks) -> Ok (TokenField.TokenField p n ks)
+        _ -> Err "not a `TokenField`"
 
 instance Reflect Keeping where
   toDatum k = keepingDatum k
@@ -267,27 +282,41 @@ keepingDatum (AsTrees ts tv fs) = ctor "AsTrees" (V.fromList #[toDatum ts, toDat
 
 keepingOf : Datum -> Result String Keeping
 keepingOf (Datum.Tag "AsTables" ds) = Ok AsTables
-keepingOf d = case fieldsOf "AsTrees" 3 d of
-  Err e -> Err "not a `Keeping`"
-  Ok ds -> case (fieldAt ds 0, fieldAt ds 1, fieldAt ds 2) of
-    (Ok ts, Ok tv, Ok fs) -> Ok (AsTrees ts tv fs)
-    _ -> Err "not a `Keeping`"
+keepingOf d =
+  case fieldsOf "AsTrees" 3 d of
+    Err e -> Err "not a `Keeping`"
+    Ok ds ->
+      case (fieldAt ds 0, fieldAt ds 1, fieldAt ds 2) of
+        (Ok ts, Ok tv, Ok fs) -> Ok (AsTrees ts tv fs)
+        _ -> Err "not a `Keeping`"
 
 instance Reflect Lang where
   toDatum l = langDatum l
   fromDatum d = langOf d
 
 langDatum : Lang -> Datum
-langDatum (Lang n r ss g ps k w) = ctor "Lang" (V.fromList #[toDatum n, toDatum r, toDatum ss, toDatum g, toDatum ps, keepingDatum k, toDatum w])
+langDatum (Lang n r ss g ps k w) =
+  ctor "Lang" (V.fromList #[
+    toDatum n,
+    toDatum r,
+    toDatum ss,
+    toDatum g,
+    toDatum ps,
+    keepingDatum k,
+    toDatum w
+  ])
 
 langOf : Datum -> Result String Lang
-langOf d = case fieldsOf "Lang" 7 d of
-  Err e -> Err e
-  Ok ds -> case (fieldAt ds 0, fieldAt ds 1, fieldAt ds 2, fieldAt ds 3) of
-    (Ok n, Ok r, Ok ss, Ok g) -> case (fieldAt ds 4, keepingOf (V.getOr d ds 5), fieldAt ds 6) of
-      (Ok ps, Ok k, Ok w) -> Ok (Lang n r ss g ps k w)
-      _ -> Err "not a `Lang`"
-    _ -> Err "not a `Lang`"
+langOf d =
+  case fieldsOf "Lang" 7 d of
+    Err e -> Err e
+    Ok ds ->
+      case (fieldAt ds 0, fieldAt ds 1, fieldAt ds 2, fieldAt ds 3) of
+        (Ok n, Ok r, Ok ss, Ok g) ->
+          case (fieldAt ds 4, keepingOf (V.getOr d ds 5), fieldAt ds 6) of
+            (Ok ps, Ok k, Ok w) -> Ok (Lang n r ss g ps k w)
+            _ -> Err "not a `Lang`"
+        _ -> Err "not a `Lang`"
 
 -- --- what every node carries -------------------------------------------------
 
@@ -375,11 +404,21 @@ writing = writingFor 0
 -- The same, for a program of about `rows` nodes.
 @pub
 writingFor : Int -> LangWriting
-writingFor rows = LangWriting (B.bufferFor rows) (B.bufferFor rows) (B.bufferFor rows) (B.bufferFor rows) (B.bufferFor (2 * rows))
+writingFor rows =
+  LangWriting
+    (B.bufferFor rows)
+    (B.bufferFor rows)
+    (B.bufferFor rows)
+    (B.bufferFor rows)
+    (B.bufferFor (2 * rows))
 
 -- `body`, writing into `w`: what it gave, and the rows it wrote.
 @pub
-writingWith : {a : Type} -> LangWriting -> (() -> a ! {State LangWriting | e}) -> (a, LangWriting) ! e
+writingWith
+   : {a : Type}
+  -> LangWriting
+  -> (() -> a ! {State LangWriting | e})
+  -> (a, LangWriting) ! e
 writingWith w body = State.runState w body
 
 -- How many nodes a program has.
@@ -391,7 +430,12 @@ rowCount (LangTables ks _ _ _ _) = V.len ks
 @pub
 frozen : LangWriting -> LangTables
 frozen (LangWriting ks ss es fs xs) =
-  LangTables (V.fromArray (B.freeze ks)) (V.fromArray (B.freeze ss)) (V.fromArray (B.freeze es)) (V.fromArray (B.freeze fs)) (V.fromArray (B.freeze xs))
+  LangTables
+    (V.fromArray (B.freeze ks))
+    (V.fromArray (B.freeze ss))
+    (V.fromArray (B.freeze es))
+    (V.fromArray (B.freeze fs))
+    (V.fromArray (B.freeze xs))
 
 vi : Vector Int -> Int -> Int
 vi xs i = V.getOr 0 xs i
@@ -422,7 +466,8 @@ slot (LangTables _ _ _ fs xs) e i = vi xs (vi fs e + i)
 -- The slots of the list that starts at slot `at`.
 @pub
 listFrom : LangTables -> Int -> Vector Int
-listFrom (LangTables _ _ _ _ xs) at = V.map (\(i : Int) -> vi xs (at + 1 + i)) (V.range 0 (vi xs at))
+listFrom (LangTables _ _ _ _ xs) at =
+  V.map (\(i : Int) -> vi xs (at + 1 + i)) (V.range 0 (vi xs at))
 
 -- The slot of the `Maybe` that starts at slot `at`, if it has one.
 @pub
@@ -439,46 +484,42 @@ bi b i = B.at 0 b i
 
 @pub
 tagIn : Int -> Int ! State LangWriting
-tagIn e = case cur () of
-  LangWriting ks _ _ _ _ -> bi ks e
+tagIn e = case cur () of LangWriting ks _ _ _ _ -> bi ks e
 
 @pub
 startIn : Int -> Int ! State LangWriting
-startIn e = case cur () of
-  LangWriting _ ss _ _ _ -> bi ss e
+startIn e = case cur () of LangWriting _ ss _ _ _ -> bi ss e
 
 @pub
 endIn : Int -> Int ! State LangWriting
-endIn e = case cur () of
-  LangWriting _ _ es _ _ -> bi es e
+endIn e = case cur () of LangWriting _ _ es _ _ -> bi es e
 
 @pub
 metaIn : Int -> Meta ! State LangWriting
-metaIn e = case cur () of
-  LangWriting _ ss es _ _ -> Meta (bi ss e) (bi es e)
+metaIn e = case cur () of LangWriting _ ss es _ _ -> Meta (bi ss e) (bi es e)
 
 @pub
 slotIn : Int -> Int -> Int ! State LangWriting
-slotIn e i = case cur () of
-  LangWriting _ _ _ fs xs -> bi xs (bi fs e + i)
+slotIn e i = case cur () of LangWriting _ _ _ fs xs -> bi xs (bi fs e + i)
 
 @pub
 listFromIn : Int -> Vector Int ! State LangWriting
-listFromIn at = case cur () of
-  LangWriting _ _ _ _ xs -> V.map (\(i : Int) -> bi xs (at + 1 + i)) (V.range 0 (bi xs at))
+listFromIn at =
+  case cur () of
+    LangWriting _ _ _ _ xs -> V.map (\(i : Int) -> bi xs (at + 1 + i)) (V.range 0 (bi xs at))
 
 @pub
 maybeFromIn : Int -> Maybe Int ! State LangWriting
-maybeFromIn at = case cur () of
-  LangWriting _ _ _ _ xs -> if bi xs at == 0 then Nothing else Just (bi xs (at + 1))
+maybeFromIn at =
+  case cur () of LangWriting _ _ _ _ xs -> if bi xs at == 0 then Nothing else Just (bi xs (at + 1))
 
 -- Writing one.
 
 pushSlot : Int -> Int ! State LangWriting
-pushSlot v = case cur () of
-  LangWriting ks ss es fs xs -> let
-    _ = State.put (LangWriting ks ss es fs (B.push xs v))
-  in B.len xs
+pushSlot v =
+  case cur () of
+    LangWriting ks ss es fs xs ->
+      let _ = State.put (LangWriting ks ss es fs (B.push xs v)) in B.len xs
 
 -- `xs` written into the slots, how many first: where they start. What a list
 -- field -- or a `Maybe` one, a list of none or one -- holds.
@@ -487,32 +528,30 @@ list : Vector Int -> Int ! State LangWriting
 list xs =
   let
     at = pushSlot (V.len xs)
-    _ = V.forEach (\(x : Int) -> let
-      _ = pushSlot x
-    in ()) xs
+    _ = V.forEach (\(x : Int) -> let _ = pushSlot x in ()) xs
   in at
 
 -- Where the next node's fields will start.
 @pub
 mark : () -> Int ! State LangWriting
-mark u = case cur () of
-  LangWriting _ _ _ _ xs -> B.len xs
+mark u = case cur () of LangWriting _ _ _ _ xs -> B.len xs
 
 -- The next field of the node being written.
 @pub
 field : Int -> () ! State LangWriting
-field v = let
-  _ = pushSlot v
-in ()
+field v = let _ = pushSlot v in ()
 
 -- A node of production `k`, from byte `from` to `to`, whose fields start at
 -- `first`: its row.
 @pub
 node : Int -> Int -> Int -> Int -> Int ! State LangWriting
-node k from to first = case cur () of
-  LangWriting ks ss es fs xs -> let
-    _ = State.put (LangWriting (B.push ks k) (B.push ss from) (B.push es to) (B.push fs first) xs)
-  in B.len ks
+node k from to first =
+  case cur () of
+    LangWriting ks ss es fs xs ->
+      let
+        _ =
+          State.put (LangWriting (B.push ks k) (B.push ss from) (B.push es to) (B.push fs first) xs)
+      in B.len ks
 
 -- A node and its fields at once, for the productions that have few.
 @pub
@@ -521,39 +560,41 @@ node0 k from to = node k from to (mark ())
 
 @pub
 node1 : Int -> Int -> Int -> Int -> Int ! State LangWriting
-node1 k from to a = let
-  first = pushSlot a
-in node k from to first
+node1 k from to a = let first = pushSlot a in node k from to first
 
 @pub
 node2 : Int -> Int -> Int -> Int -> Int -> Int ! State LangWriting
-node2 k from to a b = let
-  first = pushSlot a
-  _ = pushSlot b
-in node k from to first
+node2 k from to a b =
+  let
+    first = pushSlot a
+    _ = pushSlot b
+  in node k from to first
 
 @pub
 node3 : Int -> Int -> Int -> Int -> Int -> Int -> Int ! State LangWriting
-node3 k from to a b c = let
-  first = pushSlot a
-  _ = pushSlot b
-  _ = pushSlot c
-in node k from to first
+node3 k from to a b c =
+  let
+    first = pushSlot a
+    _ = pushSlot b
+    _ = pushSlot c
+  in node k from to first
 
 @pub
 node4 : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ! State LangWriting
-node4 k from to a b c d = let
-  first = pushSlot a
-  _ = pushSlot b
-  _ = pushSlot c
-  _ = pushSlot d
-in node k from to first
+node4 k from to a b c d =
+  let
+    first = pushSlot a
+    _ = pushSlot b
+    _ = pushSlot c
+    _ = pushSlot d
+  in node k from to first
 
 -- Field `i` of node `e`, written again.
 @pub
 setSlot : Int -> Int -> Int -> () ! State LangWriting
-setSlot e i v = case cur () of
-  LangWriting ks ss es fs xs -> State.put (LangWriting ks ss es fs (B.put xs (bi fs e + i) v))
+setSlot e i v =
+  case cur () of
+    LangWriting ks ss es fs xs -> State.put (LangWriting ks ss es fs (B.put xs (bi fs e + i) v))
 
 -- --- what a conversion from the typed AST stands on --------------------------
 
@@ -571,9 +612,10 @@ both _ _ = Nothing
 @pub
 optOf : {a b : Type} -> (a -> Maybe b) -> Maybe a -> Maybe (Maybe b)
 optOf f Nothing = Just Nothing
-optOf f (Just y) = case f y of
-  Just z -> Just (Just z)
-  Nothing -> Nothing
+optOf f (Just y) =
+  case f y of
+    Just z -> Just (Just z)
+    Nothing -> Nothing
 
 -- A program's rows as lists of numbers, and back: what `with reflect` writes
 -- a program's tables as.

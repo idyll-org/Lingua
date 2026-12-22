@@ -56,7 +56,9 @@ instance Reflect a => Reflect (Vector a) where
   fromDatum d = vectorOf d
 
 vectorOf : {a : Type} -> {auto r : Reflect a} -> Datum -> Result String (Vector a)
-vectorOf (Datum.List ds) = V.foldl (\(acc : Result String (Vector a)) (d : Datum) -> pushed acc (fromDatum d)) (Ok V.empty) ds
+vectorOf (Datum.List ds) =
+  V.foldl (\(acc : Result String (Vector a)) (d : Datum) ->
+    pushed acc (fromDatum d)) (Ok V.empty) ds
 vectorOf _ = Err "not a list"
 
 pushed : {a : Type} -> Result String (Vector a) -> Result String a -> Result String (Vector a)
@@ -72,12 +74,14 @@ ctor name fields = Datum.Tag name fields
 -- The fields of a datum that is constructor `name` with `n` of them.
 @pub
 fieldsOf : String -> Int -> Datum -> Result String (Vector Datum)
-fieldsOf name n (Datum.Tag t ds) = if t == name and V.len ds == n then Ok ds else Err "not a `${name}`"
+fieldsOf name n (Datum.Tag t ds) =
+  if t == name and V.len ds == n then Ok ds else Err "not a `${name}`"
 fieldsOf name n _ = Err "not a `${name}`"
 
 -- Field `i` of `ds`, read back.
 @pub
 fieldAt : {a : Type} -> {auto r : Reflect a} -> Vector Datum -> Int -> Result String a
-fieldAt ds i = case V.get ds i of
-  Just d -> fromDatum d
-  Nothing -> Err "no field ${i}"
+fieldAt ds i =
+  case V.get ds i of
+    Just d -> fromDatum d
+    Nothing -> Err "no field ${i}"

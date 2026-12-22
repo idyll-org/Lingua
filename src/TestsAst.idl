@@ -13,7 +13,12 @@ vec : {a : Type} -> List a -> Vector a
 vec xs = V.fromList xs
 
 sample : Syntax String
-sample = root (node "Sum" (vec #[node "Num" (vec #[token "digit" "1"]), token "+" "+", node "Num" (vec #[token "digit" "2"])]))
+sample =
+  root (node "Sum" (vec #[
+    node "Num" (vec #[token "digit" "1"]),
+    token "+" "+",
+    node "Num" (vec #[token "digit" "2"])
+  ]))
 
 num : Syntax String -> Maybe String
 num s = if kindOf s == "Num" then Just (text s) else Nothing
@@ -30,17 +35,23 @@ theNthChildCountsOnlyWhatCasts u =
 
 @test
 aTokenIsFoundByKind : () -> () ! Test
-aTokenIsFoundByKind u = assertEq (M.map textOf (tokenOf (vec #["+", "-"]) sample)) (Just "+") "the operator"
+aTokenIsFoundByKind u =
+  assertEq (M.map textOf (tokenOf (vec #["+", "-"]) sample)) (Just "+") "the operator"
 
 pair : Syntax String
-pair = root (node "Pair" (vec #[token "name" "a", token "=" "=", token "name" "b", token "name" "c"]))
+pair =
+  root (node "Pair" (vec #[token "name" "a", token "=" "=", token "name" "b", token "name" "c"]))
 
 @test
 aSlotAfterOthersOfItsKindSkipsThem : () -> () ! Test
 aSlotAfterOthersOfItsKindSkipsThem u =
   let
     _ = assertEq (M.map textOf (nthTokenOf (vec #["name"]) 1 pair)) (Just "b") "the second name"
-    _ = assertEq (V.map textOf (tokensOfFrom (vec #["name"]) 1 pair)) (vec #["b", "c"]) "the names after the first"
+    _ =
+      assertEq (V.map textOf (tokensOfFrom (vec #["name"]) 1 pair)) (vec #[
+        "b",
+        "c"
+      ]) "the names after the first"
   in assertEq (childrenOfFrom num 1 sample) (vec #["2"]) "the numbers after the first"
 
 entering : () -> (Int, Int, Maybe String, Maybe String) ! Table String
@@ -54,4 +65,7 @@ entering u =
 @test
 anIdIsItsPlaceInTheTable : () -> () ! Test
 anIdIsItsPlaceInTheTable u =
-  assertEq (tabled entering) ((0, 1, Just "b", Nothing), vec #["a!", "b"]) "entered in order, and one of them amended"
+  assertEq (tabled entering) ((0, 1, Just "b", Nothing), vec #[
+    "a!",
+    "b"
+  ]) "entered in order, and one of them amended"

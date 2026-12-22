@@ -14,12 +14,14 @@ use Lingua.Decl (readTokens)
 use Lingua.Emit (toMacro)
 
 sample : String
-sample = "database {\n  pub Session\n  | input source (file : Int) : String\n  | query size (file : Int) : Int =\n      S.byteLength (querySource file)\n}\n"
+sample =
+  "database {\n  pub Session\n  | input source (file : Int) : String\n  | query size (file : Int) : Int =\n      S.byteLength (querySource file)\n}\n"
 
 has : String -> Result (Int, String) String -> Bool
-has piece r = case r of
-  Ok text -> S.contains piece text
-  Err _ -> False
+has piece r =
+  case r of
+    Ok text -> S.contains piece text
+    Err _ -> False
 
 @test
 aDatabaseIsWrittenWithACasePerQuery : () -> () ! Test
@@ -27,7 +29,8 @@ aDatabaseIsWrittenWithACasePerQuery u =
   let
     out = generate sample
     _ = assertEq (has "data SessionKey = Source (Int) | Size (Int)" out) True "the keys"
-    _ = assertEq (has "data SessionValue = SourceValue (String) | SizeValue (Int)" out) True "the answers"
+    _ =
+      assertEq (has "data SessionValue = SourceValue (String) | SizeValue (Int)" out) True "the answers"
   in assertEq (has "setSessionSource" out) True "a setter for the input"
 
 -- What the caller wrote reaches the answer as the tokens they wrote, each
@@ -40,21 +43,25 @@ aBodyIsPassedThroughWhereItWasWritten u =
   in assertEq (placeIn sample "S.byteLength") (Just (At at (at + 12))) "the body's first word, where it was"
 
 placeIn : String -> String -> Maybe M.Loc
-placeIn text w = case readTokens text of
-  Ok ts -> (case V.toList ts of
-    _ :: Lingua.Decl.TokenTree.Group _ inner _ :: Nil -> (case M.ran True Nil (\(u : ()) -> database (toMacro inner)) 0 of
-      Ran out _ _ _ -> placeOf w out
-      _ -> Nothing)
-    _ -> Nothing)
-  Err _ -> Nothing
+placeIn text w =
+  case readTokens text of
+    Ok ts ->
+      (case V.toList ts of
+        _ :: Lingua.Decl.TokenTree.Group _ inner _ :: Nil ->
+          (case M.ran True Nil (\(u : ()) -> database (toMacro inner)) 0 of
+            Ran out _ _ _ -> placeOf w out
+            _ -> Nothing)
+        _ -> Nothing)
+    Err _ -> Nothing
 
 @terminating
 placeOf : String -> List M.TokenTree -> Maybe M.Loc
 placeOf w Nil = Nothing
 placeOf w (Std.Macro.TokenTree.Word x at :: rest) = if x == w then Just at else placeOf w rest
-placeOf w (Std.Macro.TokenTree.Group d inner at :: rest) = case placeOf w inner of
-  Just l -> Just l
-  Nothing -> placeOf w rest
+placeOf w (Std.Macro.TokenTree.Group d inner at :: rest) =
+  case placeOf w inner of
+    Just l -> Just l
+    Nothing -> placeOf w rest
 placeOf w (t :: rest) = placeOf w rest
 
 @test

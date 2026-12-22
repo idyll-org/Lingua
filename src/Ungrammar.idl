@@ -25,7 +25,14 @@ use Lingua.Decl.Delim.*
 -- A rule's body.
 @pub
 @derive(Debug, PartialEq)
-data Rule = Tok String Int | Ref String Int | Seq (Vector Rule) | Alt (Vector Rule) | Opt Rule | Rep Rule | Label String Int Rule
+data Rule
+  = Tok String Int
+  | Ref String Int
+  | Seq (Vector Rule)
+  | Alt (Vector Rule)
+  | Opt Rule
+  | Rep Rule
+  | Label String Int Rule
 
 use Rule.*
 
@@ -60,9 +67,10 @@ lexAt (LTok _ at) = at
 lexAt (LPunct _ at) = at
 
 byteAt : String -> Int -> Int
-byteAt s i = case S.byteAt s i of
-  Just b -> b
-  Nothing -> 0 - 1
+byteAt s i =
+  case S.byteAt s i of
+    Just b -> b
+    Nothing -> 0 - 1
 
 isNameByte : Int -> Bool
 isNameByte b = (b >= 97 and b <= 122) or (b >= 65 and b <= 90) or (b >= 48 and b <= 57) or b == 95
@@ -86,9 +94,7 @@ lexAll s i acc =
       else if b == 47 and byteAt s (i + 1) == 47
         then lexAll s (lineEnd s i) acc
         else if isNameByte b
-          then (let
-            j = nameEnd s i
-          in lexAll s j (V.pushBack acc (LName (S.slice s i j) i)))
+          then (let j = nameEnd s i in lexAll s j (V.pushBack acc (LName (S.slice s i j) i)))
           else if b == 39
             then (case quotedEnd s (i + 1) "" of
               Ok (text, j) -> lexAll s j (V.pushBack acc (LTok text i))
@@ -115,7 +121,9 @@ quotedEnd s i acc =
     then Err (i, "a token with no closing `'`")
     else if b == 39
       then Ok (acc, i + 1)
-      else if b == 92 then quotedEnd s (i + 2) (acc ++ S.slice s (i + 1) (i + 2)) else quotedEnd s (i + 1) (acc ++ S.slice s i (i + 1))
+      else if b == 92
+        then quotedEnd s (i + 2) (acc ++ S.slice s (i + 1) (i + 2))
+        else quotedEnd s (i + 1) (acc ++ S.slice s i (i + 1))
 
 -- --- tokens, in braces -------------------------------------------------------
 
@@ -126,20 +134,32 @@ quotedEnd s i acc =
 @pub
 @terminating
 piecesOf : Vector TokenTree -> Result (Int, String) (Vector Piece)
-piecesOf ts = V.foldl (\(acc : Result (Int, String) (Vector Piece)) (t : TokenTree) -> pieceStep acc t) (Ok V.empty) ts
+piecesOf ts =
+  V.foldl (\(acc : Result (Int, String) (Vector Piece)) (t : TokenTree) ->
+    pieceStep acc t) (Ok V.empty) ts
 
 @terminating
 pieceStep : Result (Int, String) (Vector Piece) -> TokenTree -> Result (Int, String) (Vector Piece)
 pieceStep (Err e) t = Err e
 pieceStep (Ok done) (Word w at) = Ok (V.pushBack done (LName w (startOf at)))
 pieceStep (Ok done) (Str x at) = Ok (V.pushBack done (LTok (unescaped x) (startOf at)))
-pieceStep (Ok done) (Punct p at) = V.foldl (\(r : Result (Int, String) (Vector Piece)) (i : Int) -> punctPiece (startOf at) p r i) (Ok done) (V.range 0 (S.byteLength p))
-pieceStep (Ok done) (Group Paren inner at) = case piecesOf inner of
-  Ok xs -> Ok (V.append (V.pushBack done (LPunct "(" (startOf at))) (V.pushBack xs (LPunct ")" (endOf at - 1))))
-  Err e -> Err e
-pieceStep (Ok done) other = Err (startOf (spanOf other), "not ungrammar: a rule, a string, `|`, `*`, `?`, `:` or `( )`")
+pieceStep (Ok done) (Punct p at) =
+  V.foldl (\(r : Result (Int, String) (Vector Piece)) (i : Int) ->
+    punctPiece (startOf at) p r i) (Ok done) (V.range 0 (S.byteLength p))
+pieceStep (Ok done) (Group Paren inner at) =
+  case piecesOf inner of
+    Ok xs ->
+      Ok (V.append (V.pushBack done (LPunct "(" (startOf at))) (V.pushBack xs (LPunct ")" (endOf at - 1))))
+    Err e -> Err e
+pieceStep (Ok done) other =
+  Err (startOf (spanOf other), "not ungrammar: a rule, a string, `|`, `*`, `?`, `:` or `( )`")
 
-punctPiece : Int -> String -> Result (Int, String) (Vector Piece) -> Int -> Result (Int, String) (Vector Piece)
+punctPiece
+   : Int
+  -> String
+  -> Result (Int, String) (Vector Piece)
+  -> Int
+  -> Result (Int, String) (Vector Piece)
 punctPiece a p (Err e) i = Err e
 punctPiece a p (Ok xs) i =
   let
@@ -202,11 +222,12 @@ defs : Vector Piece -> Int -> Vector Def -> Int -> Result (Int, String) (Vector 
 defs ls i acc stop =
   case V.get ls i of
     Nothing -> Ok acc
-    Just (LName n at) -> if isPunct "=" (V.get ls (i + 1))
-      then (case alt ls (i + 2) stop of
-        Ok (body, j) -> defs ls j (V.pushBack acc (Def n at body)) stop
-        Err e -> Err e)
-      else Err (at, "a rule starts with `Name =`")
+    Just (LName n at) ->
+      if isPunct "=" (V.get ls (i + 1))
+        then (case alt ls (i + 2) stop of
+          Ok (body, j) -> defs ls j (V.pushBack acc (Def n at body)) stop
+          Err e -> Err e)
+        else Err (at, "a rule starts with `Name =`")
     Just l -> Err (lexAt l, "a rule starts with `Name =`")
 
 -- Where a rule's body stops: the end, a `)`, or the next `Name =`.
@@ -225,11 +246,12 @@ altLoop : Vector Piece -> Int -> Int -> Vector Rule -> Result (Int, String) (Rul
 altLoop ls i stop acc =
   case seqLoop ls i stop V.empty of
     Err e -> Err e
-    Ok (s, j) -> let
-      acc2 = V.pushBack acc s
-    in if isPunct "|" (V.get ls j)
-      then altLoop ls (j + 1) stop acc2
-      else Ok (if V.len acc2 == 1 then (V.getOr (Seq V.empty) acc2 0, j) else (Alt acc2, j))
+    Ok (s, j) ->
+      let
+        acc2 = V.pushBack acc s
+      in if isPunct "|" (V.get ls j)
+        then altLoop ls (j + 1) stop acc2
+        else Ok (if V.len acc2 == 1 then (V.getOr (Seq V.empty) acc2 0, j) else (Alt acc2, j))
 
 @terminating
 seqLoop : Vector Piece -> Int -> Int -> Vector Rule -> Result (Int, String) (Rule, Int)
@@ -244,11 +266,12 @@ seqLoop ls i stop acc =
 atom : Vector Piece -> Int -> Int -> Result (Int, String) (Rule, Int)
 atom ls i stop =
   case V.get ls i of
-    Just (LName l at) -> if isPunct ":" (V.get ls (i + 1))
-      then (case atom ls (i + 2) stop of
-        Ok (a, j) -> Ok (Label l at a, j)
-        Err e -> Err e)
-      else based ls i stop
+    Just (LName l at) ->
+      if isPunct ":" (V.get ls (i + 1))
+        then (case atom ls (i + 2) stop of
+          Ok (a, j) -> Ok (Label l at a, j)
+          Err e -> Err e)
+        else based ls i stop
     _ -> based ls i stop
 
 @terminating
@@ -264,13 +287,16 @@ base ls i stop =
   case V.get ls i of
     Just (LName n at) -> Ok (Ref n at, i + 1)
     Just (LTok t at) -> Ok (Tok t at, i + 1)
-    Just (LPunct p at) -> if p == "("
-      then (case alt ls (i + 1) stop of
-        Err e -> Err e
-        Ok (inner, j) -> case V.get ls j of
-          Just l -> if isPunct ")" (Just l) then Ok (inner, j + 1) else Err (lexAt l, "expected `)`")
-          Nothing -> Err (stop, "expected `)`, not the end"))
-      else Err (at, "expected a rule, a `'token'` or `(`")
+    Just (LPunct p at) ->
+      if p == "("
+        then (case alt ls (i + 1) stop of
+          Err e -> Err e
+          Ok (inner, j) ->
+            case V.get ls j of
+              Just l ->
+                if isPunct ")" (Just l) then Ok (inner, j + 1) else Err (lexAt l, "expected `)`")
+              Nothing -> Err (stop, "expected `)`, not the end"))
+        else Err (at, "expected a rule, a `'token'` or `(`")
     Nothing -> Err (stop, "expected a rule, not the end")
 
 @terminating
