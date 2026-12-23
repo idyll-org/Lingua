@@ -24,21 +24,21 @@ main u =
 -- The module a declaration of `kind` stands for, or the byte of it that is
 -- wrong and why.
 generated : String -> String -> Result (Int, String) String ! Mut
-generated kind source =
-  if kind == "database"
-    then Database.generate source
-    else if kind == "syntax"
-      then Gen.generate source
-      else if kind == "lingua"
-        then Pass.generateFile source
-        else Err (0, "no declaration is called `${kind}`: the kinds are `database`, `syntax`, `lingua`")
+generated kind source
+  | kind == "database" = Database.generate source
+  | kind == "syntax" = Gen.generate source
+  | kind == "lingua" = Pass.generateFile source
+  | otherwise =
+    Err (0, "no declaration is called `${kind}`: the kinds are `database`, `syntax`, `lingua`")
 
 arg : Int -> Maybe String ! Eff
 arg i = nth i (args ())
 
 nth : Int -> List String -> Maybe String
 nth i Nil = Nothing
-nth i (x :: rest) = if i <= 0 then Just x else nth (i - 1) rest
+nth i (x :: rest)
+  | i <= 0 = Just x
+  | otherwise = nth (i - 1) rest
 
 fail2 : String -> () ! Eff
 fail2 msg = let _ = putErr (msg ++ "\n") in exit 1

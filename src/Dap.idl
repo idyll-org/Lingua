@@ -242,13 +242,19 @@ flagAt args path otherwise =
 
 -- A line as the editor counts, and back.
 lineIn : {m : Type} -> Adapter m -> Int -> Int
-lineIn st l = if st.adLines then l else l + 1
+lineIn st l
+  | st.adLines = l
+  | otherwise = l + 1
 
 lineOut : {m : Type} -> Adapter m -> Int -> Int
-lineOut st l = if st.adLines then l else l - 1
+lineOut st l
+  | st.adLines = l
+  | otherwise = l - 1
 
 columnOut : {m : Type} -> Adapter m -> Int -> Int
-columnOut st c = if st.adColumns then c else c - 1
+columnOut st c
+  | st.adColumns = c
+  | otherwise = c - 1
 
 -- --- answering -----------------------------------------------------------------
 
@@ -369,12 +375,11 @@ evaluatedJson (Variable name value kind reference) =
   ]) (if S.isEmpty kind then V.empty else V.singleton ("type", J.jString kind)))
 
 modeOf : String -> Mode
-modeOf command =
-  if command == "continue"
-    then Mode.Continue
-    else if command == "next"
-      then Mode.StepOver
-      else if command == "stepIn" then Mode.StepIn else Mode.StepOut
+modeOf command
+  | command == "continue" = Mode.Continue
+  | command == "next" = Mode.StepOver
+  | command == "stepIn" = Mode.StepIn
+  | otherwise = Mode.StepOut
 
 -- A request answered, and the state after it.
 answered : {m : Type} -> {e : Effect} -> Machine m e -> Adapter m -> Json -> Adapter m ! {Wire | e}
@@ -611,10 +616,10 @@ attending
   -> TVar (Vector Arrived)
   -> Adapter m
   -> () ! {Wire, Thread, Div | e}
-attending mach queue st =
-  if st.adDone
-    then ()
-    else case handled mach st (if st.adRunning then taken queue else waited queue) of
+attending mach queue st
+  | st.adDone = ()
+  | otherwise =
+    case handled mach st (if st.adRunning then taken queue else waited queue) of
       (_, True) -> ()
       (st2, False) ->
         if st2.adRunning and not st2.adDone
@@ -681,5 +686,6 @@ settling mach messages slices st =
 
 @terminating
 ran : {m : Type} -> {e : Effect} -> Machine m e -> Adapter m -> Int -> Adapter m ! {Wire | e}
-ran mach st left =
-  if not st.adRunning or left <= 0 then st else ran mach (sliced mach st) (left - 1)
+ran mach st left
+  | not st.adRunning or left <= 0 = st
+  | otherwise = ran mach (sliced mach st) (left - 1)

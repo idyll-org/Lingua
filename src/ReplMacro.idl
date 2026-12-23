@@ -159,17 +159,17 @@ ownNamed written =
 
 -- What is wrong with what a feature written in quotes says, if anything.
 writtenWrong : String -> String -> Maybe String
-writtenWrong feature value =
-  if feature == "own"
-    then M.map (\(w : String) ->
+writtenWrong feature value
+  | feature == "own" =
+    M.map (\(w : String) ->
       "the prompt has no command `:${w}` of its own: they are `:help`, `:quit` and `:theme`") (V.find (\(w
        : String) ->
       not (hasName w (V.fromList #["help", "quit", "theme"]))) (ownNamed value))
-    else if feature == "remember" and not (hasName value (V.fromList #["entries", "lines"]))
-      then Just "`remember` is `\"entries\"`, or `\"lines\"` for commands too"
-      else if feature == "interrupt" and not (hasName value (V.fromList #["drop", "quit"]))
-        then Just "`interrupt` is `\"drop\"`, what Ctrl-C does to the entry, or `\"quit\"`"
-        else Nothing
+  | feature == "remember" and not (hasName value (V.fromList #["entries", "lines"])) =
+    Just "`remember` is `\"entries\"`, or `\"lines\"` for commands too"
+  | feature == "interrupt" and not (hasName value (V.fromList #["drop", "quit"])) =
+    Just "`interrupt` is `\"drop\"`, what Ctrl-C does to the entry, or `\"quit\"`"
+  | otherwise = Nothing
 
 -- What is wrong with a prompt's features, and where, if anything: in the
 -- original's order and words.
@@ -239,20 +239,21 @@ holesOf call more fs =
     Nothing -> Nil) :: V.toList (V.concatMap holeOf fs)
 
 holeOf : ReplFeature -> Vector (String, List MacroP.TokenTree)
-holeOf (ReplFeature n v quoted) =
-  if quoted
-    then V.empty
-    else V.singleton ("f_${fst n}", Std.Macro.TokenTree.Word (fst v) (macroLoc (snd v)) :: Nil)
+holeOf (ReplFeature n v quoted)
+  | quoted = V.empty
+  | otherwise =
+    V.singleton ("f_${fst n}", Std.Macro.TokenTree.Word (fst v) (macroLoc (snd v)) :: Nil)
 
 -- A string as Idyll writes it, in quotes.
 quoted : String -> String
 quoted s = "\"" ++ S.concatAll (L.map escaped (S.chars s)) ++ "\""
 
 escaped : Char -> String
-escaped c =
-  if c == '"'
-    then "\\\""
-    else if c == '\\' then "\\\\" else if c == '$' then "\\$" else charString c
+escaped c
+  | c == '"' = "\\\""
+  | c == '\\' = "\\\\"
+  | c == '$' = "\\$"
+  | otherwise = charString c
 
 -- What feature `k` was given, if it was.
 given : Vector ReplFeature -> String -> Maybe String
@@ -272,13 +273,14 @@ typedAt k = "(Lingua.Repl.typedAt lingua_db $f_text $f_${k})"
 -- What starting says: a mode's, given its text; the prompt's own, given
 -- none.
 startedOf : Vector ReplFeature -> String -> String
-startedOf fs arg =
-  if has fs "start"
-    then "lingua_w = Lingua.Repl.started ($f_start lingua_db ${arg})"
-    else "lingua_w = ()"
+startedOf fs arg
+  | has fs "start" = "lingua_w = Lingua.Repl.started ($f_start lingua_db ${arg})"
+  | otherwise = "lingua_w = ()"
 
 flag : Bool -> String
-flag b = if b then "True" else "False"
+flag b
+  | b = "True"
+  | otherwise = "False"
 
 replCode
    : String

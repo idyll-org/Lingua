@@ -321,12 +321,11 @@ fieldOfDecl text names (n, a, b) = Field n (tyOf names (S.trim (S.slice text a b
 -- other type.
 @terminating
 tyOf : Vector String -> String -> Ty
-tyOf names t =
-  if S.startsWith "Vector " t
-    then Ty.Many (tyOf names (unparen (S.drop t 7)))
-    else if S.startsWith "Maybe " t
-      then Ty.Opt (tyOf names (unparen (S.drop t 6)))
-      else if V.any (\(x : String) -> x == t) names then Ty.Sort t else Ty.Prim t
+tyOf names t
+  | S.startsWith "Vector " t = Ty.Many (tyOf names (unparen (S.drop t 7)))
+  | S.startsWith "Maybe " t = Ty.Opt (tyOf names (unparen (S.drop t 6)))
+  | V.any (\(x : String) -> x == t) names = Ty.Sort t
+  | otherwise = Ty.Prim t
 
 unparen : String -> String
 unparen t =
@@ -345,7 +344,9 @@ allProds : Lang -> Vector Prod
 allProds l = V.concatMap sortProds (langSorts l)
 
 pubOf : Lang -> String
-pubOf l = if isPub l then "@pub\n" else ""
+pubOf l
+  | isPub l = "@pub\n"
+  | otherwise = ""
 
 -- A production's tag: its place among them all, sort by sort.
 tagOf : Lang -> Sort -> Prod -> Int
@@ -361,10 +362,9 @@ indexOf x xs = M.withDefault (0 - 1) (V.findIndex (\(y : String) -> y == x) xs)
 -- What a production is called in the names written for it: its sort's name
 -- and its own; the one production of a sort of its own name is that name once.
 prodId : Sort -> Prod -> String
-prodId s p =
-  if V.len (sortProds s) == 1 and prodName p == sortName s
-    then prodName p
-    else sortName s ++ prodName p
+prodId s p
+  | V.len (sortProds s) == 1 and prodName p == sortName s = prodName p
+  | otherwise = sortName s ++ prodName p
 
 -- The types kept in columns of their own: every field type that is neither a
 -- node, a number nor a truth, once each.
@@ -377,7 +377,9 @@ columns l =
 
 @terminating
 primsOf : Ty -> Vector String
-primsOf (Ty.Prim n) = if n == "Int" or n == "Bool" then V.empty else V.singleton n
+primsOf (Ty.Prim n)
+  | n == "Int" or n == "Bool" = V.empty
+  | otherwise = V.singleton n
 primsOf (Ty.Many x) = primsOf x
 primsOf (Ty.Opt x) = primsOf x
 primsOf (Ty.Sort _) = V.empty
@@ -386,7 +388,9 @@ columnOf : Lang -> String -> Int
 columnOf l n = indexOf n (columns l)
 
 paren : String -> String
-paren t = if S.contains " " t then "(${t})" else t
+paren t
+  | S.contains " " t = "(${t})"
+  | otherwise = t
 
 @terminating
 valueTy : Lang -> Ty -> String
@@ -398,7 +402,10 @@ valueTy l (Ty.Prim n) = paren n
 -- What a column's type reads where there is nothing: an arena's column is
 -- read only where a row says, so this is never seen.
 defaultOf : String -> String
-defaultOf t = if t == "String" then "\"\"" else if t == "Float" then "0.0" else "(LinguaL.blank ())"
+defaultOf t
+  | t == "String" = "\"\""
+  | t == "Float" = "0.0"
+  | otherwise = "(LinguaL.blank ())"
 
 isWordTy : Ty -> Bool
 isWordTy (Ty.Sort _) = True
@@ -412,20 +419,18 @@ fieldRead l t i = decode l t "(LinguaL.slot (lingua_${langName l}_t a) e ${i})"
 @terminating
 decode : Lang -> Ty -> String -> String
 decode l (Ty.Sort _) raw = raw
-decode l (Ty.Prim n) raw =
-  if n == "Int"
-    then raw
-    else if n == "Bool"
-      then "(${raw} != 0)"
-      else "(arrayGetOr ${defaultOf n} (lingua_${langName l}_c${columnOf l n} a) ${raw})"
-decode l (Ty.Many x) raw =
-  if isWordTy x
-    then "(LinguaL.listFrom (lingua_${langName l}_t a) ${raw})"
-    else "(LinguaV.map (lingua_${langName l}_read${tyKey x} a) (LinguaL.listFrom (lingua_${langName l}_t a) ${raw}))"
-decode l (Ty.Opt x) raw =
-  if isWordTy x
-    then "(LinguaL.maybeFrom (lingua_${langName l}_t a) ${raw})"
-    else "(LinguaM.map (lingua_${langName l}_read${tyKey x} a) (LinguaL.maybeFrom (lingua_${langName l}_t a) ${raw}))"
+decode l (Ty.Prim n) raw
+  | n == "Int" = raw
+  | n == "Bool" = "(${raw} != 0)"
+  | otherwise = "(arrayGetOr ${defaultOf n} (lingua_${langName l}_c${columnOf l n} a) ${raw})"
+decode l (Ty.Many x) raw
+  | isWordTy x = "(LinguaL.listFrom (lingua_${langName l}_t a) ${raw})"
+  | otherwise =
+    "(LinguaV.map (lingua_${langName l}_read${tyKey x} a) (LinguaL.listFrom (lingua_${langName l}_t a) ${raw}))"
+decode l (Ty.Opt x) raw
+  | isWordTy x = "(LinguaL.maybeFrom (lingua_${langName l}_t a) ${raw})"
+  | otherwise =
+    "(LinguaM.map (lingua_${langName l}_read${tyKey x} a) (LinguaL.maybeFrom (lingua_${langName l}_t a) ${raw}))"
 
 -- A name for a type, for the helpers of lists and options of it.
 @terminating
@@ -437,7 +442,9 @@ tyKey (Ty.Many x) = "M${tyKey x}"
 tyKey (Ty.Opt x) = "O${tyKey x}"
 
 keyByte : String -> String
-keyByte c = if c == " " or c == "(" or c == ")" or c == "." then "_" else c
+keyByte c
+  | c == " " or c == "(" or c == ")" or c == "." = "_"
+  | otherwise = c
 
 langCode : Lang -> String
 langCode l =
@@ -500,8 +507,12 @@ elementTys l =
 
 @terminating
 innerTys : Ty -> Vector Ty
-innerTys (Ty.Many x) = if isWordTy x then innerTys x else V.pushBack (innerTys x) x
-innerTys (Ty.Opt x) = if isWordTy x then innerTys x else V.pushBack (innerTys x) x
+innerTys (Ty.Many x)
+  | isWordTy x = innerTys x
+  | otherwise = V.pushBack (innerTys x) x
+innerTys (Ty.Opt x)
+  | isWordTy x = innerTys x
+  | otherwise = V.pushBack (innerTys x) x
 innerTys _ = V.empty
 
 readHelper : Lang -> Ty -> String
@@ -599,7 +610,9 @@ slotTy l _ = "Int"
 -- of strings, or an option of a float, keeps what it holds.
 @terminating
 columnTy : Ty -> Maybe String
-columnTy (Ty.Prim n) = if n == "Int" or n == "Bool" then Nothing else Just n
+columnTy (Ty.Prim n)
+  | n == "Int" or n == "Bool" = Nothing
+  | otherwise = Just n
 columnTy (Ty.Many x) = columnTy x
 columnTy (Ty.Opt x) = columnTy x
 columnTy (Ty.Sort _) = Nothing
@@ -639,7 +652,9 @@ pushField l t i (code, cur) =
 -- inside a list binds.
 @terminating
 plainSlots : Lang -> Ty -> String -> Int -> String
-plainSlots l (Ty.Prim n) v d = if n == "Bool" then "(if ${v} then 1 else 0)" else v
+plainSlots l (Ty.Prim n) v d
+  | n == "Bool" = "(if ${v} then 1 else 0)"
+  | otherwise = v
 plainSlots l (Ty.Sort _) v d = v
 plainSlots l (Ty.Many x) v d =
   case x of
@@ -1066,10 +1081,9 @@ tablePass text pub pass fx ctx from to cases =
 
 -- A production with no case is copied: the target has to have it.
 copyProblem : Lang -> Lang -> Vector Case -> Sort -> Prod -> Vector (Int, String)
-copyProblem from to cases s p =
-  if V.any (isFor s p) cases or M.isJust (targetProd to (sortName s) (prodName p))
-    then V.empty
-    else V.singleton (0, "`${prodName p}` is not in `${langName to}`: it needs a case")
+copyProblem from to cases s p
+  | V.any (isFor s p) cases or M.isJust (targetProd to (sortName s) (prodName p)) = V.empty
+  | otherwise = V.singleton (0, "`${prodName p}` is not in `${langName to}`: it needs a case")
 
 targetSort : Lang -> String -> Maybe Sort
 targetSort to s = V.find (\(x : Sort) -> sortName x == s) (langSorts to)
@@ -1191,10 +1205,10 @@ rewriteAt
   -> (Int, String, Int)
   -> Int
   -> (Int, String, Int)
-rewriteAt text to sort ts (at, out, skip) i =
-  if i == skip
-    then (at, out, skip)
-    else case V.get ts i of
+rewriteAt text to sort ts (at, out, skip) i
+  | i == skip = (at, out, skip)
+  | otherwise =
+    case V.get ts i of
       Just (Word w loc) ->
         case (V.get ts (i + 1), prodFor to sort w) of
           (Just (Group Brace inner g), Just (s, p)) ->
@@ -1382,7 +1396,9 @@ isRequired f =
 
 -- Field `f` of typed node `y`, read.
 fieldOfY : Field -> String
-fieldOfY f = if fieldAccessor f == "" then "y" else "(${fieldAccessor f} y)"
+fieldOfY f
+  | fieldAccessor f == "" = "y"
+  | otherwise = "(${fieldAccessor f} y)"
 
 -- A typed child as the tree's node: what a sort's function takes.
 @terminating
@@ -1413,7 +1429,9 @@ sortFnOf pass m =
     Nothing -> "${pass}${m}"
 
 tokOf : String -> String
-tokOf pass = if S.contains " " pass then "LinguaW.kept" else "LinguaR.text"
+tokOf pass
+  | S.contains " " pass = "LinguaW.kept"
+  | otherwise = "LinguaR.text"
 
 -- A field a case names, bound: translated, `raw` (the child as the tree has
 -- it), or `later` (a function from a context to the child translated in it).
@@ -1652,14 +1670,14 @@ treeNodes l =
 -- inside another -- every kind of that sort.
 @terminating
 kindsOfProd : Lang -> Prod -> Vector String
-kindsOfProd l p =
-  if innerEnum p
-    then (case findSort l (prodName p) of
+kindsOfProd l p
+  | innerEnum p =
+    case findSort l (prodName p) of
       Just s ->
         V.concatMap (\(q : Prod) ->
           if prodName q == prodName p then V.empty else kindsOfProd l q) (sortProds s)
-      Nothing -> V.empty)
-    else V.singleton "${langName l}.Node${prodName p}"
+      Nothing -> V.empty
+  | otherwise = V.singleton "${langName l}.Node${prodName p}"
 
 kindsOfSort : Lang -> String -> Vector String
 kindsOfSort l s =
@@ -1679,8 +1697,9 @@ isTokenTy : Ty -> Bool
 isTokenTy t = sortOfTy t == ""
 
 anyOf : String -> Vector String -> String
-anyOf v ks =
-  if V.isEmpty ks then "False" else Gen.joinV " or " (V.map (\(k : String) -> "${v} == ${k}") ks)
+anyOf v ks
+  | V.isEmpty ks = "False"
+  | otherwise = Gen.joinV " or " (V.map (\(k : String) -> "${v} == ${k}") ks)
 
 treeLangCode : Lang -> String
 treeLangCode l =

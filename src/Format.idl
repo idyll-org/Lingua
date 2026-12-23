@@ -215,7 +215,9 @@ within (Style.Style u w n tr r t) width = Style.Style u (max 0 width) n tr r t
 -- with a width of 0 -- every line set in, and broken where it was.
 @pub
 formatWithin : {k : Type} -> Style k -> Int -> Green k -> String
-formatWithin st width g = if width > 0 then layout (within st width) g else reindent (within st 0) g
+formatWithin st width g
+  | width > 0 = layout (within st width) g
+  | otherwise = reindent (within st 0) g
 
 -- What an error node's kind is called, whatever the grammar: every grammar
 -- Lingua writes has one.
@@ -308,8 +310,9 @@ fits st kinds kids j =
 
 @terminating
 lastFitting : {k : Type} -> Style k -> Vector String -> Vector (Syntax k) -> Int -> Int
-lastFitting st kinds kids j =
-  if fits st kinds kids (j + 1) then lastFitting st kinds kids (j + 1) else j
+lastFitting st kinds kids j
+  | fits st kinds kids (j + 1) = lastFitting st kinds kids (j + 1)
+  | otherwise = j
 
 @terminating
 spanStep : Int -> (Vector (Int, Int, Int), Int) -> Elem -> (Vector (Int, Int, Int), Int)
@@ -357,10 +360,10 @@ regionWidth : Region -> Int
 regionWidth (Region.Region a b o w) = w
 
 placeOf : {k : Type} -> Syntax k -> Vector (Syntax k) -> (Int, Int) -> (Int, Int)
-placeOf s kids r =
-  if present r
-    then (fst (R.textRange (V.getOr s kids (fst r))), snd (R.textRange (V.getOr s kids (snd r))))
-    else absent
+placeOf s kids r
+  | present r =
+    (fst (R.textRange (V.getOr s kids (fst r))), snd (R.textRange (V.getOr s kids (snd r))))
+  | otherwise = absent
 
 spanPart
    : {k : Type}
@@ -398,10 +401,10 @@ ruledAt
   -> Green k
   -> Int
   -> Vector (Int, Int, Vector ((Int, Int), Bool, Int))
-ruledAt st g i =
-  if G.isTokenAt g i
-    then V.empty
-    else let
+ruledAt st g i
+  | G.isTokenAt g i = V.empty
+  | otherwise =
+    let
       s = Syntax g i
     in case HashMap.lookup (kindName st s) (rulesOf st) of
       Nothing -> V.empty
@@ -421,15 +424,19 @@ ruled : {k : Type} -> Style k -> Green k -> Vector (Int, Int, Vector ((Int, Int)
 ruled st g = V.concatMap (\(i : Int) -> ruledAt st g i) (V.range 0 (G.slots g))
 
 partRegion : Int -> ((Int, Int), Bool, Int) -> Vector Region
-partRegion from (r, later, width) =
-  if present r then V.singleton (Region.Region (fst r) (snd r) from width) else V.empty
+partRegion from (r, later, width)
+  | present r = V.singleton (Region.Region (fst r) (snd r) from width)
+  | otherwise = V.empty
 
 nodeRegions : (Int, Int, Vector ((Int, Int), Bool, Int)) -> Vector Region
 nodeRegions (from, to, parts) =
   V.concatMap (\(p : ((Int, Int), Bool, Int)) -> partRegion from p) parts
 
 compareInts : Int -> Int -> Ordering
-compareInts x y = if x < y then Less else if x > y then Greater else Equal
+compareInts x y
+  | x < y = Less
+  | x > y = Greater
+  | otherwise = Equal
 
 -- Every indented part that is there, in the order they start.
 regions : {k : Type} -> Style k -> Green k -> Vector Region
@@ -451,10 +458,10 @@ lineOf starts at = searchLine starts at 0 (V.len starts - 1)
 
 @terminating
 searchLine : Vector Int -> Int -> Int -> Int -> Int
-searchLine starts at lo hi =
-  if lo >= hi
-    then lo
-    else let
+searchLine starts at lo hi
+  | lo >= hi = lo
+  | otherwise =
+    let
       mid = (lo + hi + 1) / 2
     in if V.getOr 0 starts mid <= at
       then searchLine starts at mid hi
@@ -463,8 +470,9 @@ searchLine starts at lo hi =
 -- Where a line's first character that is not a space or a tab is.
 @terminating
 pastBlanks : String -> Int -> Int -> Int
-pastBlanks t i stop =
-  if i < stop and (byteOf t i == 32 or byteOf t i == 9) then pastBlanks t (i + 1) stop else i
+pastBlanks t i stop
+  | i < stop and (byteOf t i == 32 or byteOf t i == 9) = pastBlanks t (i + 1) stop
+  | otherwise = i
 
 levelStep : Vector Int -> Vector (Int, Int) -> Region -> Vector (Int, Int)
 levelStep starts seen r =
@@ -557,23 +565,22 @@ startingBy all i at =
 -- Whether a line starting at `from` starts inside a token that began before
 -- it, and is not blank space: a string or a comment that runs over lines.
 insideToken : {k : Type} -> Green k -> Int -> Bool
-insideToken g from =
-  if from == 0
-    then False
-    else case R.tokenAt from (R.root g) of
+insideToken g from
+  | from == 0 = False
+  | otherwise =
+    case R.tokenAt from (R.root g) of
       Just tok ->
         fst (R.textRange tok) < from and not (S.isEmpty (S.trim (S.slice (G.text g) (fst (R.textRange tok)) from)))
       Nothing -> False
 
 openPart : Int -> Int -> Int -> ((Int, Int), Bool, Int) -> Vector Region
-openPart last from to (r, later, width) =
-  -- There, and running to the end; or not there, with nothing after it, in
-  -- a node that runs to the end.
-  if present r
-    then (if snd r >= last then V.singleton (Region.Region (fst r) (snd r) from width) else V.empty)
-    else if to >= last and not later
-      then V.singleton (Region.Region last last from width)
-      else V.empty
+openPart last from to (r, later, width) -- There, and running to the end; or not there, with nothing after it, in
+-- a node that runs to the end.
+
+  | present r =
+    if snd r >= last then V.singleton (Region.Region (fst r) (snd r) from width) else V.empty
+  | to >= last and not later = V.singleton (Region.Region last last from width)
+  | otherwise = V.empty
 
 openNode : Int -> (Int, Int, Vector ((Int, Int), Bool, Int)) -> Vector Region
 openNode last (from, to, parts) =
@@ -612,7 +619,9 @@ lastEnd st g =
 data Item = Parting Int Int | Written Int (Doc ()) Int Int
 
 blankLine : String -> String
-blankLine l = if S.isEmpty (S.trim l) then "" else l
+blankLine l
+  | S.isEmpty (S.trim l) = ""
+  | otherwise = l
 
 -- The tree's text laid out within the formatter's width: each node with a
 -- rule on one line if it fits, and broken where its rule says if not.
@@ -633,16 +642,19 @@ layout sty g =
 
 @terminating
 docOf : {k : Type} -> Style k -> Syntax k -> Doc ()
-docOf st s =
-  if R.isTokenOf s
-    then PP.text (R.text s)
-    else case HashMap.lookup (kindName st s) (rulesOf st) of
+docOf st s
+  | R.isTokenOf s = PP.text (R.text s)
+  | otherwise =
+    case HashMap.lookup (kindName st s) (rulesOf st) of
       Just elems -> ruledDoc st s elems
       Nothing -> writtenDoc st s
 
 -- How many breaks a parting is: none, one, or -- a blank line -- two.
 breaksOf : Int -> Int
-breaksOf strength = if strength >= blanking then 2 else if strength >= breaking then 1 else 0
+breaksOf strength
+  | strength >= blanking = 2
+  | strength >= breaking = 1
+  | otherwise = 0
 
 -- A node no rule is for, as it was written: its tokens and children in turn,
 -- a break where there was one -- and a blank line where there was -- and the
@@ -814,13 +826,17 @@ indentOfLine t at =
 
 @terminating
 lineStartBefore : String -> Int -> Int
-lineStartBefore t at =
-  if at <= 0 then 0 else if byteOf t (at - 1) == 10 then at else lineStartBefore t (at - 1)
+lineStartBefore t at
+  | at <= 0 = 0
+  | byteOf t (at - 1) == 10 = at
+  | otherwise = lineStartBefore t (at - 1)
 
 -- `doc` and `n` breaks after it.
 @terminating
 breaksAfter : Doc () -> Int -> Doc ()
-breaksAfter doc n = if n <= 0 then doc else breaksAfter (PP.append doc PP.hardline) (n - 1)
+breaksAfter doc n
+  | n <= 0 = doc
+  | otherwise = breaksAfter (PP.append doc PP.hardline) (n - 1)
 
 -- `d` as a group that goes on one line only where that line is `n` columns
 -- at most from where it starts, however much room there is: what reads as a
@@ -841,8 +857,9 @@ isNoGroup e =
 -- A rule's items as one document: a group, unless the rule says `nogroup`.
 @terminating
 asRule : {k : Type} -> Style k -> Vector Elem -> Vector Item -> Doc ()
-asRule st elems items =
-  if V.any isNoGroup elems then assemble st items else PP.group (assemble st items)
+asRule st elems items
+  | V.any isNoGroup elems = assemble st items
+  | otherwise = PP.group (assemble st items)
 
 -- A node as its rule lays it out: a group of what the rule names, each child
 -- laid out in turn, with a space between two things nothing parts.
@@ -1022,10 +1039,10 @@ leafItems
   -> Int
   -> (Int, Int)
   -> (Vector Item, Int, Int)
-leafItems st all places kids level out at done r =
-  if not (present r)
-    then (out, at + 1, done)
-    else (V.concat (V.fromList #[
+leafItems st all places kids level out at done r
+  | not (present r) = (out, at + 1, done)
+  | otherwise =
+    (V.concat (V.fromList #[
       out,
       V.concatMap (\(j : Int) -> kidItem st all places kids level j) (V.range (done + 1) (fst r)),
       V.concatMap (\(j : Int) ->
@@ -1317,14 +1334,15 @@ itemCloses i =
 
 -- A break is set in as what follows it is, so the two are nested together.
 assembleStep : Assembling -> Item -> Assembling
-assembleStep acc item =
-  if isParting item
-    then Assembling.Assembling
+assembleStep acc item
+  | isParting item =
+    Assembling.Assembling
       (asDoc acc)
       (max (asPending acc) (strengthOf item))
       (itemAt item)
       (asClosed acc)
-    else Assembling.Assembling
+  | otherwise =
+    Assembling.Assembling
       (PP.append (asDoc acc) (PP.nest (itemAt item) (PP.append (sepOf (asPending acc) (asClosed acc) (itemOpens item)) (itemDoc item))))
       (0 - 1)
       0
@@ -1348,19 +1366,16 @@ assemble st items =
 -- A parting, where what is beside it begins or ends with one of its own,
 -- `beside`: only what the parting asks for that that does not.
 besides : Int -> Int -> Doc ()
-besides pending beside =
-  if beside < 0
-    then partingDoc pending
-    else if pending <= beside
-      then PP.nil
-      else if pending >= blanking and beside >= breaking then PP.hardline else partingDoc pending
+besides pending beside
+  | beside < 0 = partingDoc pending
+  | pending <= beside = PP.nil
+  | pending >= blanking and beside >= breaking = PP.hardline
+  | otherwise = partingDoc pending
 
 partingDoc : Int -> Doc ()
-partingDoc strength =
-  if strength == tightly
-    then PP.nil
-    else if strength == cutting
-      then PP.line_
-      else if strength == lining
-        then PP.line
-        else if strength == breaking then PP.hardline else PP.append PP.hardline PP.hardline
+partingDoc strength
+  | strength == tightly = PP.nil
+  | strength == cutting = PP.line_
+  | strength == lining = PP.line
+  | strength == breaking = PP.hardline
+  | otherwise = PP.append PP.hardline PP.hardline

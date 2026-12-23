@@ -217,11 +217,14 @@ quoted : String -> String
 quoted s = "\"${s}\""
 
 readerOf : McpParam -> String
-readerOf (McpParam _ optional ty) =
-  if optional then "maybe${fst ty}Arg" else "${S.toLower (fst ty)}Arg"
+readerOf (McpParam _ optional ty)
+  | optional = "maybe${fst ty}Arg"
+  | otherwise = "${S.toLower (fst ty)}Arg"
 
 argType : McpParam -> String
-argType (McpParam _ optional ty) = if optional then "(Maybe ${fst ty})" else fst ty
+argType (McpParam _ optional ty)
+  | optional = "(Maybe ${fst ty})"
+  | otherwise = fst ty
 
 schemaTy : McpParam -> String
 schemaTy (McpParam _ _ ty) =

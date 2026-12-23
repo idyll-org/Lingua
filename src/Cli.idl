@@ -278,10 +278,9 @@ unnamedOf s = case wholeOf s of Whole.Whole fs d v u -> u
 -- The commands that can be written: all of them, but one run only when
 -- none is.
 namedOf : Spec -> Vector Command
-namedOf s =
-  if unnamedOf s
-    then V.filter (\(c : Command) -> commandName c != givenNoneOf s) (commandsOf s)
-    else commandsOf s
+namedOf s
+  | unnamedOf s = V.filter (\(c : Command) -> commandName c != givenNoneOf s) (commandsOf s)
+  | otherwise = commandsOf s
 
 @pub
 findCommand : Spec -> String -> Maybe Command
@@ -436,9 +435,9 @@ nowGiven n vals = set "" (Value.List (V.pushBack (listOf (valueOf "" vals)) (Val
 -- was -- `--name=value`, `-nvalue`. Nothing, for an argument that is no flag:
 -- a `-` alone, or before a digit.
 flagIn : Command -> String -> Maybe (String, Maybe Arg, Maybe String)
-flagIn c a =
-  if S.startsWith "--" a
-    then let
+flagIn c a
+  | S.startsWith "--" a =
+    let
       body = S.drop a 2
       cut = S.indexOf "=" body
       name =
@@ -448,15 +447,15 @@ flagIn c a =
     in Just ("--" ++ name, V.find (\(f : Arg) ->
       longOf f == name or hasText name (aliasesOf f)) (flagsOf c), M.map (\(k : Int) ->
       S.drop body (k + 1)) cut)
-    else if S.byteLength a >= 2 and S.startsWith "-" a and isLetter (M.withDefault 0 (S.byteAt a 1))
-      then let
-        letter = S.slice a 1 2
-        more = S.drop a 2
-      in Just ("-" ++ letter, V.find (\(f : Arg) ->
-        shortOf f == letter) (flagsOf c), if S.isEmpty more
-        then Nothing
-        else Just (if S.startsWith "=" more then S.drop more 1 else more))
-      else Nothing
+  | S.byteLength a >= 2 and S.startsWith "-" a and isLetter (M.withDefault 0 (S.byteAt a 1)) =
+    let
+      letter = S.slice a 1 2
+      more = S.drop a 2
+    in Just ("-" ++ letter, V.find (\(f : Arg) ->
+      shortOf f == letter) (flagsOf c), if S.isEmpty more
+      then Nothing
+      else Just (if S.startsWith "=" more then S.drop more 1 else more))
+  | otherwise = Nothing
 
 isLetter : Int -> Bool
 isLetter b = (b >= 65 and b <= 90) or (b >= 97 and b <= 122)
@@ -827,7 +826,9 @@ usage s =
     else "\nOptions:\n" ++ table options) ++ noneSaid s ++ "\n`" ++ p ++ " help <command>` says what a command takes.\n"
 
 section : String -> Vector (String, String) -> String
-section title rows = if V.isEmpty rows then "" else "\n" ++ title ++ ":\n" ++ table rows
+section title rows
+  | V.isEmpty rows = ""
+  | otherwise = "\n" ++ title ++ ":\n" ++ table rows
 
 -- What a command takes.
 @pub

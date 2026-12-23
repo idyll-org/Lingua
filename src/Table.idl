@@ -51,4 +51,6 @@ filling body =
     revise p k -> \(t : Buf v) -> k () (revised t p)
 
 revised : {v : Type} -> Buf v -> (Int, v) -> Buf v
-revised t (i, y) = if i >= 0 and i < B.len t then B.put t i y else t
+revised t (i, y)
+  | i >= 0 and i < B.len t = B.put t i y
+  | otherwise = t

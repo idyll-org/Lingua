@@ -73,10 +73,10 @@ versionParts core pre bad =
       _ -> Nothing
 
 number : String -> Maybe Int
-number p =
-  if S.isEmpty p or not (V.all (\(c : Char) -> C.isDigit c) (V.fromList (S.chars p)))
-    then Nothing
-    else if S.byteLength p > 1 and S.startsWith "0" p then Nothing else S.toInt p
+number p
+  | S.isEmpty p or not (V.all (\(c : Char) -> C.isDigit c) (V.fromList (S.chars p))) = Nothing
+  | S.byteLength p > 1 and S.startsWith "0" p = Nothing
+  | otherwise = S.toInt p
 
 @pub
 showVersion : Version -> String
@@ -93,7 +93,9 @@ preOf (Version _ _ _ pre) = pre
 
 -- The digit that breaks compatibility: the major, or the minor below 1.0.
 breaking : Version -> (Int, Int)
-breaking (Version a b _ _) = if a > 0 then (a, 0) else (0, b)
+breaking (Version a b _ _)
+  | a > 0 = (a, 0)
+  | otherwise = (0, b)
 
 -- -1, 0 or 1, as `a` is older than, the same as, or newer than `b`. A release
 -- is newer than the pre-releases leading to it.
@@ -111,7 +113,10 @@ compareVersions a b =
       (True, True) -> comparePre (preOf a) (preOf b)
 
 cmpInt : Int -> Int -> Int
-cmpInt x y = if x < y then 0 - 1 else if x > y then 1 else 0
+cmpInt x y
+  | x < y = 0 - 1
+  | x > y = 1
+  | otherwise = 0
 
 cmpTriple : (Int, Int, Int) -> (Int, Int, Int) -> Int
 cmpTriple (a, b, c) (x, y, z) =
@@ -263,48 +268,45 @@ lockOf text =
     lockStep acc (S.trim line)) (V.empty, Nothing, True) (V.fromList (S.lines text)))
 
 lockDone : (Vector Locked, Maybe Locked, Bool) -> Vector Locked
-lockDone (done, current, ok) = if ok then finished done current else V.empty
+lockDone (done, current, ok)
+  | ok = finished done current
+  | otherwise = V.empty
 
 lockStep : (Vector Locked, Maybe Locked, Bool) -> String -> (Vector Locked, Maybe Locked, Bool)
-lockStep (done, current, ok) line =
-  if S.isEmpty line or S.startsWith "#" line
-    then (done, current, ok)
-    else if line == "[[package]]"
-      then (finished done current, Just (Locked "" "" "" "" ""), ok)
-      else case S.indexOf "=" line of
-        Nothing -> (done, current, ok)
-        Just i ->
-          let
-            key = S.trim (S.take line i)
-            value = unquoted (S.drop line (i + 1))
-          in case current of
-            Nothing ->
-              if key == "version" then (done, current, value == "1") else (done, current, ok)
-            Just l -> (done, Just (withField key value l), ok)
+lockStep (done, current, ok) line
+  | S.isEmpty line or S.startsWith "#" line = (done, current, ok)
+  | line == "[[package]]" = (finished done current, Just (Locked "" "" "" "" ""), ok)
+  | otherwise =
+    case S.indexOf "=" line of
+      Nothing -> (done, current, ok)
+      Just i ->
+        let
+          key = S.trim (S.take line i)
+          value = unquoted (S.drop line (i + 1))
+        in case current of
+          Nothing -> if key == "version" then (done, current, value == "1") else (done, current, ok)
+          Just l -> (done, Just (withField key value l), ok)
 
 withField : String -> String -> Locked -> Locked
-withField key value (Locked n s r t v) =
-  if key == "name"
-    then Locked value s r t v
-    else if key == "source"
-      then Locked n value r t v
-      else if key == "rev"
-        then Locked n s value t v
-        else if key == "tree"
-          then Locked n s r value v
-          else if key == "version" then Locked n s r t value else Locked n s r t v
+withField key value (Locked n s r t v)
+  | key == "name" = Locked value s r t v
+  | key == "source" = Locked n value r t v
+  | key == "rev" = Locked n s value t v
+  | key == "tree" = Locked n s r value v
+  | key == "version" = Locked n s r t value
+  | otherwise = Locked n s r t v
 
 finished : Vector Locked -> Maybe Locked -> Vector Locked
-finished done (Just (Locked n s r t v)) =
-  if S.isEmpty n or S.isEmpty r then done else V.pushBack done (Locked n s r t v)
+finished done (Just (Locked n s r t v))
+  | S.isEmpty n or S.isEmpty r = done
+  | otherwise = V.pushBack done (Locked n s r t v)
 finished done Nothing = done
 
 -- Whether `a` sorts before or with `b`: by name, then by source.
 sortsBefore : Locked -> Locked -> Bool
-sortsBefore a b =
-  if lockedName a == lockedName b
-    then S.lessOrEqual (lockedSource a) (lockedSource b)
-    else S.lessThan (lockedName a) (lockedName b)
+sortsBefore a b
+  | lockedName a == lockedName b = S.lessOrEqual (lockedSource a) (lockedSource b)
+  | otherwise = S.lessThan (lockedName a) (lockedName b)
 
 -- A lock file's text: sorted by name and source, so two machines resolving
 -- one graph write the same file. `program` is who writes it, in the header.
@@ -389,8 +391,9 @@ slugOf url =
   in "${safe}-${if h < 0 then 0 - h else h}"
 
 trimEnd : String -> String -> String
-trimEnd s suffix =
-  if S.endsWith suffix s then S.take s (S.byteLength s - S.byteLength suffix) else s
+trimEnd s suffix
+  | S.endsWith suffix s = S.take s (S.byteLength s - S.byteLength suffix)
+  | otherwise = s
 
 -- --- git ---------------------------------------------------------------------
 
@@ -548,39 +551,41 @@ ensureIn
   -> String
   -> Bool
   -> Result String (String, String, String) ! {Process, Fs}
-ensureIn db checkouts url ref pinned offline =
-  if not (S.isEmpty pinned) and not (isCommitId pinned)
-    then Err "the lock file gives `${pinned}` as the commit of `${url}`, which is not a commit id; refusing it"
-    else if not (S.isEmpty pinned) and isDir (Path.join checkouts pinned)
-      then Ok (Path.join checkouts pinned, pinned, M.withDefault "" (okOf (treeOf db pinned)))
-      else if offline
-        then Err "`${url}${if S.isEmpty (written ref) then "" else " (${written ref})"}` is not in the cache, and this build is offline.\nRun it without `offline` once to fetch it."
-        else case fetch db url of
+ensureIn db checkouts url ref pinned offline
+  | not (S.isEmpty pinned) and not (isCommitId pinned) =
+    Err "the lock file gives `${pinned}` as the commit of `${url}`, which is not a commit id; refusing it"
+  | not (S.isEmpty pinned) and isDir (Path.join checkouts pinned) =
+    Ok (Path.join checkouts pinned, pinned, M.withDefault "" (okOf (treeOf db pinned)))
+  | offline =
+    Err "`${url}${if S.isEmpty (written ref) then "" else " (${written ref})"}` is not in the cache, and this build is offline.\nRun it without `offline` once to fetch it."
+  | otherwise =
+    case fetch db url of
+      Err why -> Err why
+      Ok _ ->
+        case foundRev db url ref pinned of
           Err why -> Err why
-          Ok _ ->
-            case foundRev db url ref pinned of
+          Ok rev ->
+            let
+              path = Path.join checkouts rev
+              unpacked = if isDir path then Ok () else unpack db rev path
+            in case unpacked of
               Err why -> Err why
-              Ok rev ->
-                let
-                  path = Path.join checkouts rev
-                  unpacked = if isDir path then Ok () else unpack db rev path
-                in case unpacked of
+              Ok _ ->
+                case treeOf db rev of
+                  Ok tree -> Ok (path, rev, tree)
                   Err why -> Err why
-                  Ok _ ->
-                    case treeOf db rev of
-                      Ok tree -> Ok (path, rev, tree)
-                      Err why -> Err why
 
 -- The commit to check out: what `ref` names, or the pinned one -- unless a
 -- tag now names another.
 foundRev : String -> String -> GitRef -> String -> Result String String ! Process
-foundRev db url ref pinned =
-  if S.isEmpty pinned
-    then (case revParse db (refspec ref) of
+foundRev db url ref pinned
+  | S.isEmpty pinned =
+    case revParse db (refspec ref) of
       Ok r -> Ok r
       Err why ->
-        Err "`${url}` has no ${if S.isEmpty (written ref) then "default branch" else written ref}: ${why}")
-    else case revParse db pinned of
+        Err "`${url}` has no ${if S.isEmpty (written ref) then "default branch" else written ref}: ${why}"
+  | otherwise =
+    case revParse db pinned of
       Err _ ->
         Err "`${url}` has no commit ${pinned}, which the lock file says to use.\nThe history it was on may have been rewritten."
       Ok r ->
@@ -766,7 +771,9 @@ described source =
     Nothing -> trimStart source "git+"
 
 trimStart : String -> String -> String
-trimStart s prefix = if S.startsWith prefix s then S.drop s (S.byteLength prefix) else s
+trimStart s prefix
+  | S.startsWith prefix s = S.drop s (S.byteLength prefix)
+  | otherwise = s
 
 -- Record that `url`'s releases of `v`'s breaking digit resolve to `v`.
 held : Resolver -> String -> Version -> () ! Mut
@@ -797,7 +804,9 @@ releaseFor r name url q =
     Nothing -> newest r name url q
 
 stricter : Req -> Req -> Req
-stricter r s = if compareVersions (least s) (least r) > 0 then s else r
+stricter r s
+  | compareVersions (least s) (least r) > 0 = s
+  | otherwise = r
 
 newest : Resolver -> String -> String -> Req -> Result String (GitRef, String) ! {Process, Fs, Mut}
 newest r name url want =
@@ -890,7 +899,9 @@ movedOne before now =
     Nothing -> V.singleton (lockedName now, "", shown now)
 
 shown : Locked -> String
-shown l = if S.isEmpty (lockedVersion l) then S.take (lockedRev l) 9 else lockedVersion l
+shown l
+  | S.isEmpty (lockedVersion l) = S.take (lockedRev l) 9
+  | otherwise = lockedVersion l
 
 insertMoved
    : Vector (String, String, String)

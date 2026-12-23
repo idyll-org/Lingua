@@ -247,12 +247,16 @@ advance u =
 -- Take the next token if it is a `k`.
 @pub
 eat : {k : Type} -> {auto e : PartialEq k} -> k -> Bool ! State (Parser k)
-eat want = if at want then (let _ = advance {k} () in True) else False
+eat want
+  | at want = let _ = advance {k} () in True
+  | otherwise = False
 
 -- Take a `k`, or say one was expected and take nothing.
 @pub
 expect : {k : Type} -> {auto e : PartialEq k} -> k -> () ! State (Parser k)
-expect want = if eat want then () else let p = cur {k} () in error {k} "expected ${p.pName want}"
+expect want
+  | eat want = ()
+  | otherwise = let p = cur {k} () in error {k} "expected ${p.pName want}"
 
 -- Say what is wrong here, taking nothing.
 @pub
@@ -297,10 +301,10 @@ layEvents d (os, ks, as) msgs = Events d os ks as msgs
 
 @terminating
 mark : Array Int -> Array Int -> Int -> Int -> Array Bool -> Array Bool
-mark ops args i n absorbed =
-  if i >= n
-    then absorbed
-    else let
+mark ops args i n absorbed
+  | i >= n = absorbed
+  | otherwise =
+    let
       fp = if ai ops i == opOpen then ai args i else 0
     in mark ops args (i + 1) n (if fp > 0 then arraySet absorbed (i + fp) True else absorbed)
 
@@ -320,19 +324,18 @@ lay
   -> Array k
   -> Array Int
   -> (Array Int, Array k, Array Int)
-lay ops kinds args absorbed i o n outOps outKinds outArgs =
-  if i >= n
-    then (outOps, outKinds, outArgs)
-    else if arrayGetOr False absorbed i
-      then lay ops kinds args absorbed (i + 1) o n outOps outKinds outArgs
-      else let
-        op = ai ops i
-      in if op == opOpen
-        then let
-          len = chainLength args i 1
-          chained = layChain kinds args i (o + len - 1) outOps outKinds
-        in layNext ops kinds args absorbed (i + 1) (o + len) n chained outArgs
-        else lay ops kinds args absorbed (i + 1) (o + 1) n (arraySet outOps o op) outKinds (arraySet outArgs o (ai args i))
+lay ops kinds args absorbed i o n outOps outKinds outArgs
+  | i >= n = (outOps, outKinds, outArgs)
+  | arrayGetOr False absorbed i = lay ops kinds args absorbed (i + 1) o n outOps outKinds outArgs
+  | otherwise =
+    let
+      op = ai ops i
+    in if op == opOpen
+      then let
+        len = chainLength args i 1
+        chained = layChain kinds args i (o + len - 1) outOps outKinds
+      in layNext ops kinds args absorbed (i + 1) (o + len) n chained outArgs
+      else lay ops kinds args absorbed (i + 1) (o + 1) n (arraySet outOps o op) outKinds (arraySet outArgs o (ai args i))
 
 @terminating
 layNext

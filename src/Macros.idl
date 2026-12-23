@@ -70,12 +70,13 @@ pass ts =
 -- in a call's place starts with a declaration.
 @terminating
 trimmed : String -> String
-trimmed code =
-  if S.startsWith "--" code
-    then (case S.indexOf "\n" code of
+trimmed code
+  | S.startsWith "--" code =
+    case S.indexOf "\n" code of
       Just i -> trimmed (S.drop code (i + 1))
-      Nothing -> "")
-    else if S.startsWith "\n" code then trimmed (S.drop code 1) else code
+      Nothing -> ""
+  | S.startsWith "\n" code = trimmed (S.drop code 1)
+  | otherwise = code
 
 -- --- the languages a call names -------------------------------------------------
 
@@ -158,8 +159,9 @@ laidOut kind ts =
 -- Where a byte of the text was written.
 @pub
 placeOf : (Int, Int) -> Int -> Loc
-placeOf (start, from) b =
-  if start < 0 or b < from then Nowhere else At (start + b - from) (start + b - from + 1)
+placeOf (start, from) b
+  | start < 0 or b < from = Nowhere
+  | otherwise = At (start + b - from) (start + b - from + 1)
 
 @terminating
 firstStart : List TokenTree -> Int
@@ -264,7 +266,6 @@ endAt Nowhere = 0 - 1
 -- already written (a token with no place, or one written longer than it was),
 -- a space after it.
 put : (List String, Int) -> Int -> String -> (List String, Int)
-put (out, cur) at s =
-  if at >= cur
-    then (s :: S.repeat " " (at - cur) :: out, at + S.byteLength s)
-    else (s :: " " :: out, cur + 1 + S.byteLength s)
+put (out, cur) at s
+  | at >= cur = (s :: S.repeat " " (at - cur) :: out, at + S.byteLength s)
+  | otherwise = (s :: " " :: out, cur + 1 + S.byteLength s)

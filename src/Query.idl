@@ -441,8 +441,9 @@ onceSeveral
   -> Vector k
   -> Vector k
   -> Result (QueryError k) (Vector v) ! {Thread, Mut, Div}
-onceSeveral o stack keys =
-  if o.bParallel then onceOnThreads o stack keys else onceInTurn o stack keys
+onceSeveral o stack keys
+  | o.bParallel = onceOnThreads o stack keys
+  | otherwise = onceInTurn o stack keys
 
 -- Each of `keys`, one after another.
 @terminating
@@ -565,10 +566,10 @@ data Look k v
 use Look.*
 
 look : {k v : Type} -> {auto hk : Hash k} -> Live k v -> k -> Look k v ! Stm
-look db key =
-  if T.readTVar db.lHalted
-    then Halted
-    else case kmLookup key (T.readTVar db.lInputs) of
+look db key
+  | T.readTVar db.lHalted = Halted
+  | otherwise =
+    case kmLookup key (T.readTVar db.lInputs) of
       Just held -> Input held
       Nothing -> lookDerived db key
 
@@ -688,10 +689,10 @@ claim
   -> k
   -> Maybe (v, Int)
   -> Result (QueryError k) (v, Int) ! {Thread, Mut, Div}
-claim db ch key old =
-  if V.any (\(a : k) -> a == key) (chainStack ch)
-    then Err (Cycle (V.pushBack (chainStack ch) key))
-    else case T.atomically (\(u : ()) -> taking db ch key old) of
+claim db ch key old
+  | V.any (\(a : k) -> a == key) (chainStack ch) = Err (Cycle (V.pushBack (chainStack ch) key))
+  | otherwise =
+    case T.atomically (\(u : ()) -> taking db ch key old) of
       Waits owner -> waitFor db ch key owner
       Settled -> refresh db ch key
       Took -> run db ch key old
@@ -763,7 +764,9 @@ dropOne x xs =
 
 dropStep : Int -> (Vector Int, Bool) -> Int -> (Vector Int, Bool)
 dropStep x (out, True) y = (V.pushBack out y, True)
-dropStep x (out, False) y = if y == x then (out, True) else (V.pushBack out y, False)
+dropStep x (out, False) y
+  | y == x = (out, True)
+  | otherwise = (V.pushBack out y, False)
 
 -- Whether chain `from` waits, through any number of others, for `to`.
 reaches : HashMap Int (Vector Int) -> Int -> Int -> Bool
@@ -882,7 +885,9 @@ several
   -> Chain k
   -> Vector k
   -> Result (QueryError k) (Vector (v, Int)) ! {Thread, Mut, Div}
-several db ch keys = if db.lParallel then inParallel db ch keys else inTurn db ch keys
+several db ch keys
+  | db.lParallel = inParallel db ch keys
+  | otherwise = inTurn db ch keys
 
 -- Each of `keys`, one after another, in `ch`'s own chain.
 @terminating
@@ -1016,11 +1021,11 @@ slotEntry
   -> k
   -> Entry k v
   -> Vector Json
-slotEntry codec rev inputs slots key (Computed (Memo x _ checked deps)) =
-  if checked == rev
-    then entryOf codec key x (V.map (\(i : k) ->
+slotEntry codec rev inputs slots key (Computed (Memo x _ checked deps))
+  | checked == rev =
+    entryOf codec key x (V.map (\(i : k) ->
       (i, fingerprintOf inputs i)) (inputsRead inputs slots deps))
-    else V.empty
+  | otherwise = V.empty
 slotEntry codec rev inputs slots key (Stored x ins) = entryOf codec key x ins
 slotEntry codec rev inputs slots key (Running _ _) = V.empty
 
@@ -1136,8 +1141,9 @@ restoreLive (Codec ek ev decodeKey decodeValue) db text =
         _ -> Err "not a snapshot: it has no entries"
 
 storeOne : {k v : Type} -> {auto hk : Hash k} -> Live k v -> (k, v, Vector (k, Int)) -> () ! Stm
-storeOne db (kk, x, ins) =
-  if kmMember kk (T.readTVar db.lSlots) then () else put db kk (Stored x ins)
+storeOne db (kk, x, ins)
+  | kmMember kk (T.readTVar db.lSlots) = ()
+  | otherwise = put db kk (Stored x ins)
 
 storedOf
    : {k v : Type}
@@ -1266,12 +1272,12 @@ use Untag.*
 
 @pub
 untag : Datum -> Untag
-untag (Datum.Tag q xs) =
-  if V.len xs == 1
-    then (case V.get xs 0 of
+untag (Datum.Tag q xs)
+  | V.len xs == 1 =
+    case V.get xs 0 of
       Just x -> Tagged q x
-      Nothing -> Untagged)
-    else Untagged
+      Nothing -> Untagged
+  | otherwise = Untagged
 untag _ = Untagged
 
 -- A `Datum` read back as `wrap` of the value it is.
@@ -1305,9 +1311,9 @@ loadFrom
   -> Db k v
   -> String
   -> Result String Int ! {Thread, Div, Fs}
-loadFrom codec db path =
-  if not (exists path)
-    then Ok 0
-    else case readToString path of
+loadFrom codec db path
+  | not (exists path) = Ok 0
+  | otherwise =
+    case readToString path of
       Ok text -> restore codec db text
       Err e -> Err e

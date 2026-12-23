@@ -303,7 +303,9 @@ hasName t acc = V.any (\(x : String) -> x == t) acc
 
 @terminating
 quotedIn : Rule -> Vector String -> Vector String
-quotedIn (Rule.Tok t _) acc = if t == wholeMark or hasName t acc then acc else V.pushBack acc t
+quotedIn (Rule.Tok t _) acc
+  | t == wholeMark or hasName t acc = acc
+  | otherwise = V.pushBack acc t
 quotedIn (Rule.Ref _ _) acc = acc
 quotedIn (Rule.Label _ _ x) acc = quotedIn x acc
 quotedIn (Rule.Opt x) acc = quotedIn x acc
@@ -346,8 +348,9 @@ namesOf toks bits = V.filter (\(t : String) -> hasBit toks bits t) toks.tNames
 -- What `r` can begin with, and whether it can be nothing.
 @terminating
 firstOf : Tokens -> HashMap String (Vector Int, Bool) -> Rule -> (Vector Int, Bool)
-firstOf toks fs (Rule.Tok t _) =
-  if t == wholeMark then (noBits toks, True) else (bitOf toks t, False)
+firstOf toks fs (Rule.Tok t _)
+  | t == wholeMark = (noBits toks, True)
+  | otherwise = (bitOf toks t, False)
 firstOf toks fs (Rule.Ref n _) = H.getOr (noBits toks, False) n fs
 firstOf toks fs (Rule.Label _ _ x) = firstOf toks fs x
 firstOf toks fs (Rule.Opt x) = (fst (firstOf toks fs x), True)
@@ -534,10 +537,10 @@ couldBegin g (Just ws) n =
 -- it was already ending, which is only part of the answer.
 @terminating
 ended : Grammar -> Maybe (Vector Int) -> Int -> String -> Vector String -> Vector Item ! State Cells
-ended g want alt owner seen =
-  if owner == g.gRoot
-    then V.singleton (Item alt endOfInput Nil owner)
-    else case H.lookup owner (endsNow ()) of
+ended g want alt owner seen
+  | owner == g.gRoot = V.singleton (Item alt endOfInput Nil owner)
+  | otherwise =
+    case H.lookup owner (endsNow ()) of
       Just items -> V.map (\(i : Item) -> retag alt i) items
       Nothing ->
         if hasName owner seen
@@ -735,11 +738,11 @@ grouped arms =
     groupArm acc arm) V.empty arms
 
 groupArm : Vector (Vector String, Tree) -> (String, Tree) -> Vector (Vector String, Tree)
-groupArm acc (t, Leaf a) =
-  if V.any (\(g : (Vector String, Tree)) -> snd g == Leaf a) acc
-    then V.map (\(g : (Vector String, Tree)) ->
+groupArm acc (t, Leaf a)
+  | V.any (\(g : (Vector String, Tree)) -> snd g == Leaf a) acc =
+    V.map (\(g : (Vector String, Tree)) ->
       if snd g == Leaf a then (V.pushBack (fst g) t, snd g) else g) acc
-    else V.pushBack acc (V.singleton t, Leaf a)
+  | otherwise = V.pushBack acc (V.singleton t, Leaf a)
 groupArm acc (t, sub) = V.pushBack acc (V.singleton t, sub)
 
 -- The first place `t` cannot decide: the tokens, and the ways they fit.

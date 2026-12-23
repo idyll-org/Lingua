@@ -226,10 +226,9 @@ aPartIsCompiledAgainOnlyIfWhatItWasCompiledFromChanged u =
   ]) "b no longer imports a: two parts where there was one, and what imports them again"
 
 failingPart : Part String String -> Result String String ! Building
-failingPart x =
-  if V.any (\(s : (String, String)) -> fst s == "a") (partSources x)
-    then Err "a is wrong"
-    else Ok "fine"
+failingPart x
+  | V.any (\(s : (String, String)) -> fst s == "a") (partSources x) = Err "a is wrong"
+  | otherwise = Ok "fine"
 
 @test
 aPartThatFailsBlocksWhatImportsItAndTheUnit : () -> () ! Runtime

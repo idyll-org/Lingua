@@ -150,10 +150,10 @@ layAll
   -> Int
   -> Lexing k
   -> Lexing k
-layAll filler isTrivia kinds tokens i at l =
-  if i >= V.len tokens
-    then l
-    else case V.get tokens i of
+layAll filler isTrivia kinds tokens i at l
+  | i >= V.len tokens = l
+  | otherwise =
+    case V.get tokens i of
       Just (from, to, t) ->
         let
           start = if i > 0 then at + 1 else at
@@ -232,31 +232,29 @@ finished root (Lexemes f text lks lends lts lps los loe) b =
 
 -- Each token where its lexeme stands, each node where its tokens do.
 placedOf : {k : Type} -> Lexemes k -> Array Int -> Array Int -> Array Int -> Int -> Int
-placedOf lexemes table zs ss i =
-  if ai zs i == 0
-    then M.withDefault (0 - 1) (M.map (\(j : Int) -> ai table j) (placeOf lexemes (ai ss i)))
-    else 0 - 1
+placedOf lexemes table zs ss i
+  | ai zs i == 0 =
+    M.withDefault (0 - 1) (M.map (\(j : Int) -> ai table j) (placeOf lexemes (ai ss i)))
+  | otherwise = 0 - 1
 
 @terminating
 walk : {k : Type} -> Builder k -> Lexemes k -> Events k -> Int -> Int -> Builder k
-walk b lexemes events i n =
-  if i >= n then b else walk (step b lexemes events i) lexemes events (i + 1) n
+walk b lexemes events i n
+  | i >= n = b
+  | otherwise = walk (step b lexemes events i) lexemes events (i + 1) n
 
 step : {k : Type} -> Builder k -> Lexemes k -> Events k -> Int -> Builder k
-step b lexemes events i =
-  if b.bClosed
-    then b
-    else if isOpenAt events i
-      then openSlot (if b.bDepth > 0 then trivia b lexemes else b) (openKindAt events i)
-      else if isAdvanceAt events i
-        then let
-          t = trivia b lexemes
-        in if t.bCursor < lexemeCount lexemes then take t lexemes else t
-        else if isCloseAt events i
-          then (if b.bDepth <= 1 then closeAll b lexemes else closeTop b)
-          else let
-            t = trivia b lexemes
-          in { t | bErrAt = B.push t.bErrAt t.bOffset, bErrMsg = B.push t.bErrMsg (messageAt events i) }
+step b lexemes events i
+  | b.bClosed = b
+  | isOpenAt events i =
+    openSlot (if b.bDepth > 0 then trivia b lexemes else b) (openKindAt events i)
+  | isAdvanceAt events i =
+    let t = trivia b lexemes in if t.bCursor < lexemeCount lexemes then take t lexemes else t
+  | isCloseAt events i = if b.bDepth <= 1 then closeAll b lexemes else closeTop b
+  | otherwise =
+    let
+      t = trivia b lexemes
+    in { t | bErrAt = B.push t.bErrAt t.bOffset, bErrMsg = B.push t.bErrMsg (messageAt events i) }
 
 lexemeCount : {k : Type} -> Lexemes k -> Int
 lexemeCount (Lexemes _ _ ks _ _ _ _ _) = arrayLen ks
@@ -272,10 +270,10 @@ placeOf (Lexemes _ _ _ ends _ _ _ _) at =
 -- The first lexeme ending after `at` is the one it is in.
 @terminating
 firstEnding : Array Int -> Int -> Int -> Int -> Int
-firstEnding ends at lo hi =
-  if lo >= hi
-    then lo
-    else let
+firstEnding ends at lo hi
+  | lo >= hi = lo
+  | otherwise =
+    let
       mid = (lo + hi) / 2
     in if ai ends mid <= at then firstEnding ends at (mid + 1) hi else firstEnding ends at lo mid
 
@@ -368,8 +366,9 @@ closeAll b lexemes =
 
 @terminating
 remaining : {k : Type} -> Builder k -> Lexemes k -> Builder k
-remaining b lexemes =
-  if b.bCursor < lexemeCount lexemes then remaining (take b lexemes) lexemes else b
+remaining b lexemes
+  | b.bCursor < lexemeCount lexemes = remaining (take b lexemes) lexemes
+  | otherwise = b
 
 -- Whether the token at `r` is on a path that ends in a token `isEnd` holds of,
 -- a segment each side of each separator: `a.b.c!` -- each of `a`, `b` and `c`
@@ -377,7 +376,7 @@ remaining b lexemes =
 @pub
 @terminating
 onPath : (Int -> Bool) -> (Int -> Bool) -> (Int -> Bool) -> Int -> Bool
-onPath isEnd isSep isSeg r =
-  if isEnd (r + 1)
-    then True
-    else if isSep (r + 1) and isSeg (r + 2) then onPath isEnd isSep isSeg (r + 2) else False
+onPath isEnd isSep isSeg r
+  | isEnd (r + 1) = True
+  | isSep (r + 1) and isSeg (r + 2) = onPath isEnd isSep isSeg (r + 2)
+  | otherwise = False

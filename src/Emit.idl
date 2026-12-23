@@ -132,30 +132,35 @@ template text holes =
 -- reader of declarations reads the dots as punctuation).
 @terminating
 dotted : List D.TokenTree -> List D.TokenTree
-dotted (Lingua.Decl.TokenTree.Word a (Lingua.Decl.Loc.At i j) :: Lingua.Decl.TokenTree.Punct "." (Lingua.Decl.Loc.At j2 k) :: Lingua.Decl.TokenTree.Word b (Lingua.Decl.Loc.At k2 l) :: rest) =
-  if j == j2 and k == k2
-    then dotted (Lingua.Decl.TokenTree.Word "${a}.${b}" (Lingua.Decl.Loc.At i l) :: rest)
-    else Lingua.Decl.TokenTree.Word a (Lingua.Decl.Loc.At i j) :: dotted (Lingua.Decl.TokenTree.Punct "." (Lingua.Decl.Loc.At j2 k) :: Lingua.Decl.TokenTree.Word b (Lingua.Decl.Loc.At k2 l) :: rest)
+dotted (Lingua.Decl.TokenTree.Word a (Lingua.Decl.Loc.At i j) :: Lingua.Decl.TokenTree.Punct "." (Lingua.Decl.Loc.At j2 k) :: Lingua.Decl.TokenTree.Word b (Lingua.Decl.Loc.At k2 l) :: rest)
+  | j == j2 and k == k2 =
+    dotted (Lingua.Decl.TokenTree.Word "${a}.${b}" (Lingua.Decl.Loc.At i l) :: rest)
+  | otherwise =
+    Lingua.Decl.TokenTree.Word a (Lingua.Decl.Loc.At i j) :: dotted (Lingua.Decl.TokenTree.Punct "." (Lingua.Decl.Loc.At j2 k) :: Lingua.Decl.TokenTree.Word b (Lingua.Decl.Loc.At k2 l) :: rest)
 dotted (Lingua.Decl.TokenTree.Group d inner at :: rest) =
   Lingua.Decl.TokenTree.Group d (V.fromList (dotted (V.toList inner))) at :: dotted rest
 dotted (t :: rest) = t :: dotted rest
 dotted Nil = Nil
 
 atLeast : Int -> Int -> Int
-atLeast lo n = if n < lo then lo else n
+atLeast lo n
+  | n < lo = lo
+  | otherwise = n
 
 -- Each token at the top that starts a line, but the first, has a `;` before
 -- it: the end of the declaration before.
 @terminating
 declared : String -> List D.TokenTree -> Bool -> List D.TokenTree
 declared text Nil first = Nil
-declared text (t :: rest) first =
-  if not first and startsLine text (D.startOf (D.spanOf t))
-    then Lingua.Decl.TokenTree.Punct ";" Lingua.Decl.Loc.Nowhere :: t :: declared text rest False
-    else t :: declared text rest False
+declared text (t :: rest) first
+  | not first and startsLine text (D.startOf (D.spanOf t)) =
+    Lingua.Decl.TokenTree.Punct ";" Lingua.Decl.Loc.Nowhere :: t :: declared text rest False
+  | otherwise = t :: declared text rest False
 
 not : Bool -> Bool
-not b = if b then False else True
+not b
+  | b = False
+  | otherwise = True
 
 startsLine : String -> Int -> Bool
 startsLine text i = i == 0 or S.byteAt text (i - 1) == Just 10
@@ -190,7 +195,9 @@ charOf s =
 
 holeOf : String -> List (String, List M.TokenTree) -> Maybe (List M.TokenTree)
 holeOf w Nil = Nothing
-holeOf w ((n, ts) :: rest) = if n == w then Just ts else holeOf w rest
+holeOf w ((n, ts) :: rest)
+  | n == w = Just ts
+  | otherwise = holeOf w rest
 
 -- A string's text as written between its quotes, its escapes read.
 @pub
@@ -199,23 +206,22 @@ unescaped s = S.concatAll (unescapedFrom s 0 (S.byteLength s) 0 Nil)
 
 @terminating
 unescapedFrom : String -> Int -> Int -> Int -> List String -> List String
-unescapedFrom s i n from acc =
-  if i >= n
-    then L.reverse (S.slice s from n :: acc)
-    else if S.byteAt s i == Just 92
-      then (let
-        piece = S.slice s from i
-        next = S.slice s (i + 1) (i + 2)
-      in unescapedFrom s (i + 2) n (i + 2) (escapeOf next :: piece :: acc))
-      else unescapedFrom s (i + 1) n from acc
+unescapedFrom s i n from acc
+  | i >= n = L.reverse (S.slice s from n :: acc)
+  | S.byteAt s i == Just 92 =
+    let
+      piece = S.slice s from i
+      next = S.slice s (i + 1) (i + 2)
+    in unescapedFrom s (i + 2) n (i + 2) (escapeOf next :: piece :: acc)
+  | otherwise = unescapedFrom s (i + 1) n from acc
 
 escapeOf : String -> String
-escapeOf c =
-  if c == "n"
-    then "\n"
-    else if c == "t"
-      then "\t"
-      else if c == "r" then "\r" else if c == "0" then charString (charFromCode 0) else c
+escapeOf c
+  | c == "n" = "\n"
+  | c == "t" = "\t"
+  | c == "r" = "\r"
+  | c == "0" = charString (charFromCode 0)
+  | otherwise = c
 
 -- A name as a token a macro makes up.
 @pub

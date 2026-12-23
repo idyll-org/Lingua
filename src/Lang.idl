@@ -470,7 +470,9 @@ listFrom (LangTables _ _ _ _ xs) at =
 -- The slot of the `Maybe` that starts at slot `at`, if it has one.
 @pub
 maybeFrom : LangTables -> Int -> Maybe Int
-maybeFrom (LangTables _ _ _ _ xs) at = if vi xs at == 0 then Nothing else Just (vi xs (at + 1))
+maybeFrom (LangTables _ _ _ _ xs) at
+  | vi xs at == 0 = Nothing
+  | otherwise = Just (vi xs (at + 1))
 
 -- Reading a program being written.
 
@@ -623,7 +625,7 @@ tableRows (LangTables a b c d e) = V.fromList #[a, b, c, d, e]
 
 @pub
 tablesOfRows : Vector (Vector Int) -> Maybe LangTables
-tablesOfRows rs =
-  if V.len rs == 5
-    then Just (LangTables (V.getOr V.empty rs 0) (V.getOr V.empty rs 1) (V.getOr V.empty rs 2) (V.getOr V.empty rs 3) (V.getOr V.empty rs 4))
-    else Nothing
+tablesOfRows rs
+  | V.len rs == 5 =
+    Just (LangTables (V.getOr V.empty rs 0) (V.getOr V.empty rs 1) (V.getOr V.empty rs 2) (V.getOr V.empty rs 3) (V.getOr V.empty rs 4))
+  | otherwise = Nothing

@@ -190,8 +190,9 @@ holeOf (LspFeature n f) = ("f_${fst n}", Std.Macro.TokenTree.Word (fst f) (macro
 
 -- `if method == "…" then Just (…)`, for a feature the server has.
 arm : Vector LspFeature -> String -> String -> String -> String
-arm fs f method reply =
-  if has fs f then " else if lingua_method == \"${method}\" then Just (${reply})" else ""
+arm fs f method reply
+  | has fs f = " else if lingua_method == \"${method}\" then Just (${reply})"
+  | otherwise = ""
 
 lspCode : String -> String -> String -> String -> Bool -> Vector LspFeature -> List Piece
 lspCode pub name lang db threaded fs =

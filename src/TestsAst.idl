@@ -21,7 +21,9 @@ sample =
   ]))
 
 num : Syntax String -> Maybe String
-num s = if kindOf s == "Num" then Just (text s) else Nothing
+num s
+  | kindOf s == "Num" = Just (text s)
+  | otherwise = Nothing
 
 textOf : Syntax String -> String
 textOf s = text s

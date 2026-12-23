@@ -44,7 +44,9 @@ hasName : String -> Vector String -> Bool
 hasName x xs = V.any (\(y : String) -> y == x) xs
 
 say : String -> () ! Console
-say said = if S.isEmpty said then () else putStr (said ++ "\n")
+say said
+  | S.isEmpty said = ()
+  | otherwise = putStr (said ++ "\n")
 
 -- What a prompt does besides what its language does: it reads keys and
 -- writes, keeps its history in a file, and keeps cells.
@@ -80,10 +82,10 @@ painted theme text classes =
     (out, at) -> out ++ S.slice text at (S.byteLength text)
 
 paintStep : Theme -> String -> (String, Int) -> (Int, Int, Int) -> (String, Int)
-paintStep theme text (out, at) (from, to, class) =
-  if from < at
-    then (out, at)
-    else let
+paintStep theme text (out, at) (from, to, class)
+  | from < at = (out, at)
+  | otherwise =
+    let
       piece = S.slice text from to
       shown =
         case shownAs theme class of
@@ -416,7 +418,9 @@ helped
 helped commands = helpedWith commands (V.fromList #["help", "quit", "theme"])
 
 helpHead : (String, String, String) -> String
-helpHead (n, a, about) = if S.isEmpty a then ":" ++ n else ":" ++ n ++ " " ++ a
+helpHead (n, a, about)
+  | S.isEmpty a = ":" ++ n
+  | otherwise = ":" ++ n ++ " " ++ a
 
 helpAbout : (String, String, String) -> String
 helpAbout (n, a, about) = about
@@ -464,8 +468,9 @@ nameStart text at = backOver (charsV text) at
 
 @terminating
 backOver : Vector Char -> Int -> Int
-backOver cs i =
-  if i > 0 and isNameChar (V.getOr (C.fromCode 32) cs (i - 1)) then backOver cs (i - 1) else i
+backOver cs i
+  | i > 0 and isNameChar (V.getOr (C.fromCode 32) cs (i - 1)) = backOver cs (i - 1)
+  | otherwise = i
 
 -- The byte character `at` of `text` starts at: what a compiler's features
 -- count in.
@@ -522,10 +527,9 @@ hitSaid (Hit.Hit n what from said insert before) = said
 -- `search` to use for names.
 @pub
 ranked : {a : Type} -> String -> (a -> String) -> Vector a -> Vector a
-ranked query textOf xs =
-  if S.isEmpty (S.trim query)
-    then xs
-    else V.map (\(p : (a, F.Found)) -> fst p) (F.rank query textOf xs)
+ranked query textOf xs
+  | S.isEmpty (S.trim query) = xs
+  | otherwise = V.map (\(p : (a, F.Found)) -> fst p) (F.rank query textOf xs)
 
 declText : (String, String, String) -> String
 declText (n, what, said) = n ++ " " ++ what
@@ -650,10 +654,10 @@ drawnHit b3 about h =
   in if S.isEmpty doing then b7 else D.writeIn b7 about 0 (ah - 1) (D.dimmed D.style) doing
 
 hitDoing : String -> String -> String -> String
-hitDoing n insert before =
-  if not (S.isEmpty before)
-    then "first runs: " ++ before
-    else if insert != n then "puts: " ++ insert else ""
+hitDoing n insert before
+  | not (S.isEmpty before) = "first runs: " ++ before
+  | insert != n = "puts: " ++ insert
+  | otherwise = ""
 
 columnsOr : () -> Int ! Terminal
 columnsOr u = let cols = fst (T.size ()) in if cols > 0 then cols else 80
@@ -813,10 +817,9 @@ replacedName text at n =
 -- a command.
 @pub
 openingKey : String -> Maybe Key
-openingKey opening =
-  if S.startsWith "ctrl-" opening and S.charLength opening == 6
-    then Just (T.ctrl (S.drop opening 5))
-    else Nothing
+openingKey opening
+  | S.startsWith "ctrl-" opening and S.charLength opening == 6 = Just (T.ctrl (S.drop opening 5))
+  | otherwise = Nothing
 
 -- --- pages -------------------------------------------------------------------
 --
@@ -922,37 +925,25 @@ pagesKey p k =
     _ -> Step.Go p
 
 pagesCharacter : Paging -> Int -> Bool -> String -> Step Paging
-pagesCharacter p page ctrl c =
-  if ctrl
-    then (if c == "c" or c == "g"
+pagesCharacter p page ctrl c
+  | ctrl =
+    if c == "c" or c == "g"
       then Step.Close
       else if c == "d"
         then Step.Go (scrolledBy p (page / 2))
-        else if c == "u" then Step.Go (scrolledBy p (0 - page / 2)) else Step.Go p)
-    else if c == "q"
-      then Step.Close
-      else if c == "l"
-        then Step.Go (turnedTo p (p.at + 1))
-        else if c == "h"
-          then Step.Go (turnedTo p (p.at - 1))
-          else if c == "j"
-            then Step.Go (scrolledBy p 1)
-            else if c == "k"
-              then Step.Go (scrolledBy p (0 - 1))
-              else if c == " "
-                then Step.Go (scrolledBy p page)
-                else if c == "g"
-                  then Step.Go (scrolledBy p (0 - V.len (pageLines p)))
-                  else if c == "G"
-                    then Step.Go (scrolledBy p (V.len (pageLines p)))
-                    else let
-                      n =
-                        if S.charLength c == 1
-                          then C.code (V.getOr (C.fromCode 32) (charsV c) 0) - 48
-                          else 0
-                    in if n >= 1 and n <= 9 and n <= V.len p.pages
-                      then Step.Go { p | at = n - 1 }
-                      else Step.Go p
+        else if c == "u" then Step.Go (scrolledBy p (0 - page / 2)) else Step.Go p
+  | c == "q" = Step.Close
+  | c == "l" = Step.Go (turnedTo p (p.at + 1))
+  | c == "h" = Step.Go (turnedTo p (p.at - 1))
+  | c == "j" = Step.Go (scrolledBy p 1)
+  | c == "k" = Step.Go (scrolledBy p (0 - 1))
+  | c == " " = Step.Go (scrolledBy p page)
+  | c == "g" = Step.Go (scrolledBy p (0 - V.len (pageLines p)))
+  | c == "G" = Step.Go (scrolledBy p (V.len (pageLines p)))
+  | otherwise =
+    let
+      n = if S.charLength c == 1 then C.code (V.getOr (C.fromCode 32) (charsV c) 0) - 48 else 0
+    in if n >= 1 and n <= 9 and n <= V.len p.pages then Step.Go { p | at = n - 1 } else Step.Go p
 
 nameSpan : Paging -> D.Style -> Int -> (String, D.Style)
 nameSpan p dim i =
@@ -1005,13 +996,13 @@ shownByCommand
    : {e : Effect}
   -> (() -> Opened e ! {Console, Terminal | e})
   -> Step (Opened e) ! {Console, Terminal | e}
-shownByCommand open =
-  if T.enterRaw ()
-    then let
+shownByCommand open
+  | T.enterRaw () =
+    let
       s = showing (open ())
       u = T.leaveRaw ()
     in s
-    else Step.Close
+  | otherwise = Step.Close
 
 longestPage : Int -> (String, String) -> Int
 longestPage n (name, text) = max n (V.len (linesOf text))
@@ -1020,17 +1011,16 @@ longestPage n (name, text) = max n (V.len (linesOf text))
 -- taller than the terminal has room for below the line, where there is a
 -- terminal -- and elsewhere each written under its name.
 paged : String -> Vector (String, String) -> () ! {Console, Terminal}
-paged title pages =
-  if V.isEmpty pages
-    then ()
-    else if T.enterRaw ()
-      then let
-        room = snd (T.size ())
-        longest = V.foldl longestPage 0 pages
-        rows = max 6 (min ((if room > 0 then room else 24) - 2) (longest + 4))
-        s = showing (pagesPane title pages rows)
-      in T.leaveRaw ()
-      else putStr (pagesText pages ++ "\n")
+paged title pages
+  | V.isEmpty pages = ()
+  | T.enterRaw () =
+    let
+      room = snd (T.size ())
+      longest = V.foldl longestPage 0 pages
+      rows = max 6 (min ((if room > 0 then room else 24) - 2) (longest + 4))
+      s = showing (pagesPane title pages rows)
+    in T.leaveRaw ()
+  | otherwise = putStr (pagesText pages ++ "\n")
 
 -- --- the prompt --------------------------------------------------------------
 
@@ -1393,7 +1383,9 @@ commanded p again text =
 -- The history an entry a command answers is kept in: none, where the
 -- command's own line was kept.
 unkept : {d : Type} -> {e : Effect} -> Prompt d e -> String
-unkept p = if p.pManner.remember then "" else p.pHistory
+unkept p
+  | p.pManner.remember = ""
+  | otherwise = p.pHistory
 
 findMode
    : {e : Effect}
@@ -1587,7 +1579,9 @@ unknownIn db f l = f db l
 -- nothing.
 @pub
 started : String -> () ! Console
-started said = if S.isEmpty said then () else putStr (said ++ "\n")
+started said
+  | S.isEmpty said = ()
+  | otherwise = putStr (said ++ "\n")
 
 -- The editor `editorFor` makes, given the theme's cell and the pending one
 -- last, as `run` gives them.

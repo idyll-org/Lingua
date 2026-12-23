@@ -107,12 +107,10 @@ declOf kept input n pk vt body =
   (Decl input (M.isJust kept) (fst n) (snd n) (fst pk) (snd pk) vt (M.withDefault (0, 0) body), M.isJust body)
 
 checked : (Decl, Bool) -> Parser Decl
-checked (d, bodied) =
-  if isInput d and bodied
-    then failWith "an input is set from outside: it has no `= …`"
-    else if not (isInput d) and not bodied
-      then failWith "a query is what it works out: `= …`"
-      else pure d
+checked (d, bodied)
+  | isInput d and bodied = failWith "an input is set from outside: it has no `= …`"
+  | not (isInput d) and not bodied = failWith "a query is what it works out: `= …`"
+  | otherwise = pure d
 
 -- --- writing -----------------------------------------------------------------
 
@@ -317,10 +315,10 @@ lowerFirst : String -> String
 lowerFirst s = caseFirst "abcdefghijklmnopqrstuvwxyz" 65 90 s
 
 caseFirst : String -> Int -> Int -> String -> String
-caseFirst letters from to s =
-  if S.byteLength s == 0
-    then s
-    else let
+caseFirst letters from to s
+  | S.byteLength s == 0 = s
+  | otherwise =
+    let
       b = M.withDefault 0 (S.byteAt s 0)
     in (if b >= from and b <= to
       then S.slice letters (b - from) (b - from + 1)

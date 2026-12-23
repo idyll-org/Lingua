@@ -658,58 +658,33 @@ scytheTokenSkipped id = id >= 26
 
 -- A token from its number and where it was.
 scytheTokenMake : Int -> String -> Int -> Int -> Token
-scytheTokenMake id input at upto =
-  if id == 0
-    then Token.Whitespace
-    else if id == 1
-      then Token.Comment
-      else if id == 2
-        then Token.Let
-        else if id == 3
-          then Token.Rec
-          else if id == 4
-            then Token.In
-            else if id == 5
-              then Token.Fun
-              else if id == 6
-                then Token.If
-                else if id == 7
-                  then Token.Then
-                  else if id == 8
-                    then Token.Else
-                    else if id == 9
-                      then Token.True
-                      else if id == 10
-                        then Token.False
-                        else if id == 11
-                          then Token.LParen
-                          else if id == 12
-                            then Token.RParen
-                            else if id == 13
-                              then Token.Arrow
-                              else if id == 14
-                                then Token.Equals
-                                else if id == 15
-                                  then Token.EqEq
-                                  else if id == 16
-                                    then Token.Le
-                                    else if id == 17
-                                      then Token.Ge
-                                      else if id == 18
-                                        then Token.Lt
-                                        else if id == 19
-                                          then Token.Gt
-                                          else if id == 20
-                                            then Token.Plus
-                                            else if id == 21
-                                              then Token.Minus
-                                              else if id == 22
-                                                then Token.Star
-                                                else if id == 23
-                                                  then Token.Slash
-                                                  else if id == 24
-                                                    then (Token.Number (stringSlice input at upto))
-                                                    else (Token.Ident (stringSlice input at upto))
+scytheTokenMake id input at upto
+  | id == 0 = Token.Whitespace
+  | id == 1 = Token.Comment
+  | id == 2 = Token.Let
+  | id == 3 = Token.Rec
+  | id == 4 = Token.In
+  | id == 5 = Token.Fun
+  | id == 6 = Token.If
+  | id == 7 = Token.Then
+  | id == 8 = Token.Else
+  | id == 9 = Token.True
+  | id == 10 = Token.False
+  | id == 11 = Token.LParen
+  | id == 12 = Token.RParen
+  | id == 13 = Token.Arrow
+  | id == 14 = Token.Equals
+  | id == 15 = Token.EqEq
+  | id == 16 = Token.Le
+  | id == 17 = Token.Ge
+  | id == 18 = Token.Lt
+  | id == 19 = Token.Gt
+  | id == 20 = Token.Plus
+  | id == 21 = Token.Minus
+  | id == 22 = Token.Star
+  | id == 23 = Token.Slash
+  | id == 24 = Token.Number (stringSlice input at upto)
+  | otherwise = Token.Ident (stringSlice input at upto)
 
 @terminating
 scytheTokenGo
@@ -720,10 +695,10 @@ scytheTokenGo
   -> Int
   -> Vector (Lexed Token)
   -> Result Error (Vector (Lexed Token))
-scytheTokenGo c l input n at sofar =
-  if at >= n
-    then scanned sofar
-    else let
+scytheTokenGo c l input n at sofar
+  | at >= n = scanned sofar
+  | otherwise =
+    let
       r = scytheTokenS0 c l input n at 0
       id = r % 65536 - 1
       upto = r / 65536
@@ -744,10 +719,10 @@ scytheTokenFold
   -> Int
   -> b
   -> Result Error b ! e
-scytheTokenFold f c l input n at acc =
-  if at >= n
-    then scanned acc
-    else let
+scytheTokenFold f c l input n at acc
+  | at >= n = scanned acc
+  | otherwise =
+    let
       r = scytheTokenS0 c l input n at 0
       id = r % 65536 - 1
       upto = r / 65536
@@ -759,10 +734,10 @@ scytheTokenFold f c l input n at acc =
 
 @terminating
 scytheTokenNext : String -> String -> String -> Int -> Int -> Result Error (Maybe (Lexed Token))
-scytheTokenNext c l input n at =
-  if at >= n
-    then ended ()
-    else let
+scytheTokenNext c l input n at
+  | at >= n = ended ()
+  | otherwise =
+    let
       r = scytheTokenS0 c l input n at 0
       id = r % 65536 - 1
       upto = r / 65536
@@ -780,10 +755,10 @@ scytheTokenStream
   -> Int
   -> Int
   -> () ! Yield (Result Error (Lexed Token))
-scytheTokenStream c l input n at =
-  if at >= n
-    then ()
-    else let
+scytheTokenStream c l input n at
+  | at >= n = ()
+  | otherwise =
+    let
       r = scytheTokenS0 c l input n at 0
       id = r % 65536 - 1
       upto = r / 65536
