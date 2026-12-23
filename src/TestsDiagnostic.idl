@@ -54,7 +54,7 @@ aLanguageSurvivesItsTripThroughADatum u =
     l = Lingua.Lang.Lang.Lang
       "Core"
       "File"
-      (vec #[Lingua.Lang.Sort.Sort "Expr" (vec #[Lingua.Lang.Prod.Prod "Lit" (vec #[Lingua.Lang.Field.Field "value" (Lingua.Lang.Ty.TPrim "String") "" False])])])
+      (vec #[Lingua.Lang.Sort.Sort "Expr" (vec #[Lingua.Lang.Prod.Prod "Lit" (vec #[Lingua.Lang.Field.Field "value" (Lingua.Lang.Ty.Prim "String") "" False])])])
       "Core"
       (vec #["s"])
       (Lingua.Lang.Keeping.AsTrees (vec #["TokenInt"]) (vec #["TokenSpace"]) (vec #[Lingua.Lang.TokenField.TokenField "Lit" "value" (vec #["TokenInt"])]))

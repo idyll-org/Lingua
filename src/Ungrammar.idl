@@ -50,14 +50,13 @@ defBody (Def _ _ b) = b
 -- --- the lexer ---------------------------------------------------------------
 
 @pub
-data Piece = LName String Int | LTok String Int | LPunct String Int
+data Piece = Name String Int | Tok String Int | Punct String Int
 
-use Piece.*
 
 lexAt : Piece -> Int
-lexAt (LName _ at) = at
-lexAt (LTok _ at) = at
-lexAt (LPunct _ at) = at
+lexAt (Piece.Name _ at) = at
+lexAt (Piece.Tok _ at) = at
+lexAt (Piece.Punct _ at) = at
 
 byteAt : String -> Int -> Int
 byteAt s i = case S.byteAt s i of
@@ -88,13 +87,13 @@ lexAll s i acc =
         else if isNameByte b
           then (let
             j = nameEnd s i
-          in lexAll s j (V.pushBack acc (LName (S.slice s i j) i)))
+          in lexAll s j (V.pushBack acc (Piece.Name (S.slice s i j) i)))
           else if b == 39
             then (case quotedEnd s (i + 1) "" of
-              Ok (text, j) -> lexAll s j (V.pushBack acc (LTok text i))
+              Ok (text, j) -> lexAll s j (V.pushBack acc (Piece.Tok text i))
               Err e -> Err e)
             else if isPunctByte b
-              then lexAll s (i + 1) (V.pushBack acc (LPunct (S.slice s i (i + 1)) i))
+              then lexAll s (i + 1) (V.pushBack acc (Piece.Punct (S.slice s i (i + 1)) i))
               else Err (i, "`${S.slice s i (i + 1)}` is not ungrammar")
 
 @terminating
@@ -131,11 +130,11 @@ piecesOf ts = V.foldl (\(acc : Result (Int, String) (Vector Piece)) (t : TokenTr
 @terminating
 pieceStep : Result (Int, String) (Vector Piece) -> TokenTree -> Result (Int, String) (Vector Piece)
 pieceStep (Err e) t = Err e
-pieceStep (Ok done) (Word w at) = Ok (V.pushBack done (LName w (startOf at)))
-pieceStep (Ok done) (Str x at) = Ok (V.pushBack done (LTok (unescaped x) (startOf at)))
+pieceStep (Ok done) (Word w at) = Ok (V.pushBack done (Piece.Name w (startOf at)))
+pieceStep (Ok done) (Str x at) = Ok (V.pushBack done (Piece.Tok (unescaped x) (startOf at)))
 pieceStep (Ok done) (Punct p at) = V.foldl (\(r : Result (Int, String) (Vector Piece)) (i : Int) -> punctPiece (startOf at) p r i) (Ok done) (V.range 0 (S.byteLength p))
 pieceStep (Ok done) (Group Paren inner at) = case piecesOf inner of
-  Ok xs -> Ok (V.append (V.pushBack done (LPunct "(" (startOf at))) (V.pushBack xs (LPunct ")" (endOf at - 1))))
+  Ok xs -> Ok (V.append (V.pushBack done (Piece.Punct "(" (startOf at))) (V.pushBack xs (Piece.Punct ")" (endOf at - 1))))
   Err e -> Err e
 pieceStep (Ok done) other = Err (startOf (spanOf other), "not ungrammar: a rule, a string, `|`, `*`, `?`, `:` or `( )`")
 
@@ -145,7 +144,7 @@ punctPiece a p (Ok xs) i =
   let
     c = S.slice p i (i + 1)
   in if c == "=" or c == "|" or c == "*" or c == "?" or c == ":"
-    then Ok (V.pushBack xs (LPunct c (a + i)))
+    then Ok (V.pushBack xs (Piece.Punct c (a + i)))
     else Err (a + i, "`${c}` is not ungrammar")
 
 -- A string's text as written, its escapes read: `\"`, `\\`, `\n`, `\t`.
@@ -190,11 +189,11 @@ parsePieces : Vector Piece -> Int -> Result (Int, String) (Vector Def)
 parsePieces ls stop = defs ls 0 V.empty stop
 
 isPunct : String -> Maybe Piece -> Bool
-isPunct p (Just (LPunct q _)) = p == q
+isPunct p (Just (Piece.Punct q _)) = p == q
 isPunct _ _ = False
 
 isName : Maybe Piece -> Bool
-isName (Just (LName _ _)) = True
+isName (Just (Piece.Name _ _)) = True
 isName _ = False
 
 @terminating
@@ -202,7 +201,7 @@ defs : Vector Piece -> Int -> Vector Def -> Int -> Result (Int, String) (Vector 
 defs ls i acc stop =
   case V.get ls i of
     Nothing -> Ok acc
-    Just (LName n at) -> if isPunct "=" (V.get ls (i + 1))
+    Just (Piece.Name n at) -> if isPunct "=" (V.get ls (i + 1))
       then (case alt ls (i + 2) stop of
         Ok (body, j) -> defs ls j (V.pushBack acc (Def n at body)) stop
         Err e -> Err e)
@@ -244,7 +243,7 @@ seqLoop ls i stop acc =
 atom : Vector Piece -> Int -> Int -> Result (Int, String) (Rule, Int)
 atom ls i stop =
   case V.get ls i of
-    Just (LName l at) -> if isPunct ":" (V.get ls (i + 1))
+    Just (Piece.Name l at) -> if isPunct ":" (V.get ls (i + 1))
       then (case atom ls (i + 2) stop of
         Ok (a, j) -> Ok (Label l at a, j)
         Err e -> Err e)
@@ -262,9 +261,9 @@ based ls i stop =
 base : Vector Piece -> Int -> Int -> Result (Int, String) (Rule, Int)
 base ls i stop =
   case V.get ls i of
-    Just (LName n at) -> Ok (Ref n at, i + 1)
-    Just (LTok t at) -> Ok (Tok t at, i + 1)
-    Just (LPunct p at) -> if p == "("
+    Just (Piece.Name n at) -> Ok (Ref n at, i + 1)
+    Just (Piece.Tok t at) -> Ok (Tok t at, i + 1)
+    Just (Piece.Punct p at) -> if p == "("
       then (case alt ls (i + 1) stop of
         Err e -> Err e
         Ok (inner, j) -> case V.get ls j of
