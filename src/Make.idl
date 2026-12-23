@@ -1267,31 +1267,22 @@ refusingFs why act = handle act () with
   return x -> x
   readToString p k -> k (Err (p ++ " " ++ why))
   readBytes p k -> k (Err (p ++ " " ++ why))
-  writeString p t k -> k (Err (p ++ " " ++ why ++ dropText t))
-  writeBytes p bs k -> k (Err (p ++ " " ++ why ++ dropBytes bs))
-  appendString p t k -> k (Err (p ++ " " ++ why ++ dropText t))
+  writeString p t k -> k (Err (p ++ " " ++ why))
+  writeBytes p bs k -> k (Err (p ++ " " ++ why))
+  appendString p t k -> k (Err (p ++ " " ++ why))
   removeFile p k -> k (Err (p ++ " " ++ why))
   createDir p k -> k (Err (p ++ " " ++ why))
   createDirAll p k -> k (Err (p ++ " " ++ why))
   removeDir p k -> k (Err (p ++ " " ++ why))
   removeDirAll p k -> k (Err (p ++ " " ++ why))
-  rename a b k -> k (Err (a ++ " " ++ why ++ dropText b))
-  copy a b k -> k (Err (a ++ " " ++ why ++ dropText b))
+  rename a b k -> k (Err (a ++ " " ++ why))
+  copy a b k -> k (Err (a ++ " " ++ why))
   listDir p k -> k (Err (p ++ " " ++ why))
   exists p k -> k (if exists p then False else False)
   isFile p k -> k (if isFile p then False else False)
   isDir p k -> k (if isDir p then False else False)
   metadata p k -> k (Err (p ++ " " ++ why))
 
--- A text taken and left out of what is said. It is the prelude's, to be
--- used once, and dropped by nothing: asking whether a file is there by
--- that name uses it, and changes nothing.
-dropText : (t : [1] String) -> String ! Fs
-dropText t = if isFile t then "" else ""
-
--- Bytes taken and left out of what is said, as `dropText` leaves a text.
-dropBytes : (bs : [1] Array UInt8) -> String
-dropBytes bs = let gone = arrayToList bs in ""
 
 heldList : (String -> Bool) -> String -> String -> Result String (List String) ! Fs
 heldList readable why p = if not (readable p) then refused p why

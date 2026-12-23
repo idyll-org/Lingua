@@ -47,9 +47,8 @@ use McpParam.*
 
 -- What a call holds: a setting -- its name and where, and its value -- or a
 -- tool: its name and where, what it does, its parameters and its handler.
-data McpItem = McpSetting (Pair String Loc) String | McpTool (Pair String Loc) String (Vector McpParam) (Pair String Loc)
+data McpItem = Setting (Pair String Loc) String | Tool (Pair String Loc) String (Vector McpParam) (Pair String Loc)
 
-use McpItem.*
 
 comma : {a : Type} -> Parser a -> Parser a
 comma p = thenSkip p (optional (punct ","))
@@ -58,10 +57,10 @@ paramP : Parser McpParam
 paramP = comma (keep named (keep (optional (keyword "Maybe")) (skip (punct ":") (keep named (pure (\(n : (String, Loc)) (m : Maybe Loc) (t : (String, Loc)) -> McpParam n (M.isJust m) t))))))
 
 toolP : Parser McpItem
-toolP = keep ident (skip (punct "=") (keep (map (\(o : Maybe (Vector McpParam)) -> M.withDefault V.empty o) (optional (group Paren (many paramP)))) (keep str (keep named (skip (keyword "tool") (skip (punct "|") (pure (\(n : (String, Loc)) (about : String) (ps : Vector McpParam) (f : (String, Loc)) -> McpTool n about ps f))))))))
+toolP = keep ident (skip (punct "=") (keep (map (\(o : Maybe (Vector McpParam)) -> M.withDefault V.empty o) (optional (group Paren (many paramP)))) (keep str (keep named (skip (keyword "tool") (skip (punct "|") (pure (\(n : (String, Loc)) (about : String) (ps : Vector McpParam) (f : (String, Loc)) -> McpItem.Tool n about ps f))))))))
 
 settingP : Parser McpItem
-settingP = keep str (skip (punct "=") (keep named (skip (punct "|") (pure (\(n : (String, Loc)) (v : String) -> McpSetting n v)))))
+settingP = keep str (skip (punct "=") (keep named (skip (punct "|") (pure (\(n : (String, Loc)) (v : String) -> McpItem.Setting n v)))))
 
 str : Parser String
 str = map (\(s : (String, Loc)) -> fst s) stringLit
@@ -98,27 +97,27 @@ mcp call =
 
 settingsOf : Vector McpItem -> Vector ((String, Loc), String)
 settingsOf items = V.concatMap (\(i : McpItem) -> case i of
-  McpSetting n v -> V.singleton (n, v)
+  McpItem.Setting n v -> V.singleton (n, v)
   _ -> V.empty) items
 
 toolsOf : Vector McpItem -> Vector McpItem
 toolsOf items = V.filter (\(i : McpItem) -> case i of
-  McpTool _ _ _ _ -> True
+  McpItem.Tool _ _ _ _ -> True
   _ -> False) items
 
 toolNameOf : McpItem -> String
 toolNameOf i = case i of
-  McpTool n _ _ _ -> fst n
-  McpSetting n _ -> fst n
+  McpItem.Tool n _ _ _ -> fst n
+  McpItem.Setting n _ -> fst n
 
 toolAt : McpItem -> Loc
 toolAt i = case i of
-  McpTool n _ _ _ -> snd n
-  McpSetting n _ -> snd n
+  McpItem.Tool n _ _ _ -> snd n
+  McpItem.Setting n _ -> snd n
 
 paramsOf : McpItem -> Vector McpParam
 paramsOf i = case i of
-  McpTool _ _ ps _ -> ps
+  McpItem.Tool _ _ ps _ -> ps
   _ -> V.empty
 
 -- A setting there is none of, a parameter of a type a schema has no name
@@ -154,7 +153,7 @@ holesOf call more items =
 
 handlerOf : Maybe McpItem -> List MacroP.TokenTree
 handlerOf t = case t of
-  Just (McpTool _ _ _ f) -> Std.Macro.TokenTree.Word (fst f) (macroLoc (snd f)) :: Nil
+  Just (McpItem.Tool _ _ _ f) -> Std.Macro.TokenTree.Word (fst f) (macroLoc (snd f)) :: Nil
   _ -> Nil
 
 quoted : String -> String
@@ -185,7 +184,7 @@ paramCode p = case p of
 
 aboutOf : McpItem -> String
 aboutOf i = case i of
-  McpTool _ a _ _ -> a
+  McpItem.Tool _ a _ _ -> a
   _ -> ""
 
 mcpCode : String -> String -> String -> String -> Bool -> Vector McpItem -> List Piece
@@ -197,9 +196,9 @@ mcpCode pub name lang db more items =
     about = "${quoted lang} ${quoted (get "version" "0.1.0")} ${quoted (get "instructions" "")}"
     dbTy = "Lingua.Query.Db ${db}Key ${db}Value"
     each = V.range 0 (V.len tools)
-    handlers = V.map (\(i : Int) -> Text "lingua_mcp${name}Tool${showInt i} : ${dbTy} -> Std.Json.Json -> Result String Std.Json.Json ! ${name}Effects\nlingua_mcp${name}Tool${showInt i} lingua_db lingua_args = ${chain (paramsOf (V.getOr (McpSetting ("", Lingua.Decl.Loc.Nowhere) "") tools i)) i 0}") each
+    handlers = V.map (\(i : Int) -> Text "lingua_mcp${name}Tool${showInt i} : ${dbTy} -> Std.Json.Json -> Result String Std.Json.Json ! ${name}Effects\nlingua_mcp${name}Tool${showInt i} lingua_db lingua_args = ${chain (paramsOf (V.getOr (McpItem.Setting ("", Lingua.Decl.Loc.Nowhere) "") tools i)) i 0}") each
     toolList = S.join ", " (V.toList (V.map (\(i : Int) -> (let
-      t = V.getOr (McpSetting ("", Lingua.Decl.Loc.Nowhere) "") tools i
+      t = V.getOr (McpItem.Setting ("", Lingua.Decl.Loc.Nowhere) "") tools i
     in "Lingua.Mcp.tool ${quoted (toolNameOf t)} ${quoted (aboutOf t)} (Std.Collections.Vector.fromList #[${S.join ", " (V.toList (V.map paramCode (paramsOf t)))}]) lingua_mcp${name}Tool${showInt i}")) each))
   in V.toList (V.concat (V.fromList #[
     V.singleton (Text "${pub}effect ${name}Effects = {Thread, Mut, Div $more}\n${pub}effect ${name}Serving = {Console, Thread, Mut, Div $more}"),

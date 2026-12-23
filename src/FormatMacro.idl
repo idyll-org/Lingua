@@ -44,15 +44,13 @@ use Lingua.Lang.Lang.*
 use Lingua.Lang.Sort.*
 use Lingua.Lang.Prod.*
 use Lingua.Lang.Field.*
-use Lingua.Lang.Ty.*
 use Lingua.Lang.Keeping.*
 use Lingua.Lang.TokenField.*
 
 -- An element as it was written: a token, a child's name and where it was
 -- written, what `indent(…)` and the rest enclose, or a parting.
-data Written = WTok String | WName String (MacroP.Loc) | WIndent (List Written) | WIndentBy Int (List Written) | WGroup (List Written) | WGroupWithin Int (List Written) | WAlign (List Written) | WMark String
+data Written = Tok String | Name String (MacroP.Loc) | Indent (List Written) | IndentBy Int (List Written) | Group (List Written) | GroupWithin Int (List Written) | Align (List Written) | Mark String
 
-use Written.*
 
 -- `indent`, `group` and `align` before parentheses -- or `indent` and
 -- `group` before a number and parentheses -- are what they say; anywhere else
@@ -62,14 +60,14 @@ isParting w = w == "tight" or w == "cut" or w == "line" or w == "newline"
 
 @terminating
 writtenOf : List MacroP.TokenTree -> List Written
-writtenOf (Std.Macro.TokenTree.Word "indent" a :: Std.Macro.TokenTree.Group Std.Macro.Delim.Paren inner g :: rest) = WIndent (writtenOf inner) :: writtenOf rest
-writtenOf (Std.Macro.TokenTree.Word "indent" a :: Std.Macro.TokenTree.Num n b :: Std.Macro.TokenTree.Group Std.Macro.Delim.Paren inner g :: rest) = WIndentBy n (writtenOf inner) :: writtenOf rest
-writtenOf (Std.Macro.TokenTree.Word "indent" a :: Std.Macro.TokenTree.Punct "-" m :: Std.Macro.TokenTree.Num n b :: Std.Macro.TokenTree.Group Std.Macro.Delim.Paren inner g :: rest) = WIndentBy (0 - n) (writtenOf inner) :: writtenOf rest
-writtenOf (Std.Macro.TokenTree.Word "group" a :: Std.Macro.TokenTree.Group Std.Macro.Delim.Paren inner g :: rest) = WGroup (writtenOf inner) :: writtenOf rest
-writtenOf (Std.Macro.TokenTree.Word "group" a :: Std.Macro.TokenTree.Num n b :: Std.Macro.TokenTree.Group Std.Macro.Delim.Paren inner g :: rest) = WGroupWithin n (writtenOf inner) :: writtenOf rest
-writtenOf (Std.Macro.TokenTree.Word "align" a :: Std.Macro.TokenTree.Group Std.Macro.Delim.Paren inner g :: rest) = WAlign (writtenOf inner) :: writtenOf rest
-writtenOf (Std.Macro.TokenTree.Str s a :: rest) = WTok s :: writtenOf rest
-writtenOf (Std.Macro.TokenTree.Word w a :: rest) = (if isParting w then WMark w else WName w a) :: writtenOf rest
+writtenOf (Std.Macro.TokenTree.Word "indent" a :: Std.Macro.TokenTree.Group Std.Macro.Delim.Paren inner g :: rest) = Written.Indent (writtenOf inner) :: writtenOf rest
+writtenOf (Std.Macro.TokenTree.Word "indent" a :: Std.Macro.TokenTree.Num n b :: Std.Macro.TokenTree.Group Std.Macro.Delim.Paren inner g :: rest) = Written.IndentBy n (writtenOf inner) :: writtenOf rest
+writtenOf (Std.Macro.TokenTree.Word "indent" a :: Std.Macro.TokenTree.Punct "-" m :: Std.Macro.TokenTree.Num n b :: Std.Macro.TokenTree.Group Std.Macro.Delim.Paren inner g :: rest) = Written.IndentBy (0 - n) (writtenOf inner) :: writtenOf rest
+writtenOf (Std.Macro.TokenTree.Word "group" a :: Std.Macro.TokenTree.Group Std.Macro.Delim.Paren inner g :: rest) = Written.Group (writtenOf inner) :: writtenOf rest
+writtenOf (Std.Macro.TokenTree.Word "group" a :: Std.Macro.TokenTree.Num n b :: Std.Macro.TokenTree.Group Std.Macro.Delim.Paren inner g :: rest) = Written.GroupWithin n (writtenOf inner) :: writtenOf rest
+writtenOf (Std.Macro.TokenTree.Word "align" a :: Std.Macro.TokenTree.Group Std.Macro.Delim.Paren inner g :: rest) = Written.Align (writtenOf inner) :: writtenOf rest
+writtenOf (Std.Macro.TokenTree.Str s a :: rest) = Written.Tok s :: writtenOf rest
+writtenOf (Std.Macro.TokenTree.Word w a :: rest) = (if isParting w then Written.Mark w else Written.Name w a) :: writtenOf rest
 writtenOf (t :: rest) = writtenOf rest
 writtenOf Nil = Nil
 
@@ -128,7 +126,7 @@ prodsOf sorts = V.concatMap (\(s : Sort) -> case s of
 isEnumProd : Vector Sort -> Prod -> Bool
 isEnumProd sorts (Prod n fs) = V.any (\(s : Sort) -> case s of
   Sort m _ -> m == n) sorts and V.len fs == 1 and V.any (\(f : Field) -> case f of
-  Field _ (TSort m) _ _ -> m == n
+  Field _ (Ty.Sort m) _ _ -> m == n
   _ -> False) fs
 
 -- A rule as the data `Style` holds: the node's kind, and its elements.
@@ -164,18 +162,18 @@ eachCode sorts tokenFields rule fs (w :: rest) = case elemCode sorts tokenFields
 @terminating
 elemCode : Vector Sort -> Vector TokenField -> String -> Vector Field -> Written -> Result (MacroP.Loc, String) String
 elemCode sorts tokenFields rule fs w = case w of
-  WTok t -> Ok "Lingua.Format.tok ${quoted t}"
-  WMark m -> Ok "Lingua.Format.${m}"
-  WGroup inner -> wrapped "Lingua.Format.grouped" (elemsCode sorts tokenFields rule fs inner)
-  WGroupWithin n inner -> wrapped "Lingua.Format.groupedWithin ${intCode n}" (elemsCode sorts tokenFields rule fs inner)
-  WAlign inner -> wrapped "Lingua.Format.aligned" (elemsCode sorts tokenFields rule fs inner)
-  WIndent inner -> wrapped "Lingua.Format.indented" (elemsCode sorts tokenFields rule fs inner)
-  WIndentBy n inner -> wrapped "Lingua.Format.indentedBy ${intCode n}" (elemsCode sorts tokenFields rule fs inner)
-  WName n at -> case V.find (\(f : Field) -> fieldName f == n) fs of
+  Written.Tok t -> Ok "Lingua.Format.tok ${quoted t}"
+  Written.Mark m -> Ok "Lingua.Format.${m}"
+  Written.Group inner -> wrapped "Lingua.Format.grouped" (elemsCode sorts tokenFields rule fs inner)
+  Written.GroupWithin n inner -> wrapped "Lingua.Format.groupedWithin ${intCode n}" (elemsCode sorts tokenFields rule fs inner)
+  Written.Align inner -> wrapped "Lingua.Format.aligned" (elemsCode sorts tokenFields rule fs inner)
+  Written.Indent inner -> wrapped "Lingua.Format.indented" (elemsCode sorts tokenFields rule fs inner)
+  Written.IndentBy n inner -> wrapped "Lingua.Format.indentedBy ${intCode n}" (elemsCode sorts tokenFields rule fs inner)
+  Written.Name n at -> case V.find (\(f : Field) -> fieldName f == n) fs of
     Nothing -> Err (at, "${rule} has no child called `${n}`: it has ${S.join ", " (V.toList (V.map (\(f : Field) -> "`${fieldName f}`") fs))} -- and its tokens, each written as it is, in quotes")
     Just (Field _ ty _ token) -> (let
       many = (case ty of
-        TMany _ -> True
+        Ty.Many _ -> True
         _ -> False)
       kinds = if token then V.concatMap (\(tf : TokenField) -> case tf of
         TokenField r f ks -> if r == rule and f == n then V.map displayedKind ks else V.empty) tokenFields else kindsOf sorts (sortOf ty) V.empty
@@ -195,10 +193,10 @@ fieldName (Field m _ _ _) = m
 @terminating
 sortOf : Ty -> String
 sortOf ty = case ty of
-  TSort n -> n
-  TMany t -> sortOf t
-  TOpt t -> sortOf t
-  TPrim _ -> ""
+  Ty.Sort n -> n
+  Ty.Many t -> sortOf t
+  Ty.Opt t -> sortOf t
+  Ty.Prim _ -> ""
 
 -- The rules a child of sort `n` may be a node of: its productions, and those
 -- of each that is a choice of rules itself.

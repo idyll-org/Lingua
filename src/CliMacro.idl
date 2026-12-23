@@ -42,7 +42,6 @@ use Lingua.Emit (fromMacro, templates, failAtByte, Piece)
 use Lingua.Emit.Piece.*
 use Lingua.Pipe (Parser, parseTokens, ident, keyword, punct, stringLit, number, group, named, keep, skip, skipThen, alt, optional, many, some, pure, map, defer, choice)
 use Lingua.Cli (Kind, dashed)
-use Lingua.Cli.Kind.*
 use Lingua.Database (upperFirst, lowerFirst)
 
 -- --- reading -----------------------------------------------------------------
@@ -67,7 +66,7 @@ use Part.*
 
 @terminating
 kindP : () -> Parser Kind
-kindP u = choice (map (\(k : Kind) -> KMany k) (group Bracket (defer kindP)) :: map (\(names : Vector String) -> KChoice names) (group Paren (keep (many (skipThen (punct "|") str)) (keep str (pure (\(first : String) (more : Vector String) -> V.pushFront more first))))) :: skipThen (keyword "Maybe") (map (\(k : Kind) -> KMaybe k) (defer kindP)) :: skipThen (keyword "Option") (map (\(k : Kind) -> KOption k) (defer kindP)) :: map (\(l : Loc) -> KFlag) (keyword "Flag") :: map (\(l : Loc) -> KText) (keyword "String") :: map (\(l : Loc) -> KNum) (keyword "Int") :: Nil)
+kindP u = choice (map (\(k : Kind) -> Kind.Many k) (group Bracket (defer kindP)) :: map (\(names : Vector String) -> Kind.Choice names) (group Paren (keep (many (skipThen (punct "|") str)) (keep str (pure (\(first : String) (more : Vector String) -> V.pushFront more first))))) :: skipThen (keyword "Maybe") (map (\(k : Kind) -> Kind.Maybe k) (defer kindP)) :: skipThen (keyword "Option") (map (\(k : Kind) -> Kind.Option k) (defer kindP)) :: map (\(l : Loc) -> Kind.Flag) (keyword "Flag") :: map (\(l : Loc) -> Kind.Text) (keyword "String") :: map (\(l : Loc) -> Kind.Num) (keyword "Int") :: Nil)
 
 str : Parser String
 str = map (\(s : (String, Loc)) -> fst s) stringLit
@@ -90,7 +89,7 @@ fieldOf n k d h said = Field (fst n) (snd n) (lastIfAfter k said) (M.withDefault
 -- The rest of the arguments, said to be what follows a `--`.
 lastIfAfter : Kind -> Vector (String, String) -> Kind
 lastIfAfter k said = case k of
-  KMany x -> if V.any (\(s : (String, String)) -> fst s == "after") said then KLast x else k
+  Kind.Many x -> if V.any (\(s : (String, String)) -> fst s == "after") said then Kind.Last x else k
   _ -> k
 
 commandP : Parser Declared
@@ -172,24 +171,24 @@ fieldsOf parts (Declared _ _ _ fs sets) = V.append fs (V.concatMap (\(s : (Strin
 
 isFlag : Kind -> Bool
 isFlag k = case k of
-  KFlag -> True
-  KOption x -> True
+  Kind.Flag -> True
+  Kind.Option x -> True
   _ -> False
 
 isLast : Kind -> Bool
 isLast k = case k of
-  KLast x -> True
+  Kind.Last x -> True
   _ -> False
 
 isOptionOfMany : Kind -> Bool
 isOptionOfMany k = case k of
-  KOption (KMany x) -> True
+  Kind.Option (Kind.Many x) -> True
   _ -> False
 
 isOptionOfOne : Kind -> Bool
 isOptionOfOne k = case k of
-  KOption (KMany x) -> False
-  KOption x -> True
+  Kind.Option (Kind.Many x) -> False
+  Kind.Option x -> True
   _ -> False
 
 wrongAt : Loc -> String -> Vector (Loc, String)
@@ -281,9 +280,9 @@ unreachable fs =
 unreachableAt : Vector Field -> Int -> Vector (Loc, String)
 unreachableAt pos i = case (V.get pos i, V.get pos (i + 1)) of
   (Just f, Just g) -> (case (fieldKind f, fieldKind g) of
-    (KMany x, _) -> wrongAt (fieldAt g) "`${fieldName g}` comes after the rest of the arguments, so nothing is left for it"
-    (KMaybe x, KText) -> wrongAt (fieldAt g) "`${fieldName g}` is needed, but comes after one that may be left out"
-    (KMaybe x, KNum) -> wrongAt (fieldAt g) "`${fieldName g}` is needed, but comes after one that may be left out"
+    (Kind.Many x, _) -> wrongAt (fieldAt g) "`${fieldName g}` comes after the rest of the arguments, so nothing is left for it"
+    (Kind.Maybe x, Kind.Text) -> wrongAt (fieldAt g) "`${fieldName g}` is needed, but comes after one that may be left out"
+    (Kind.Maybe x, Kind.Num) -> wrongAt (fieldAt g) "`${fieldName g}` is needed, but comes after one that may be left out"
     _ -> V.empty)
   _ -> V.empty
 
@@ -298,47 +297,47 @@ vecOf xs = "(Std.Collections.Vector.fromList #[${S.join ", " (V.toList xs)}])"
 @terminating
 kindCode : Kind -> String
 kindCode k = case k of
-  KText -> "(Lingua.Cli.kText ())"
-  KNum -> "(Lingua.Cli.kNum ())"
-  KFlag -> "(Lingua.Cli.kFlag ())"
-  KMaybe x -> "(Lingua.Cli.kMaybe ${kindCode x})"
-  KMany x -> "(Lingua.Cli.kMany ${kindCode x})"
-  KOption x -> "(Lingua.Cli.kOption ${kindCode x})"
-  KChoice names -> "(Lingua.Cli.kChoice ${vecOf (V.map quoted names)})"
-  KLast x -> "(Lingua.Cli.kLast ${kindCode x})"
+  Kind.Text -> "(Lingua.Cli.kText ())"
+  Kind.Num -> "(Lingua.Cli.kNum ())"
+  Kind.Flag -> "(Lingua.Cli.kFlag ())"
+  Kind.Maybe x -> "(Lingua.Cli.kMaybe ${kindCode x})"
+  Kind.Many x -> "(Lingua.Cli.kMany ${kindCode x})"
+  Kind.Option x -> "(Lingua.Cli.kOption ${kindCode x})"
+  Kind.Choice names -> "(Lingua.Cli.kChoice ${vecOf (V.map quoted names)})"
+  Kind.Last x -> "(Lingua.Cli.kLast ${kindCode x})"
 
 @terminating
 kindType : Kind -> String
 kindType k = case k of
-  KText -> "String"
-  KNum -> "Int"
-  KFlag -> "Bool"
-  KChoice _ -> "String"
-  KMaybe x -> "(Maybe ${kindType x})"
-  KOption (KMany x) -> "(Std.Collections.Vector.Vector ${kindType x})"
-  KOption x -> "(Maybe ${kindType x})"
-  KMany x -> "(Std.Collections.Vector.Vector ${kindType x})"
-  KLast x -> "(Std.Collections.Vector.Vector ${kindType x})"
+  Kind.Text -> "String"
+  Kind.Num -> "Int"
+  Kind.Flag -> "Bool"
+  Kind.Choice _ -> "String"
+  Kind.Maybe x -> "(Maybe ${kindType x})"
+  Kind.Option (Kind.Many x) -> "(Std.Collections.Vector.Vector ${kindType x})"
+  Kind.Option x -> "(Maybe ${kindType x})"
+  Kind.Many x -> "(Std.Collections.Vector.Vector ${kindType x})"
+  Kind.Last x -> "(Std.Collections.Vector.Vector ${kindType x})"
 
 -- `v`, a `Value`, as what a field of kind `k` holds.
 @terminating
 readBack : Kind -> String -> String
 readBack k v = case k of
-  KText -> "Lingua.Cli.text (${v})"
-  KNum -> "Lingua.Cli.num (${v})"
-  KFlag -> "Lingua.Cli.flag (${v})"
-  KChoice _ -> "Lingua.Cli.text (${v})"
-  KMaybe x -> "Lingua.Cli.maybe (\\(y : Lingua.Cli.Value) -> ${readBack x "y"}) (${v})"
-  KOption (KMany x) -> "Lingua.Cli.many (\\(y : Lingua.Cli.Value) -> ${readBack x "y"}) (${v})"
-  KOption x -> "Lingua.Cli.maybe (\\(y : Lingua.Cli.Value) -> ${readBack x "y"}) (${v})"
-  KMany x -> "Lingua.Cli.many (\\(y : Lingua.Cli.Value) -> ${readBack x "y"}) (${v})"
-  KLast x -> "Lingua.Cli.many (\\(y : Lingua.Cli.Value) -> ${readBack x "y"}) (${v})"
+  Kind.Text -> "Lingua.Cli.text (${v})"
+  Kind.Num -> "Lingua.Cli.num (${v})"
+  Kind.Flag -> "Lingua.Cli.flag (${v})"
+  Kind.Choice _ -> "Lingua.Cli.text (${v})"
+  Kind.Maybe x -> "Lingua.Cli.maybe (\\(y : Lingua.Cli.Value) -> ${readBack x "y"}) (${v})"
+  Kind.Option (Kind.Many x) -> "Lingua.Cli.many (\\(y : Lingua.Cli.Value) -> ${readBack x "y"}) (${v})"
+  Kind.Option x -> "Lingua.Cli.maybe (\\(y : Lingua.Cli.Value) -> ${readBack x "y"}) (${v})"
+  Kind.Many x -> "Lingua.Cli.many (\\(y : Lingua.Cli.Value) -> ${readBack x "y"}) (${v})"
+  Kind.Last x -> "Lingua.Cli.many (\\(y : Lingua.Cli.Value) -> ${readBack x "y"}) (${v})"
 
 -- An option that is something where it is not given holds that, and no
 -- `Maybe`.
 certain : Field -> Maybe Kind
 certain f = case fieldKind f of
-  KOption x -> if has f "default" then Just x else Nothing
+  Kind.Option x -> if has f "default" then Just x else Nothing
   _ -> Nothing
 
 fieldType : Field -> String
