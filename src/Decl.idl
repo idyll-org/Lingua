@@ -194,11 +194,15 @@ readGroup s i b acc =
 
 @terminating
 lineEnd : String -> Int -> Int
-lineEnd s i = if byteAt s i < 0 or byteAt s i == 10 then i else lineEnd s (i + 1)
+lineEnd s i
+  | byteAt s i < 0 or byteAt s i == 10 = i
+  | otherwise = lineEnd s (i + 1)
 
 @terminating
 whileFrom : (Int -> Bool) -> String -> Int -> Int
-whileFrom f s i = if f (byteAt s i) then whileFrom f s (i + 1) else i
+whileFrom f s i
+  | f (byteAt s i) = whileFrom f s (i + 1)
+  | otherwise = i
 
 -- One token that is not a bracket, and the byte after it.
 readOne : String -> Int -> Result (Int, String) (TokenTree, Int)

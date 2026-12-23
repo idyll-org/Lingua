@@ -97,11 +97,16 @@ offsetOf t starts line col =
   in st + snd walked
 
 walkStep : Int -> (Int, Int) -> Char -> (Int, Int)
-walkStep col (u, b) c =
-  if u >= col then (u, b) else (u + (if C.code c >= 65536 then 2 else 1), b + utf8Len (C.code c))
+walkStep col (u, b) c
+  | u >= col = (u, b)
+  | otherwise = (u + (if C.code c >= 65536 then 2 else 1), b + utf8Len (C.code c))
 
 utf8Len : Int -> Int
-utf8Len n = if n < 128 then 1 else if n < 2048 then 2 else if n < 65536 then 3 else 4
+utf8Len n
+  | n < 128 = 1
+  | n < 2048 = 2
+  | n < 65536 = 3
+  | otherwise = 4
 
 posJson : (Int, Int) -> Json
 posJson p = J.jObject (V.fromList #[("line", J.jInt (fst p)), ("character", J.jInt (snd p))])
@@ -183,10 +188,10 @@ withText (Docs f u t next) uri text =
 -- `c:/a b` -- and any other uri as it is.
 @pub
 pathOf : String -> String
-pathOf uri =
-  if not (S.startsWith "file://" uri)
-    then uri
-    else let
+pathOf uri
+  | not (S.startsWith "file://" uri) = uri
+  | otherwise =
+    let
       p = decoded (S.drop uri 7)
       cs = V.fromList (S.chars p)
     in if V.len cs >= 3 and V.getOr ' ' cs 0 == '/' and V.getOr ' ' cs 2 == ':'
@@ -203,10 +208,10 @@ hexAt cs i = M.andThen (\(c : Char) -> C.hexDigitToInt c) (V.get cs i)
 
 @terminating
 decodeGo : Vector Char -> Int -> Vector Int -> Vector Char -> Vector Char
-decodeGo cs i bytes out =
-  if i >= V.len cs
-    then V.append out (utf8 bytes)
-    else case (V.get cs i, hexAt cs (i + 1), hexAt cs (i + 2)) of
+decodeGo cs i bytes out
+  | i >= V.len cs = V.append out (utf8 bytes)
+  | otherwise =
+    case (V.get cs i, hexAt cs (i + 1), hexAt cs (i + 2)) of
       (Just '%', Just a, Just b) -> decodeGo cs (i + 3) (V.pushBack bytes (a * 16 + b)) out
       (Just c, _, _) -> decodeGo cs (i + 1) V.empty (V.pushBack (V.append out (utf8 bytes)) c)
       _ -> out
@@ -217,10 +222,10 @@ utf8 bytes = utf8Go bytes 0 V.empty
 
 @terminating
 utf8Go : Vector Int -> Int -> Vector Char -> Vector Char
-utf8Go bytes i out =
-  if i >= V.len bytes
-    then out
-    else let
+utf8Go bytes i out
+  | i >= V.len bytes = out
+  | otherwise =
+    let
       x = V.getOr 0 bytes i
       b = \(j : Int) -> V.getOr 0 bytes j
     in if x >= 240 and i + 3 < V.len bytes
@@ -283,10 +288,10 @@ hoverReply t (Just (m, what)) =
 -- and none when they are the same.
 @pub
 formatReply : String -> String -> Json
-formatReply t formatted =
-  if formatted == t
-    then J.jArray V.empty
-    else J.jArray (V.singleton (J.jObject (V.fromList #[
+formatReply t formatted
+  | formatted == t = J.jArray V.empty
+  | otherwise =
+    J.jArray (V.singleton (J.jObject (V.fromList #[
       ("range", rangeJson t (lineStarts t) (Meta 0 (S.byteLength t))),
       ("newText", J.jString formatted)
     ])))
@@ -375,14 +380,13 @@ symbolJson t starts (n, k, m) =
   ])
 
 symbolKind : String -> Int
-symbolKind k =
-  if k == "function"
-    then 12
-    else if k == "variable"
-      then 13
-      else if k == "module"
-        then 2
-        else if k == "type" then 5 else if k == "constant" then 14 else 13
+symbolKind k
+  | k == "function" = 12
+  | k == "variable" = 13
+  | k == "module" = 2
+  | k == "type" = 5
+  | k == "constant" = 14
+  | otherwise = 13
 
 -- --- read off the tree -------------------------------------------------------
 
@@ -442,17 +446,15 @@ tokenClass name t =
 -- Every token of `s`, where it is.
 @terminating
 allTokens : {k : Type} -> Syntax k -> Vector (Syntax k)
-allTokens s =
-  if R.isTokenOf s
-    then V.singleton s
-    else V.concatMap (\(c : Syntax k) -> allTokens c) (R.children s)
+allTokens s
+  | R.isTokenOf s = V.singleton s
+  | otherwise = V.concatMap (\(c : Syntax k) -> allTokens c) (R.children s)
 
 @terminating
 allNodes : {k : Type} -> Syntax k -> Vector (Syntax k)
-allNodes s =
-  if R.isTokenOf s
-    then V.empty
-    else V.pushFront (V.concatMap (\(c : Syntax k) -> allNodes c) (R.children s)) s
+allNodes s
+  | R.isTokenOf s = V.empty
+  | otherwise = V.pushFront (V.concatMap (\(c : Syntax k) -> allNodes c) (R.children s)) s
 
 -- The tokens of a tree that are coloured, in order: the bytes each is from
 -- and to, and which of `tokenTypes` it is. What an editor is told, and what
@@ -721,10 +723,14 @@ hasName : Vector String -> String -> Bool
 hasName xs m = V.any (\(x : String) -> x == m) xs
 
 whenHas : Vector String -> String -> List String -> Vector String
-whenHas features f methods = if hasName features f then V.fromList methods else V.empty
+whenHas features f methods
+  | hasName features f = V.fromList methods
+  | otherwise = V.empty
 
 whenFields : Vector String -> String -> Vector (String, Json) -> Vector (String, Json)
-whenFields features f fields = if hasName features f then fields else V.empty
+whenFields features f fields
+  | hasName features f = fields
+  | otherwise = V.empty
 
 overSaid : Vector (String, Json) -> Vector (String, Json) -> Vector (String, Json)
 overSaid said fields =
@@ -832,10 +838,9 @@ use Stage.*
 -- What a request is answered with when the server is in no state to answer
 -- it.
 unready : Stage -> String -> Maybe (Int, String)
-unready Starting method =
-  if method == "initialize"
-    then Nothing
-    else Just (serverNotInitialized, "the server is not yet initialized")
+unready Starting method
+  | method == "initialize" = Nothing
+  | otherwise = Just (serverNotInitialized, "the server is not yet initialized")
 unready Serving method = Nothing
 unready Ending method = Just (invalidRequest, "the server is shutting down")
 
@@ -1019,10 +1024,10 @@ published name docs found =
   V.forEach (\(f : (Int, Vector Diagnostic)) -> publishOne name docs f) found
 
 publishOne : String -> Docs -> (Int, Vector Diagnostic) -> () ! Wire
-publishOne name docs (file, wrong) =
-  if not (isOpen docs file)
-    then ()
-    else let
+publishOne name docs (file, wrong)
+  | not (isOpen docs file) = ()
+  | otherwise =
+    let
       t = textOf docs file
       starts = lineStarts t
     in notify "textDocument/publishDiagnostics" (J.jObject (V.fromList #[

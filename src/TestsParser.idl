@@ -50,7 +50,9 @@ whatIsMissingIsSaidAndNothingIsTaken u =
 
 @terminating
 spin : Int -> Int ! State (Parser String)
-spin n = if at "eof" then n else spin (n + 1)
+spin n
+  | at "eof" = n
+  | otherwise = spin (n + 1)
 
 @test
 aLoopThatStopsMovingIsStopped : () -> () ! Test
@@ -60,10 +62,10 @@ aLoopThatStopsMovingIsStopped u =
 
 @terminating
 spinNodes : Int -> Int ! State (Parser String)
-spinNodes n =
-  if at "eof"
-    then n
-    else let
+spinNodes n
+  | at "eof" = n
+  | otherwise =
+    let
       m = open {String} ()
       _ = close m "node"
     in spinNodes (n + 1)
@@ -76,14 +78,16 @@ openingAndClosingOnTheSpotIsStuckToo u =
 
 @terminating
 peek : Int -> () ! State (Parser String)
-peek i = if i >= 10 then () else (let _ = nth {String} 0 in peek (i + 1))
+peek i
+  | i >= 10 = ()
+  | otherwise = let _ = nth {String} 0 in peek (i + 1)
 
 @terminating
 down : Int -> () ! State (Parser String)
-down n =
-  if n == 0
-    then advance {String} ()
-    else let
+down n
+  | n == 0 = advance {String} ()
+  | otherwise =
+    let
       m = open {String} ()
       _ = down (n - 1)
       _ = peek 0

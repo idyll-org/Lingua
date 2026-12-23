@@ -12,8 +12,9 @@ words : String -> Vector String
 words input = V.concatMap (\(x : (Token, Int, Int)) -> wordOf input x) (raw input)
 
 wordOf : String -> (Token, Int, Int) -> Vector String
-wordOf input (t, from, to) =
-  if t == Token.Space then V.empty else V.singleton (S.slice input from to)
+wordOf input (t, from, to)
+  | t == Token.Space = V.empty
+  | otherwise = V.singleton (S.slice input from to)
 
 errorsIn : String -> Int
 errorsIn input = V.len (snd (parseBlocks input))

@@ -156,7 +156,9 @@ shifted by xs = V.toArray (V.map (\(x : Int) -> x + by) (V.fromArray xs))
 
 -- An origin table for `n` slots: `xs`, or one saying each is where it is.
 origins : Array Int -> Int -> Array Int
-origins xs n = if arrayLen xs == 0 then V.toArray (V.replicate n (0 - 1)) else xs
+origins xs n
+  | arrayLen xs == 0 = V.toArray (V.replicate n (0 - 1))
+  | otherwise = xs
 
 -- The same tree, each kind as `f` says: what a pass from one language's trees
 -- to another's makes of what it keeps.
@@ -187,19 +189,19 @@ isPlacedSlot zs os j = ai zs j == 0 and ai os j >= 0
 
 @terminating
 backFill : Array Int -> Array Int -> Int -> Int -> Array Int -> Array Int
-backFill zs os j next acc =
-  if j < 0
-    then acc
-    else let
+backFill zs os j next acc
+  | j < 0 = acc
+  | otherwise =
+    let
       here = if isPlacedSlot zs os j then j else next
     in backFill zs os (j - 1) here (arraySet acc j here)
 
 @terminating
 forthFill : Array Int -> Array Int -> Int -> Int -> Int -> Array Int -> Array Int
-forthFill zs os j before n acc =
-  if j >= n
-    then acc
-    else let
+forthFill zs os j before n acc
+  | j >= n = acc
+  | otherwise =
+    let
       here = if isPlacedSlot zs os j then j else before
     in forthFill zs os (j + 1) here n (arraySet acc j here)
 
@@ -215,10 +217,10 @@ eachFrom
   -> Array Int
   -> Array Int
   -> (Array Int, Array Int)
-eachFrom zs os oe first last j n froms tos =
-  if j >= n
-    then (froms, tos)
-    else let
+eachFrom zs os oe first last j n froms tos
+  | j >= n = (froms, tos)
+  | otherwise =
+    let
       z = ai zs j
       stop = j + z
       f = if z == 0 then n else ai first (j + 1)
@@ -248,13 +250,17 @@ rootSettled (Green r t ks ss es zs ps os oe) =
 
 @terminating
 upPlaced : Array Int -> Array Int -> Int -> Int -> Int
-upPlaced zs os j n =
-  if j >= n then n else if isPlacedSlot zs os j then j else upPlaced zs os (j + 1) n
+upPlaced zs os j n
+  | j >= n = n
+  | isPlacedSlot zs os j = j
+  | otherwise = upPlaced zs os (j + 1) n
 
 @terminating
 downPlaced : Array Int -> Array Int -> Int -> Int
-downPlaced zs os j =
-  if j < 1 then 0 - 1 else if isPlacedSlot zs os j then j else downPlaced zs os (j - 1)
+downPlaced zs os j
+  | j < 1 = 0 - 1
+  | isPlacedSlot zs os j = j
+  | otherwise = downPlaced zs os (j - 1)
 
 -- --- a slot ------------------------------------------------------------------
 
@@ -279,13 +285,16 @@ endAt (Green _ _ _ _ es _ _ _ _) i = ai es i
 -- Where slot `i` stands: its origin, or where it is.
 @pub
 fromAt : {k : Type} -> Green k -> Int -> Int
-fromAt (Green _ _ _ ss _ _ _ os _) i =
-  if arrayLen os == 0 then ai ss i else let o = ai os i in if o < 0 then ai ss i else o
+fromAt (Green _ _ _ ss _ _ _ os _) i
+  | arrayLen os == 0 = ai ss i
+  | otherwise = let o = ai os i in if o < 0 then ai ss i else o
 
 @pub
 toAt : {k : Type} -> Green k -> Int -> Int
-toAt (Green _ _ _ _ es _ _ os oe) i =
-  if arrayLen os == 0 then ai es i else if ai os i < 0 then ai es i else ai oe i
+toAt (Green _ _ _ _ es _ _ os oe) i
+  | arrayLen os == 0 = ai es i
+  | ai os i < 0 = ai es i
+  | otherwise = ai oe i
 
 -- Whether slot `i` stands somewhere other than where it is.
 @pub
@@ -314,7 +323,9 @@ after (Green _ _ _ _ _ zs _ _ _) i = let z = ai zs i in if z == 0 then i + 1 els
 -- The slot of `i`'s first child; -1 if it has none.
 @pub
 firstChild : {k : Type} -> Green k -> Int -> Int
-firstChild g i = if i + 1 < after g i then i + 1 else 0 - 1
+firstChild g i
+  | i + 1 < after g i = i + 1
+  | otherwise = 0 - 1
 
 -- The slot of the child of `p` after its child `c`; -1 if `c` is the last.
 @pub
@@ -328,7 +339,9 @@ childSlots g i = childFrom g (after g i) (i + 1) V.empty
 
 @terminating
 childFrom : {k : Type} -> Green k -> Int -> Int -> Vector Int -> Vector Int
-childFrom g stop c acc = if c >= stop then acc else childFrom g stop (after g c) (V.pushBack acc c)
+childFrom g stop c acc
+  | c >= stop = acc
+  | otherwise = childFrom g stop (after g c) (V.pushBack acc c)
 
 -- The slots under `i` -- its children, theirs, and so on, not `i` itself --
 -- whose kind `p` holds of, in order.
@@ -338,10 +351,9 @@ slotsWhere p g i = whereFrom p g (after g i) (i + 1) V.empty
 
 @terminating
 whereFrom : {k : Type} -> (k -> Bool) -> Green k -> Int -> Int -> Vector Int -> Vector Int
-whereFrom p g stop r acc =
-  if r >= stop
-    then acc
-    else whereFrom p g stop (r + 1) (if p (kindAt g r) then V.pushBack acc r else acc)
+whereFrom p g stop r acc
+  | r >= stop = acc
+  | otherwise = whereFrom p g stop (r + 1) (if p (kindAt g r) then V.pushBack acc r else acc)
 
 -- How many there are, with no list made of them.
 @pub
@@ -350,8 +362,9 @@ countWhere p g i = countFrom p g (after g i) (i + 1) 0
 
 @terminating
 countFrom : {k : Type} -> (k -> Bool) -> Green k -> Int -> Int -> Int -> Int
-countFrom p g stop r n =
-  if r >= stop then n else countFrom p g stop (r + 1) (if p (kindAt g r) then n + 1 else n)
+countFrom p g stop r n
+  | r >= stop = n
+  | otherwise = countFrom p g stop (r + 1) (if p (kindAt g r) then n + 1 else n)
 
 -- The text of slot `i`.
 @pub

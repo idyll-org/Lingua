@@ -313,10 +313,10 @@ commandProblems parts names groups cs i =
     Nothing -> V.empty
 
 unknownGroup : Vector String -> (String, Loc) -> Vector (Loc, String)
-unknownGroup groups s =
-  if V.any (\(g : String) -> g == fst s) groups
-    then V.empty
-    else wrongAt (snd s) "no options are called `${fst s}`: ${if V.isEmpty groups then "none are declared" else "there are ${S.join ", " (V.toList (V.map (\(g : String) -> "`${g}`") groups))}"}"
+unknownGroup groups s
+  | V.any (\(g : String) -> g == fst s) groups = V.empty
+  | otherwise =
+    wrongAt (snd s) "no options are called `${fst s}`: ${if V.isEmpty groups then "none are declared" else "there are ${S.join ", " (V.toList (V.map (\(g : String) -> "`${g}`") groups))}"}"
 
 -- A field with the name of one before it, or written as one before it is.
 twice : Vector Field -> Vector (Loc, String)
@@ -496,10 +496,9 @@ argsName : String -> Declared -> String
 argsName t c = "${t}${upperFirst (declaredName c)}Args"
 
 ctor : String -> Vector Part -> Declared -> String
-ctor t parts c =
-  if V.isEmpty (held t parts c)
-    then upperFirst (declaredName c)
-    else "${upperFirst (declaredName c)} ${argsName t c}"
+ctor t parts c
+  | V.isEmpty (held t parts c) = upperFirst (declaredName c)
+  | otherwise = "${upperFirst (declaredName c)} ${argsName t c}"
 
 made : String -> Vector Part -> Declared -> String
 made t parts c =

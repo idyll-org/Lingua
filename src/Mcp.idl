@@ -76,7 +76,9 @@ propertyOf : Param -> (String, Json)
 propertyOf (Param n ty _) = (n, J.jObject (V.singleton ("type", J.jString ty)))
 
 requiredOf : Param -> Vector Json
-requiredOf (Param n _ r) = if r then V.singleton (J.jString n) else V.empty
+requiredOf (Param n _ r)
+  | r = V.singleton (J.jString n)
+  | otherwise = V.empty
 
 -- --- what a handler answers ----------------------------------------------------
 
@@ -247,9 +249,9 @@ answerTo
   -> Json
   -> Json
   -> Json ! e
-answerTo name version instructions tools db method params id =
-  if method == "initialize"
-    then result id (J.jObject (V.append
+answerTo name version instructions tools db method params id
+  | method == "initialize" =
+    result id (J.jObject (V.append
       (V.fromList #[
         ("protocolVersion", J.jString (M.withDefault protocolVersion (M.andThen J.asString (J.get "protocolVersion" params)))),
         ("capabilities", J.jObject (V.singleton ("tools", J.jObject (V.singleton ("listChanged", J.jBool False))))),
@@ -261,14 +263,12 @@ answerTo name version instructions tools db method params id =
       (if S.isEmpty instructions
         then V.empty
         else V.singleton ("instructions", J.jString instructions))))
-    else if method == "ping"
-      then result id (J.jObject V.empty)
-      else if method == "tools/list"
-        then result id (J.jObject (V.singleton ("tools", J.jArray (V.map (\(t : Tool d e) ->
-          toolJson t) tools))))
-        else if method == "tools/call"
-          then called tools db params id
-          else failure id (0 - 32601) "no method is called `${method}`"
+  | method == "ping" = result id (J.jObject V.empty)
+  | method == "tools/list" =
+    result id (J.jObject (V.singleton ("tools", J.jArray (V.map (\(t : Tool d e) ->
+      toolJson t) tools))))
+  | method == "tools/call" = called tools db params id
+  | otherwise = failure id (0 - 32601) "no method is called `${method}`"
 
 called : {d : Type} -> Vector (Tool d e) -> d -> Json -> Json -> Json ! e
 called tools db params id =
@@ -322,9 +322,9 @@ told messages server =
   in V.concatMap (\(l : String) -> lineJson l) (V.fromList (S.lines out))
 
 lineJson : String -> Vector Json
-lineJson l =
-  if S.isEmpty (S.trim l)
-    then V.empty
-    else case J.parse l of
+lineJson l
+  | S.isEmpty (S.trim l) = V.empty
+  | otherwise =
+    case J.parse l of
       Ok j -> V.singleton j
       Err _ -> V.empty

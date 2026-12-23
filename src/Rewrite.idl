@@ -260,10 +260,10 @@ writeAll src base cs slot i =
 -- under `parent`, the rest under what they were under.
 @terminating
 copyGo : {k j : Type} -> Origin k j -> Int -> Int -> Int -> Int -> Int -> Bool -> () ! Writes j
-copyGo src base stop shift parent r first =
-  if r >= stop
-    then ()
-    else let
+copyGo src base stop shift parent r first
+  | r >= stop = ()
+  | otherwise =
+    let
       g = src.oTree
       placed = G.isPlaced g
       _ =
@@ -316,18 +316,17 @@ maybe Nothing = V.empty
 -- The source's tokens wholly between bytes `a` and `b`, kept.
 @pub
 tokensIn : {k j : Type} -> Origin k j -> Int -> Int -> Vector (Part j)
-tokensIn src a b =
-  if b <= a
-    then V.empty
-    else let n = arrayLen src.oToks in takeToks src b n (firstTok src a 0 n) V.empty
+tokensIn src a b
+  | b <= a = V.empty
+  | otherwise = let n = arrayLen src.oToks in takeToks src b n (firstTok src a 0 n) V.empty
 
 -- The first token starting at or after `a`.
 @terminating
 firstTok : {k j : Type} -> Origin k j -> Int -> Int -> Int -> Int
-firstTok src a lo hi =
-  if lo >= hi
-    then lo
-    else let
+firstTok src a lo hi
+  | lo >= hi = lo
+  | otherwise =
+    let
       mid = (lo + hi) / 2
     in if startAt src.oTree (ai src.oToks mid) < a
       then firstTok src a (mid + 1) hi
@@ -335,10 +334,10 @@ firstTok src a lo hi =
 
 @terminating
 takeToks : {k j : Type} -> Origin k j -> Int -> Int -> Int -> Vector (Part j) -> Vector (Part j)
-takeToks src b n j acc =
-  if j >= n
-    then acc
-    else let
+takeToks src b n j acc
+  | j >= n = acc
+  | otherwise =
+    let
       i = ai src.oToks j
       g = src.oTree
     in if endAt g i > b
@@ -367,10 +366,10 @@ fillStep
   -> (Vector (Part j), Maybe (Part j))
   -> Part j
   -> (Vector (Part j), Maybe (Part j))
-fillStep src (done, last) c =
-  if isEmpty c
-    then (V.pushBack done c, last)
-    else case last of
+fillStep src (done, last) c
+  | isEmpty c = (V.pushBack done c, last)
+  | otherwise =
+    case last of
       Just before -> (V.pushBack (V.append done (tokensIn src (to before) (from c))) c, Just c)
       Nothing -> (V.pushBack done c, Just c)
 
@@ -383,10 +382,10 @@ isEmpty p = from p < 0
 -- all the node did.
 @pub
 cover : {k j : Type} -> Origin k j -> Int -> Int -> Part j -> Part j
-cover src a b p =
-  if not (isEmpty p) and from p <= a and to p >= b
-    then p
-    else let
+cover src a b p
+  | not (isEmpty p) and from p <= a and to p >= b = p
+  | otherwise =
+    let
       before = tokensIn src a (if isEmpty p then b else from p)
       after = if isEmpty p then V.empty else tokensIn src (to p) b
     in if V.isEmpty before and V.isEmpty after
@@ -417,16 +416,14 @@ isTokenPart src (Made _ _ _ _) = False
 -- kept: its pieces are listed only from the first that changed.
 @pub
 rebuild : {k j : Type} -> Origin k j -> (Syntax k -> Part j ! e) -> Syntax k -> Part j ! e
-rebuild src f (Syntax g i) =
-  if quiet src i
-    then Kept i (startAt g i) (endAt g i)
-    else rebuilt src g i (rebuildGo src f g i (G.firstChild g i) V.empty False)
+rebuild src f (Syntax g i)
+  | quiet src i = Kept i (startAt g i) (endAt g i)
+  | otherwise = rebuilt src g i (rebuildGo src f g i (G.firstChild g i) V.empty False)
 
 rebuilt : {k j : Type} -> Origin k j -> Green k -> Int -> (Vector (Part j), Bool) -> Part j
-rebuilt src g i (pieces, changed) =
-  if changed
-    then Made (src.oConv (kindAt g i)) pieces (startAt g i) (endAt g i)
-    else Kept i (startAt g i) (endAt g i)
+rebuilt src g i (pieces, changed)
+  | changed = Made (src.oConv (kindAt g i)) pieces (startAt g i) (endAt g i)
+  | otherwise = Kept i (startAt g i) (endAt g i)
 
 @terminating
 rebuildGo
@@ -439,10 +436,10 @@ rebuildGo
   -> Vector (Part j)
   -> Bool
   -> (Vector (Part j), Bool) ! e
-rebuildGo src f g i c pieces changed =
-  if c < 0
-    then (pieces, changed)
-    else let
+rebuildGo src f g i c pieces changed
+  | c < 0 = (pieces, changed)
+  | otherwise =
+    let
       p = if isTokenAt g c then Kept c (startAt g c) (endAt g c) else f (Syntax g c)
       next = G.nextSibling g i c
     in if changed
@@ -462,10 +459,10 @@ keptUpTo g i c = keptGo g i c (G.firstChild g i) V.empty
 
 @terminating
 keptGo : {k j : Type} -> Green k -> Int -> Int -> Int -> Vector (Part j) -> Vector (Part j)
-keptGo g i c d acc =
-  if d < 0 or d >= c
-    then acc
-    else keptGo g i c (G.nextSibling g i d) (V.pushBack acc (Kept d (startAt g d) (endAt g d)))
+keptGo g i c d acc
+  | d < 0 or d >= c = acc
+  | otherwise =
+    keptGo g i c (G.nextSibling g i d) (V.pushBack acc (Kept d (startAt g d) (endAt g d)))
 
 -- The fields of a node, read off its children: for each field, whether a
 -- child's kind is one it holds, and whether it holds several. Trivia are
@@ -484,18 +481,20 @@ slotsOf trivia wants (Syntax g i) =
 -- Whether a field after `f` could hold a child of kind `k`.
 @terminating
 later : {k : Type} -> Vector (k -> Bool, Bool) -> Int -> k -> Bool
-later wants f kd =
-  if f >= V.len wants
-    then False
-    else case V.get wants f of
+later wants f kd
+  | f >= V.len wants = False
+  | otherwise =
+    case V.get wants f of
       Just w -> if fst w kd then True else later wants (f + 1) kd
       Nothing -> False
 
 -- The child at or after `c` that is not trivia: -1 if there is none.
 @terminating
 solid : {k : Type} -> (k -> Bool) -> Green k -> Int -> Int -> Int
-solid trivia g i c =
-  if c < 0 then c else if trivia (kindAt g c) then solid trivia g i (G.nextSibling g i c) else c
+solid trivia g i c
+  | c < 0 = c
+  | trivia (kindAt g c) = solid trivia g i (G.nextSibling g i c)
+  | otherwise = c
 
 @terminating
 fieldGo
@@ -541,10 +540,10 @@ takeGo
   -> Int
   -> Vector (Syntax k)
   -> (Vector (Syntax k), Int)
-takeGo trivia wants g i f accepts many c got =
-  if c < 0
-    then (got, c)
-    else let
+takeGo trivia wants g i f accepts many c got
+  | c < 0 = (got, c)
+  | otherwise =
+    let
       kd = kindAt g c
       nxt = solid trivia g i (G.nextSibling g i c)
     in if accepts kd

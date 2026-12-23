@@ -32,10 +32,10 @@ said script =
 
 @terminating
 run : Vector Int -> Int -> Vector Int -> () ! State (Parser String)
-run script i marks =
-  if i >= V.len script
-    then ()
-    else let
+run script i marks
+  | i >= V.len script = ()
+  | otherwise =
+    let
       s = V.getOr 0 script i
     in if s == 0
       then (let m = open {String} () in run script (i + 1) (V.pushBack marks m))

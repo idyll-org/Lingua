@@ -288,7 +288,9 @@ wrapped f r =
     Err e -> Err e
 
 intCode : Int -> String
-intCode n = if n < 0 then "(0 - ${showInt (0 - n)})" else showInt n
+intCode n
+  | n < 0 = "(0 - ${showInt (0 - n)})"
+  | otherwise = showInt n
 
 fieldName : Field -> String
 fieldName (Field m _ _ _) = m
@@ -306,10 +308,10 @@ sortOf ty =
 -- of each that is a choice of rules itself.
 @terminating
 kindsOf : Vector Sort -> String -> Vector String -> Vector String
-kindsOf sorts n seen =
-  if V.any (\(m : String) -> m == n) seen
-    then V.empty
-    else case V.find (\(s : Sort) -> case s of Sort m _ -> m == n) sorts of
+kindsOf sorts n seen
+  | V.any (\(m : String) -> m == n) seen = V.empty
+  | otherwise =
+    case V.find (\(s : Sort) -> case s of Sort m _ -> m == n) sorts of
       Nothing -> V.singleton n
       Just (Sort _ ps) ->
         V.concatMap (\(p : Prod) ->
@@ -323,15 +325,18 @@ quoted : String -> String
 quoted s = "\"${S.concatAll (L.map escapeByte (S.chars s))}\""
 
 escapeByte : Char -> String
-escapeByte c =
-  if c == '"'
-    then "\\\""
-    else if c == '\\' then "\\\\" else if c == '$' then "\\$" else charString c
+escapeByte c
+  | c == '"' = "\\\""
+  | c == '\\' = "\\\\"
+  | c == '$' = "\\$"
+  | otherwise = charString c
 
 -- A kind as its `Display` writes it: `syntax!` keeps a token's kind as its
 -- constructor (`TokenWhitespace`) and displays it by the token's name.
 displayedKind : String -> String
-displayedKind k = if S.startsWith "Token" k then S.drop k 5 else k
+displayedKind k
+  | S.startsWith "Token" k = S.drop k 5
+  | otherwise = k
 
 formatCode : String -> String -> String -> Int -> Int -> Vector String -> List String -> List Piece
 formatCode pub name grammar unit width trivia rules =

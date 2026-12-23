@@ -261,10 +261,10 @@ tabCompletesACommandsName u =
 
 -- A language's own search: `map`'s type, from a library not in scope.
 library : String -> Vector Hit
-library q =
-  if q == "(a -> b) -> [a] -> [b]" or S.isEmpty q
-    then V.singleton (Hit.Hit "map" "(a -> b) -> [a] -> [b]" "Std.List" "Each, through a function." "List.map" "use Std.List as List")
-    else V.empty
+library q
+  | q == "(a -> b) -> [a] -> [b]" or S.isEmpty q =
+    V.singleton (Hit.Hit "map" "(a -> b) -> [a] -> [b]" "Std.List" "Each, through a function." "List.map" "use Std.List as List")
+  | otherwise = V.empty
 
 @test
 aLanguagesSearchAnswersTheFinder : () -> () ! Test

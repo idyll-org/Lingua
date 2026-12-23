@@ -116,10 +116,9 @@ completionAt db file at =
   in V.append named (V.map (\(k : String) -> (k, "keyword")) keywords)
 
 namedOnce : Binder -> Vector (String, String) -> Vector (String, String)
-namedOnce b acc =
-  if V.any (\(x : (String, String)) -> fst x == binderName b) acc
-    then acc
-    else V.pushBack acc (binderName b, binderKind b)
+namedOnce b acc
+  | V.any (\(x : (String, String)) -> fst x == binderName b) acc = acc
+  | otherwise = V.pushBack acc (binderName b, binderKind b)
 
 -- Everything a `let` binds.
 @pub
@@ -175,10 +174,10 @@ resolvedOf db file =
   in if V.isEmpty binders then written (treeOf db file) else V.concatMap functionPlaces binders
 
 functionPlaces : Binder -> Vector (Int, String)
-functionPlaces b =
-  if binderKind b != "function"
-    then V.empty
-    else V.map (\(m : Meta) -> (metaStart m, "function")) (V.pushFront (binderUses b) (binderAt b))
+functionPlaces b
+  | binderKind b != "function" = V.empty
+  | otherwise =
+    V.map (\(m : Meta) -> (metaStart m, "function")) (V.pushFront (binderUses b) (binderAt b))
 
 -- The same of a tree nothing was resolved in, by what is written: the name
 -- of a `let` with parameters after it, or whose value is a `fun`, is a
@@ -205,15 +204,15 @@ isKind name s = not (R.isTokenOf s) and displayMini (R.kindOf s) == name
 -- node's children, since an entry still being typed has a `let` with no
 -- `in` and no body, which the grammar's reader would not take.
 boundFunction : Syntax Mini -> Vector (Syntax Mini)
-boundFunction s =
-  if not (isKind "Let" s)
-    then V.empty
-    else (let
+boundFunction s
+  | not (isKind "Let" s) = V.empty
+  | otherwise =
+    let
       cs = R.children s
       params = V.filter (isKind "Param") cs
     in case V.find (isKind "Name") cs of
       Nothing -> V.empty
-      Just n -> if not (V.isEmpty params) or valueIsFun cs then V.singleton n else V.empty)
+      Just n -> if not (V.isEmpty params) or valueIsFun cs then V.singleton n else V.empty
 
 -- Whether the first node after a `let`'s `=` is a `fun`.
 valueIsFun : Vector (Syntax Mini) -> Bool
@@ -227,8 +226,9 @@ valueIsFun cs =
 
 @terminating
 everyNode : Syntax Mini -> Vector (Syntax Mini)
-everyNode s =
-  if R.isTokenOf s then V.empty else V.pushFront (V.concatMap everyNode (R.children s)) s
+everyNode s
+  | R.isTokenOf s = V.empty
+  | otherwise = V.pushFront (V.concatMap everyNode (R.children s)) s
 
 -- --- tests -------------------------------------------------------------------
 --

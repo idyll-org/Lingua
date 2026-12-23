@@ -91,8 +91,9 @@ orElse q ts i (Failed j why False) = joinFail j why (runAt q ts i)
 orElse q ts i r = r
 
 joinFail : {a : Type} -> Int -> String -> Reply a -> Reply a
-joinFail j why (Failed k why2 False) =
-  if j == k then Failed j "${why} or ${why2}" False else Failed k why2 False
+joinFail j why (Failed k why2 False)
+  | j == k = Failed j "${why} or ${why2}" False
+  | otherwise = Failed k why2 False
 joinFail j why r = r
 
 -- `p`, reading nothing if it fails.
@@ -258,10 +259,10 @@ runFrom stop ts start i depth =
           else if isCloser t then depth - 1 else depth)
 
 ranRead : Vector TokenTree -> Int -> Int -> Reply (Int, Int)
-ranRead ts start i =
-  if i == start
-    then Read (byteOf ts i, byteOf ts i) i False
-    else Read
+ranRead ts start i
+  | i == start = Read (byteOf ts i, byteOf ts i) i False
+  | otherwise =
+    Read
       (startOf (spanOf (V.getOr (Punct "" Loc.Nowhere) ts start)), endOf (spanOf (V.getOr (Punct "" Loc.Nowhere) ts (i - 1))))
       i
       True

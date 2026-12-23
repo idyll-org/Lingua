@@ -40,7 +40,9 @@ at d (Buf xs) i = arrayGetOr d xs i
 -- Write slot `i`, which must have been pushed.
 @pub
 put : {a : Type} -> Buf a -> Int -> a -> Buf a
-put (Buf xs) i x = if i < arrayLen xs then Buf (arraySet xs i x) else Buf xs
+put (Buf xs) i x
+  | i < arrayLen xs = Buf (arraySet xs i x)
+  | otherwise = Buf xs
 
 -- `x` in the next slot. Its index is `len` before the push.
 @pub

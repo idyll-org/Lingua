@@ -21,14 +21,13 @@ nthChild cast n (Syntax g i) = nthCast cast g i (firstChild g i) n
 
 @terminating
 nthCast : {k a : Type} -> (Syntax k -> Maybe a) -> Green k -> Int -> Int -> Int -> Maybe a
-nthCast cast g p c m =
-  if c < 0
-    then Nothing
-    else if isTokenAt g c
-      then nthCast cast g p (nextSibling g p c) m
-      else case cast (Syntax g c) of
-        Just x -> if m == 0 then Just x else nthCast cast g p (nextSibling g p c) (m - 1)
-        Nothing -> nthCast cast g p (nextSibling g p c) m
+nthCast cast g p c m
+  | c < 0 = Nothing
+  | isTokenAt g c = nthCast cast g p (nextSibling g p c) m
+  | otherwise =
+    case cast (Syntax g c) of
+      Just x -> if m == 0 then Just x else nthCast cast g p (nextSibling g p c) (m - 1)
+      Nothing -> nthCast cast g p (nextSibling g p c) m
 
 -- The `n`th child node of any kind, if it casts: what tells apart two
 -- children whose types overlap -- `func:Expr arg:Atom`, where an `Atom` is an
@@ -39,12 +38,11 @@ nthNodeAs cast n (Syntax g i) = nthNode cast g i (firstChild g i) n
 
 @terminating
 nthNode : {k a : Type} -> (Syntax k -> Maybe a) -> Green k -> Int -> Int -> Int -> Maybe a
-nthNode cast g p c m =
-  if c < 0
-    then Nothing
-    else if isTokenAt g c
-      then nthNode cast g p (nextSibling g p c) m
-      else if m == 0 then cast (Syntax g c) else nthNode cast g p (nextSibling g p c) (m - 1)
+nthNode cast g p c m
+  | c < 0 = Nothing
+  | isTokenAt g c = nthNode cast g p (nextSibling g p c) m
+  | m == 0 = cast (Syntax g c)
+  | otherwise = nthNode cast g p (nextSibling g p c) (m - 1)
 
 -- Every child node that casts, in order.
 @pub
@@ -53,14 +51,13 @@ childrenOf cast (Syntax g i) = castAll cast g i (firstChild g i) V.empty
 
 @terminating
 castAll : {k a : Type} -> (Syntax k -> Maybe a) -> Green k -> Int -> Int -> Vector a -> Vector a
-castAll cast g p c acc =
-  if c < 0
-    then acc
-    else if isTokenAt g c
-      then castAll cast g p (nextSibling g p c) acc
-      else case cast (Syntax g c) of
-        Just x -> castAll cast g p (nextSibling g p c) (V.pushBack acc x)
-        Nothing -> castAll cast g p (nextSibling g p c) acc
+castAll cast g p c acc
+  | c < 0 = acc
+  | isTokenAt g c = castAll cast g p (nextSibling g p c) acc
+  | otherwise =
+    case cast (Syntax g c) of
+      Just x -> castAll cast g p (nextSibling g p c) (V.pushBack acc x)
+      Nothing -> castAll cast g p (nextSibling g p c) acc
 
 isOneOf : {k : Type} -> {auto e : PartialEq k} -> Vector k -> k -> Bool
 isOneOf ks x = V.any (\(y : k) -> y == x) ks

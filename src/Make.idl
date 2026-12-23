@@ -236,14 +236,13 @@ visit
   -> Vector (String, Vector String)
   -> String
   -> Result String (Vector (String, Vector String)) ! Runtime
-visit us root path done dir =
-  if V.any (\(d : (String, Vector String)) -> fst d == dir) done
-    then Ok done
-    else if has dir path
-      then Err (circle path dir)
-      else case depsOf us root dir of
-        Err why -> Err why
-        Ok deps -> visitDeps us root path done dir deps
+visit us root path done dir
+  | V.any (\(d : (String, Vector String)) -> fst d == dir) done = Ok done
+  | has dir path = Err (circle path dir)
+  | otherwise =
+    case depsOf us root dir of
+      Err why -> Err why
+      Ok deps -> visitDeps us root path done dir deps
 
 @terminating
 visitDeps
@@ -305,8 +304,9 @@ layout = 4
 -- Where a build keeps what it builds: `target`, or -- for a build with
 -- profiles -- a directory of the profile's own in it.
 home : String -> String -> String
-home root sub =
-  if S.isEmpty sub then Path.joinAll #[root, "target"] else Path.joinAll #[root, "target", sub]
+home root sub
+  | S.isEmpty sub = Path.joinAll #[root, "target"]
+  | otherwise = Path.joinAll #[root, "target", sub]
 
 statePath : String -> String -> String
 statePath root sub = Path.join (home root sub) "lingua-build.json"
@@ -684,10 +684,9 @@ scheduled
   -> (Done i -> Done i ! Runtime)
   -> Vector (String, Vector String)
   -> Vector (Done i) ! Runtime
-scheduled parallel planOf work keep report graphed =
-  if parallel
-    then onThreads planOf work keep report graphed
-    else inTurn planOf work keep report graphed
+scheduled parallel planOf work keep report graphed
+  | parallel = onThreads planOf work keep report graphed
+  | otherwise = inTurn planOf work keep report graphed
 
 planFor
    : {o i : Type}
@@ -712,8 +711,9 @@ keepState
   -> Vector (String, Int)
   -> Vector (String, Int)
   -> () ! Runtime
-keepState base sub state same was links =
-  if same and links == was then () else saveState base sub state links
+keepState base sub state same was links
+  | same and links == was = ()
+  | otherwise = saveState base sub state links
 
 outcomeOf : {i : Type} -> Done i -> Outcome
 outcomeOf (Done _ o _ _) = o
@@ -1070,7 +1070,9 @@ planRead us root before done dir deps decode opts sources manifest =
 -- runtime running the program. No salt is the key as it is.
 @pub
 saltedKey : String -> Int -> Int
-saltedKey salt key = if S.isEmpty salt then key else hash (salt, key)
+saltedKey salt key
+  | S.isEmpty salt = key
+  | otherwise = hash (salt, key)
 
 compiling
    : {o i : Type}
@@ -1713,10 +1715,10 @@ updated
   -> Vector String
   -> Bool
   -> Bool ! Runtime
-updated r lang us root roots names dryRun =
-  if V.isEmpty roots
-    then sayFailed ("there are no roots to update in " ++ root)
-    else case graphOf us root roots of
+updated r lang us root roots names dryRun
+  | V.isEmpty roots = sayFailed ("there are no roots to update in " ++ root)
+  | otherwise =
+    case graphOf us root roots of
       Err why -> sayFailed why
       Ok _ -> updatedNames r lang names dryRun (R.seenNames r)
 
@@ -1756,20 +1758,20 @@ updatedMoved r lang dryRun moved =
     in settling r lang dryRun
 
 settling : R.Resolver -> String -> Bool -> Bool ! Runtime
-settling r lang dryRun =
-  if dryRun
-    then True
-    else case R.settle r lang of
+settling r lang dryRun
+  | dryRun = True
+  | otherwise =
+    case R.settle r lang of
       Err why -> sayFailed why
       Ok _ -> True
 
 -- A truth, as an option is given one on a command line or in a manifest.
 @pub
 asBool : String -> Maybe Bool
-asBool value =
-  if has value (vec #["true", "True", "yes", "on", "1"])
-    then Just True
-    else if has value (vec #["false", "False", "no", "off", "0"]) then Just False else Nothing
+asBool value
+  | has value (vec #["true", "True", "yes", "on", "1"]) = Just True
+  | has value (vec #["false", "False", "no", "off", "0"]) = Just False
+  | otherwise = Nothing
 
 -- Several texts, given as one with commas between: none, for an empty one.
 @pub
@@ -1863,28 +1865,32 @@ refusingFs why act =
     metadata p k -> k (Err (p ++ " " ++ why))
 
 heldList : (String -> Bool) -> String -> String -> Result String (List String) ! Fs
-heldList readable why p =
-  if not (readable p) then refused p why else if exists p then readDir p else Ok Nil
+heldList readable why p
+  | not (readable p) = refused p why
+  | exists p = readDir p
+  | otherwise = Ok Nil
 
 heldWrite : String -> String -> String -> String -> Result String () ! Fs
-heldWrite out why p t =
-  if under out p then madeThen p (\(u : ()) -> writeString p t) else refused p why
+heldWrite out why p t
+  | under out p = madeThen p (\(u : ()) -> writeString p t)
+  | otherwise = refused p why
 
 heldAppend : String -> String -> String -> String -> Result String () ! Fs
-heldAppend out why p t =
-  if under out p then madeThen p (\(u : ()) -> appendString p t) else refused p why
+heldAppend out why p t
+  | under out p = madeThen p (\(u : ()) -> appendString p t)
+  | otherwise = refused p why
 
 heldRename : String -> String -> String -> String -> Result String () ! Fs
-heldRename out why a b =
-  if not (under out a)
-    then refused a why
-    else if not (under out b) then refused b why else rename a b
+heldRename out why a b
+  | not (under out a) = refused a why
+  | not (under out b) = refused b why
+  | otherwise = rename a b
 
 heldCopy : (String -> Bool) -> String -> String -> String -> String -> Result String Int ! Fs
-heldCopy readable out why a b =
-  if not (readable a)
-    then refused a why
-    else if not (under out b) then refused b why else madeThen b (\(u : ()) -> copy a b)
+heldCopy readable out why a b
+  | not (readable a) = refused a why
+  | not (under out b) = refused b why
+  | otherwise = madeThen b (\(u : ()) -> copy a b)
 
 madeThen : {a : Type} -> String -> (() -> Result String a ! Fs) -> Result String a ! Fs
 madeThen p act = let m = madeFor p in act ()

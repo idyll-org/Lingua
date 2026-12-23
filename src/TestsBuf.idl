@@ -13,7 +13,9 @@ vec xs = V.fromList xs
 
 @terminating
 fill : Buf Int -> Int -> Buf Int
-fill b i = if i >= 200 then b else fill (B.push b (i * 2)) (i + 1)
+fill b i
+  | i >= 200 = b
+  | otherwise = fill (B.push b (i * 2)) (i + 1)
 
 @test
 aBufferGrowsPastItsFirstArray : () -> () ! Test

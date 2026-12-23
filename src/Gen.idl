@@ -427,7 +427,9 @@ kq spec t =
 
 -- The kind a token of a decision is, in the generated code.
 kindCode : Spec -> String -> String
-kindCode spec t = if t == endOfInput then kx spec "Eof" else kq spec t
+kindCode spec t
+  | t == endOfInput = kx spec "Eof"
+  | otherwise = kq spec t
 
 ty : Spec -> String -> String
 ty spec r = "${spec.sName}${r}"
@@ -463,8 +465,11 @@ escape s =
     escapeByte (S.slice s i (i + 1))) (V.range 0 (S.byteLength s))))
 
 escapeByte : String -> String
-escapeByte c =
-  if c == "\"" then "\\\"" else if c == "\\" then "\\\\" else if c == "$" then "\\$" else c
+escapeByte c
+  | c == "\"" = "\\\""
+  | c == "\\" = "\\\\"
+  | c == "$" = "\\$"
+  | otherwise = c
 
 -- --- generating --------------------------------------------------------------
 
@@ -622,22 +627,22 @@ lookGrammar spec root =
     (defName d, H.getOr V.empty (defName d) uses)) spec.sDefs) root
 
 ledUses : Spec -> Def -> Vector (String, Vector (String, List Rule))
-ledUses spec d =
-  if isEnum d
-    then V.map (\(a : String) ->
+ledUses spec d
+  | isEnum d =
+    V.map (\(a : String) ->
       (a, V.singleton (defName d, ledLoop spec (defName d) :: Nil))) (ledAlts spec (defName d))
-    else V.empty
+  | otherwise = V.empty
 
 model : Spec -> Def -> Rule
-model spec d =
-  if isEnum d
-    then let
+model spec d
+  | isEnum d =
+    let
       e = defName d
       others = Rule.Alt (V.map (\(a : String) -> Rule.Ref a 0) (prefixAlts spec e))
     in if V.isEmpty (ledAlts spec e)
       then others
       else Rule.Seq (V.fromList #[others, ledLoop spec e])
-    else defBody d
+  | otherwise = defBody d
 
 -- What may follow an enum's left side, again and again.
 ledLoop : Spec -> String -> Rule
@@ -972,10 +977,9 @@ altsFor spec x e ops =
 
 -- Whether the next token is one of `ts`.
 anyOf : Spec -> Vector String -> String
-anyOf spec ts =
-  if V.isEmpty ts
-    then "False"
-    else "(${joinV " or " (V.map (\(t : String) -> "LinguaP.nth 0 == ${kq spec t}") ts)})"
+anyOf spec ts
+  | V.isEmpty ts = "False"
+  | otherwise = "(${joinV " or " (V.map (\(t : String) -> "LinguaP.nth 0 == ${kq spec t}") ts)})"
 
 branch : Spec -> Deciding -> String -> String -> Vector String -> Int -> Int -> String ! State Cells
 branch spec x e a triggers lbp rbp =
@@ -1071,7 +1075,9 @@ tokNames (TokField _ ts _) = ts
 tokNames _ = V.empty
 
 fieldsOfDef : Spec -> Def -> Vector Slot
-fieldsOfDef spec d = if isEnum d then V.empty else numbered (fieldsOf spec (defBody d) False)
+fieldsOfDef spec d
+  | isEnum d = V.empty
+  | otherwise = numbered (fieldsOf spec (defBody d) False)
 
 -- A token written more than once, unlabelled, is a slot each time:
 -- `lBrackToken`, then `lBrackToken2`, and so on.
@@ -1105,11 +1111,15 @@ sameBefore spec fs i =
 
 @pub
 lowerFirst : String -> String
-lowerFirst s = if S.byteLength s == 0 then s else S.toLower (S.take s 1) ++ S.drop s 1
+lowerFirst s
+  | S.byteLength s == 0 = s
+  | otherwise = S.toLower (S.take s 1) ++ S.drop s 1
 
 @pub
 upperFirst : String -> String
-upperFirst s = if S.byteLength s == 0 then s else S.toUpper (S.take s 1) ++ S.drop s 1
+upperFirst s
+  | S.byteLength s == 0 = s
+  | otherwise = S.toUpper (S.take s 1) ++ S.drop s 1
 
 typed : Spec -> String -> String
 typed spec root =
@@ -1232,10 +1242,10 @@ grammarLang spec =
     (if spec.sPub == "" then V.empty else V.singleton "pub")
 
 tokenFieldsOfDef : Spec -> Def -> Vector TokenField
-tokenFieldsOfDef spec d =
-  if isEnum d
-    then V.empty
-    else V.concatMap (\(f : Slot) ->
+tokenFieldsOfDef spec d
+  | isEnum d = V.empty
+  | otherwise =
+    V.concatMap (\(f : Slot) ->
       case f of
         TokField name ts _ ->
           if kept spec name ts
@@ -1262,15 +1272,18 @@ prodOf spec r =
     Nothing -> Prod r V.empty
 
 shape : Bool -> Bool -> Ty -> Ty
-shape many opt base = if many then Ty.Many base else if opt then Ty.Opt base else base
+shape many opt base
+  | many = Ty.Many base
+  | opt = Ty.Opt base
+  | otherwise = base
 
 fieldOfSlot : Spec -> String -> Maybe Slot -> Bool -> Vector Field
 fieldOfSlot spec r (Just (NodeField name n many)) opt =
   V.singleton (Field name (shape many opt (Ty.Sort n)) "${lowerFirst (ty spec r)}${upperFirst name}" False)
-fieldOfSlot spec r (Just (TokField name ts many)) opt =
-  if kept spec name ts
-    then V.singleton (Field (fieldBare name) (shape many opt (Ty.Prim "String")) "${lowerFirst (ty spec r)}${upperFirst name}" True)
-    else V.empty
+fieldOfSlot spec r (Just (TokField name ts many)) opt
+  | kept spec name ts =
+    V.singleton (Field (fieldBare name) (shape many opt (Ty.Prim "String")) "${lowerFirst (ty spec r)}${upperFirst name}" True)
+  | otherwise = V.empty
 fieldOfSlot spec r Nothing opt = V.empty
 
 -- Whether a token slot says anything: labelled, or a token with text.

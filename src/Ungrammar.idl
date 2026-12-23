@@ -103,11 +103,15 @@ lexAll s i acc =
 
 @terminating
 lineEnd : String -> Int -> Int
-lineEnd s i = if byteAt s i < 0 or byteAt s i == 10 then i else lineEnd s (i + 1)
+lineEnd s i
+  | byteAt s i < 0 or byteAt s i == 10 = i
+  | otherwise = lineEnd s (i + 1)
 
 @terminating
 nameEnd : String -> Int -> Int
-nameEnd s i = if isNameByte (byteAt s i) then nameEnd s (i + 1) else i
+nameEnd s i
+  | isNameByte (byteAt s i) = nameEnd s (i + 1)
+  | otherwise = i
 
 -- The text of a quoted token from just past its `'`, and the byte after it.
 @terminating
@@ -172,14 +176,13 @@ unescaped x = unescapeFrom x 0 ""
 
 @terminating
 unescapeFrom : String -> Int -> String -> String
-unescapeFrom x i acc =
-  if i >= S.byteLength x
-    then acc
-    else if S.slice x i (i + 1) == "\\"
-      then (let
-        c = S.slice x (i + 1) (i + 2)
-      in unescapeFrom x (i + 2) (acc ++ (if c == "n" then "\n" else if c == "t" then "\t" else c)))
-      else unescapeFrom x (i + 1) (acc ++ S.slice x i (i + 1))
+unescapeFrom x i acc
+  | i >= S.byteLength x = acc
+  | S.slice x i (i + 1) == "\\" =
+    let
+      c = S.slice x (i + 1) (i + 2)
+    in unescapeFrom x (i + 2) (acc ++ (if c == "n" then "\n" else if c == "t" then "\t" else c))
+  | otherwise = unescapeFrom x (i + 1) (acc ++ S.slice x i (i + 1))
 
 -- Every rule of a grammar written in braces, or the byte of the file where it
 -- went wrong and why; `stop` is where the braces close.
@@ -253,10 +256,11 @@ altLoop ls i stop acc =
 
 @terminating
 seqLoop : Vector Piece -> Int -> Int -> Vector Rule -> Result (Int, String) (Rule, Int)
-seqLoop ls i stop acc =
-  if stops ls i or isPunct "|" (V.get ls i)
-    then Ok (if V.len acc == 1 then (V.getOr (Seq V.empty) acc 0, i) else (Seq acc, i))
-    else case atom ls i stop of
+seqLoop ls i stop acc
+  | stops ls i or isPunct "|" (V.get ls i) =
+    Ok (if V.len acc == 1 then (V.getOr (Seq V.empty) acc 0, i) else (Seq acc, i))
+  | otherwise =
+    case atom ls i stop of
       Err e -> Err e
       Ok (a, j) -> seqLoop ls j stop (V.pushBack acc a)
 
@@ -299,10 +303,10 @@ base ls i stop =
 
 @terminating
 postfix : Vector Piece -> Rule -> Int -> (Rule, Int)
-postfix ls b i =
-  if isPunct "*" (V.get ls i)
-    then postfix ls (Rep b) (i + 1)
-    else if isPunct "?" (V.get ls i) then postfix ls (Opt b) (i + 1) else (b, i)
+postfix ls b i
+  | isPunct "*" (V.get ls i) = postfix ls (Rep b) (i + 1)
+  | isPunct "?" (V.get ls i) = postfix ls (Opt b) (i + 1)
+  | otherwise = (b, i)
 
 -- A rule body written out as its constructors are, `Seq #[Tok "x" 0, ...]`:
 -- what tells two bodies apart where an instance cannot be reached.

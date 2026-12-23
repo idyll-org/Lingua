@@ -57,7 +57,9 @@ placeIn text w =
 @terminating
 placeOf : String -> List M.TokenTree -> Maybe M.Loc
 placeOf w Nil = Nothing
-placeOf w (Std.Macro.TokenTree.Word x at :: rest) = if x == w then Just at else placeOf w rest
+placeOf w (Std.Macro.TokenTree.Word x at :: rest)
+  | x == w = Just at
+  | otherwise = placeOf w rest
 placeOf w (Std.Macro.TokenTree.Group d inner at :: rest) =
   case placeOf w inner of
     Just l -> Just l

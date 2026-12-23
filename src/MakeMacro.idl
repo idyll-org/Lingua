@@ -220,10 +220,10 @@ entryEnd ts i =
 
 @terminating
 firstWhere : String -> Vector TokenTree -> Int -> Int -> Int
-firstWhere p ts i stop =
-  if i >= stop
-    then stop
-    else case V.get ts i of
+firstWhere p ts i stop
+  | i >= stop = stop
+  | otherwise =
+    case V.get ts i of
       Just t -> if isPunct p t then i else firstWhere p ts (i + 1) stop
       Nothing -> stop
 
@@ -527,7 +527,10 @@ textCode : String -> String
 textCode s = "\"" ++ S.concatAll (L.map escapedChar (S.chars s)) ++ "\""
 
 escapedChar : Char -> String
-escapedChar c = if c == '"' then "\\\"" else if c == '\\' then "\\\\" else charString c
+escapedChar c
+  | c == '"' = "\\\""
+  | c == '\\' = "\\\\"
+  | otherwise = charString c
 
 -- A value as it was written: a choice's name by its type, or the caller's
 -- own tokens (`hole`).
