@@ -23,12 +23,12 @@ joinV sep xs = S.join sep (V.toList xs)
 shown : Value -> String
 shown v =
   case v of
-    Value.VText s -> "T(" ++ s ++ ")"
-    Value.VNum n -> "N(" ++ showInt n ++ ")"
-    Value.VNone -> "none"
-    Value.VSome x -> "S(" ++ shown x ++ ")"
-    Value.VList xs -> "[" ++ joinV "," (V.map shown xs) ++ "]"
-    Value.VBool b -> if b then "yes" else "no"
+    Value.Text s -> "T(" ++ s ++ ")"
+    Value.Num n -> "N(" ++ showInt n ++ ")"
+    Value.None -> "none"
+    Value.Some x -> "S(" ++ shown x ++ ")"
+    Value.List xs -> "[" ++ joinV "," (V.map shown xs) ++ "]"
+    Value.Bool b -> if b then "yes" else "no"
 
 pairShown : (String, Value) -> String
 pairShown p = fst p ++ "=" ++ shown (snd p)

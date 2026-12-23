@@ -22,9 +22,8 @@ use Lingua.Data (Datum, Reflect, toDatum, fromDatum, ctor, fieldsOf, fieldAt)
 -- one, or an ordinary Idyll type, by name.
 @pub
 @derive(Debug, PartialEq)
-data Ty = TSort String | TMany Ty | TOpt Ty | TPrim String
+data Ty = Sort String | Many Ty | Opt Ty | Prim String
 
-use Ty.*
 
 -- A field: its name, what it holds, and -- in a language read off a grammar --
 -- the typed-AST accessor that reads it and whether that answers a token.
@@ -182,17 +181,17 @@ instance Reflect Ty where
 
 @terminating
 tyDatum : Ty -> Datum
-tyDatum (TSort s) = ctor "TSort" (V.singleton (toDatum s))
-tyDatum (TMany t) = ctor "TMany" (V.singleton (tyDatum t))
-tyDatum (TOpt t) = ctor "TOpt" (V.singleton (tyDatum t))
-tyDatum (TPrim s) = ctor "TPrim" (V.singleton (toDatum s))
+tyDatum (Ty.Sort s) = ctor "Sort" (V.singleton (toDatum s))
+tyDatum (Ty.Many t) = ctor "Many" (V.singleton (tyDatum t))
+tyDatum (Ty.Opt t) = ctor "Opt" (V.singleton (tyDatum t))
+tyDatum (Ty.Prim s) = ctor "Prim" (V.singleton (toDatum s))
 
 @terminating
 tyOf : Datum -> Result String Ty
-tyOf (Datum.Tag "TSort" ds) = Std.Result.map (\(s : String) -> TSort s) (fieldAt ds 0)
-tyOf (Datum.Tag "TMany" ds) = tyIn ds (\(t : Ty) -> TMany t)
-tyOf (Datum.Tag "TOpt" ds) = tyIn ds (\(t : Ty) -> TOpt t)
-tyOf (Datum.Tag "TPrim" ds) = Std.Result.map (\(s : String) -> TPrim s) (fieldAt ds 0)
+tyOf (Datum.Tag "Sort" ds) = Std.Result.map (\(s : String) -> Ty.Sort s) (fieldAt ds 0)
+tyOf (Datum.Tag "Many" ds) = tyIn ds (\(t : Ty) -> Ty.Many t)
+tyOf (Datum.Tag "Opt" ds) = tyIn ds (\(t : Ty) -> Ty.Opt t)
+tyOf (Datum.Tag "Prim" ds) = Std.Result.map (\(s : String) -> Ty.Prim s) (fieldAt ds 0)
 tyOf _ = Err "not a `Ty`"
 
 @terminating

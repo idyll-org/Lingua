@@ -38,18 +38,18 @@ use Lingua.Diagnostic (Diagnostic, errorAt, withNote, renderToOutput)
 
 -- What a field holds: text, a number, one that may be left out, the rest of
 -- the arguments, a flag that is there or not, a flag with a value -- of
--- which `KOption (KMany k)` is one that may be given again and again -- one
+-- which `Kind.Option (Kind.Many k)` is one that may be given again and again -- one
 -- of a few texts, or what follows a `--`.
 @pub
 data Kind
-  = KText
-  | KNum
-  | KMaybe Kind
-  | KMany Kind
-  | KFlag
-  | KOption Kind
-  | KChoice (Vector String)
-  | KLast Kind
+  = Text
+  | Num
+  | Maybe Kind
+  | Many Kind
+  | Flag
+  | Option Kind
+  | Choice (Vector String)
+  | Last Kind
 
 -- How a flag is written on the line: its name after `--`; its one letter
 -- after `-`, or none; the other names it answers to; what help calls what it
@@ -83,12 +83,12 @@ data Spec = Spec String String (Vector Command) Whole
 @pub
 @derive(Debug, PartialEq)
 data Value
-  = VText String
-  | VNum Int
-  | VNone
-  | VSome Value
-  | VList (Vector Value)
-  | VBool Bool
+  = Text String
+  | Num Int
+  | None
+  | Some Value
+  | List (Vector Value)
+  | Bool Bool
 
 -- What a command line asked for: a command and its fields; help; a
 -- completion script; or nothing it could -- the mistake, and the command line
@@ -121,35 +121,35 @@ dashed name = joinV "" (V.map dashedChar (V.fromList (S.chars name)))
 -- constructors above, as functions.
 @pub
 kText : () -> Kind
-kText u = Kind.KText
+kText u = Kind.Text
 
 @pub
 kNum : () -> Kind
-kNum u = Kind.KNum
+kNum u = Kind.Num
 
 @pub
 kFlag : () -> Kind
-kFlag u = Kind.KFlag
+kFlag u = Kind.Flag
 
 @pub
 kMaybe : Kind -> Kind
-kMaybe k = Kind.KMaybe k
+kMaybe k = Kind.Maybe k
 
 @pub
 kMany : Kind -> Kind
-kMany k = Kind.KMany k
+kMany k = Kind.Many k
 
 @pub
 kOption : Kind -> Kind
-kOption k = Kind.KOption k
+kOption k = Kind.Option k
 
 @pub
 kChoice : Vector String -> Kind
-kChoice names = Kind.KChoice names
+kChoice names = Kind.Choice names
 
 @pub
 kLast : Kind -> Kind
-kLast k = Kind.KLast k
+kLast k = Kind.Last k
 
 @pub
 arg : String -> Kind -> String -> Arg
@@ -225,8 +225,8 @@ commandAbout (Command.Command n about fs) = about
 isFlag : Kind -> Bool
 isFlag k =
   case k of
-    Kind.KFlag -> True
-    Kind.KOption x -> True
+    Kind.Flag -> True
+    Kind.Option x -> True
     _ -> False
 
 flagsOf : Command -> Vector Arg
@@ -235,7 +235,7 @@ flagsOf c = V.filter (\(a : Arg) -> isFlag (argKind a)) (commandArgs c)
 isLast : Kind -> Bool
 isLast k =
   case k of
-    Kind.KLast x -> True
+    Kind.Last x -> True
     _ -> False
 
 -- The arguments read by where they are: not a flag, and not what follows a
@@ -352,22 +352,22 @@ defaultOf : Arg -> (String, Value)
 defaultOf a =
   ( argName a
   , case argKind a of
-      Kind.KFlag -> Value.VBool False
-      Kind.KMany x -> Value.VList V.empty
-      Kind.KLast x -> Value.VList V.empty
-      Kind.KOption (Kind.KMany x) -> Value.VList V.empty
-      Kind.KOption k -> case otherwiseOf a of
+      Kind.Flag -> Value.Bool False
+      Kind.Many x -> Value.List V.empty
+      Kind.Last x -> Value.List V.empty
+      Kind.Option (Kind.Many x) -> Value.List V.empty
+      Kind.Option k -> case otherwiseOf a of
         Just d -> case convert k d of
-          Ok x -> Value.VSome x
-          Err why -> Value.VNone
-        Nothing -> Value.VNone
-      _ -> Value.VNone
+          Ok x -> Value.Some x
+          Err why -> Value.None
+        Nothing -> Value.None
+      _ -> Value.None
   )
 
 -- What each field holds when nothing is said of it; and, under no name,
 -- which options have been given, so that one given twice is seen to be.
 defaults : Command -> Vector (String, Value)
-defaults c = V.pushBack (V.map defaultOf (commandArgs c)) ("", Value.VList V.empty)
+defaults c = V.pushBack (V.map defaultOf (commandArgs c)) ("", Value.List V.empty)
 
 set : String -> Value -> Vector (String, Value) -> Vector (String, Value)
 set n v vals = V.map (\(p : (String, Value)) -> if fst p == n then (n, v) else p) vals
@@ -376,7 +376,7 @@ valueOf : String -> Vector (String, Value) -> Value
 valueOf n vals =
   case V.find (\(p : (String, Value)) -> fst p == n) vals of
     Just p -> snd p
-    Nothing -> Value.VNone
+    Nothing -> Value.None
 
 overOne : Vector (String, Value) -> (String, Value) -> (String, Value)
 overOne before p =
@@ -391,14 +391,14 @@ over vals before = V.map (\(p : (String, Value)) -> overOne before p) vals
 isGivenAs : String -> Value -> Bool
 isGivenAs n v =
   case v of
-    Value.VText m -> m == n
+    Value.Text m -> m == n
     _ -> False
 
 wasGiven : String -> Vector (String, Value) -> Bool
 wasGiven n vals = V.any (\(v : Value) -> isGivenAs n v) (listOf (valueOf "" vals))
 
 nowGiven : String -> Vector (String, Value) -> Vector (String, Value)
-nowGiven n vals = set "" (Value.VList (V.pushBack (listOf (valueOf "" vals)) (Value.VText n))) vals
+nowGiven n vals = set "" (Value.List (V.pushBack (listOf (valueOf "" vals)) (Value.Text n))) vals
 
 -- An argument that is a flag, as it was written: `--name` or `-n`, the field
 -- of `c` it names if it names one, and the value written on to it, if one
@@ -433,14 +433,14 @@ data Step = Next Int (Vector (String, Value)) | Bad Diagnostic
 given : Spec -> Vector String -> Int -> Vector (String, Value) -> Arg -> Maybe String -> String -> Step
 given s args i vals f inline shown =
   case argKind f of
-    Kind.KOption k -> case inline of
+    Kind.Option k -> case inline of
       Just v -> taken s args vals f k shown v i i (i + 1)
       Nothing -> case V.get args (i + 1) of
         Just v -> taken s args vals f k shown v i (i + 1) (i + 2)
         Nothing -> Step.Bad (withNote ("`" ++ flagSignature f ++ "`") (errorAt (argAt s args i) ("`" ++ shown ++ "` needs a value")))
     _ -> case inline of
       Just v -> Step.Bad (withNote "it is there or it is not" (errorAt (argAt s args i) ("`" ++ shown ++ "` takes no value")))
-      Nothing -> Step.Next (i + 1) (set (argName f) (Value.VBool True) vals)
+      Nothing -> Step.Next (i + 1) (set (argName f) (Value.Bool True) vals)
 
 readPiece : Kind -> Result String (Vector Value) -> String -> Result String (Vector Value)
 readPiece inner acc piece =
@@ -457,16 +457,16 @@ taken s args vals f k shown v i w j =
   let
     n = argName f
   in case k of
-    Kind.KMany inner ->
+    Kind.Many inner ->
       let
         pieces = if S.isEmpty (splitOf f) then V.singleton v else V.fromList (S.split (splitOf f) v)
       in case V.foldl (\(acc : Result String (Vector Value)) (piece : String) -> readPiece inner acc piece) (Ok V.empty) pieces of
-        Ok xs -> Step.Next j (set n (Value.VList (V.append (listOf (valueOf n vals)) xs)) vals)
+        Ok xs -> Step.Next j (set n (Value.List (V.append (listOf (valueOf n vals)) xs)) vals)
         Err why -> Step.Bad (errorAt (argAt s args w) why)
     _ ->
       if wasGiven n vals then Step.Bad (withNote ("it takes one value: `" ++ flagSignature f ++ "`") (errorAt (argAt s args i) ("`" ++ shown ++ "` is given twice")))
       else case convert k v of
-        Ok x -> Step.Next j (nowGiven n (set n (Value.VSome x) vals))
+        Ok x -> Step.Next j (nowGiven n (set n (Value.Some x) vals))
         Err why -> Step.Bad (errorAt (argAt s args w) why)
 
 -- The options every command takes that come before the command: where the
@@ -484,7 +484,7 @@ leading s args i vals =
 
 -- `x` added to what field `f` holds.
 added : Arg -> Value -> Vector (String, Value) -> Vector (String, Value)
-added f x vals = set (argName f) (Value.VList (V.pushBack (listOf (valueOf (argName f) vals)) x)) vals
+added f x vals = set (argName f) (Value.List (V.pushBack (listOf (valueOf (argName f) vals)) x)) vals
 
 -- Read argument `i` on, the `p`th positional field the next one; after a
 -- `--`, everything is positional.
@@ -507,11 +507,11 @@ fill s args c line i p rest vals =
           Nothing -> case V.get (positionalsOf c) p of
             Nothing -> Asked.Wrong (withNote (usageLine s c) (errorAt (argAt s args i) ("`" ++ commandName c ++ "` takes nothing more"))) line
             Just f -> case argKind f of
-              Kind.KMany k -> case convert k a of
+              Kind.Many k -> case convert k a of
                 Ok x -> fill s args c line (i + 1) p rest (added f x vals)
                 Err why -> Asked.Wrong (errorAt (argAt s args i) why) line
-              Kind.KMaybe k -> case convert k a of
-                Ok x -> fill s args c line (i + 1) (p + 1) rest (set (argName f) (Value.VSome x) vals)
+              Kind.Maybe k -> case convert k a of
+                Ok x -> fill s args c line (i + 1) (p + 1) rest (set (argName f) (Value.Some x) vals)
                 Err why -> Asked.Wrong (errorAt (argAt s args i) why) line
               k -> case convert k a of
                 Ok x -> fill s args c line (i + 1) (p + 1) rest (set (argName f) x vals)
@@ -520,15 +520,15 @@ fill s args c line i p rest vals =
 listOf : Value -> Vector Value
 listOf v =
   case v of
-    Value.VList xs -> xs
+    Value.List xs -> xs
     _ -> V.empty
 
 isNeeded : Arg -> Bool
 isNeeded f =
   case argKind f of
-    Kind.KText -> True
-    Kind.KNum -> True
-    Kind.KChoice names -> True
+    Kind.Text -> True
+    Kind.Num -> True
+    Kind.Choice names -> True
     _ -> False
 
 -- Every argument read: a positional field it needs and was not given is the
@@ -543,15 +543,15 @@ finish s args c line p vals =
 convert : Kind -> String -> Result String Value
 convert k text =
   case k of
-    Kind.KNum -> case S.toInt text of
-      Just n -> Ok (Value.VNum n)
+    Kind.Num -> case S.toInt text of
+      Just n -> Ok (Value.Num n)
       Nothing -> Err ("`" ++ text ++ "` is not a number")
-    Kind.KChoice names -> if hasText text names then Ok (Value.VText text) else Err ("`" ++ text ++ "` is not one of " ++ joinV ", " (V.map (\(n : String) -> "`" ++ n ++ "`") names))
-    Kind.KMaybe x -> convert x text
-    Kind.KMany x -> convert x text
-    Kind.KLast x -> convert x text
-    Kind.KOption x -> convert x text
-    _ -> Ok (Value.VText text)
+    Kind.Choice names -> if hasText text names then Ok (Value.Text text) else Err ("`" ++ text ++ "` is not one of " ++ joinV ", " (V.map (\(n : String) -> "`" ++ n ++ "`") names))
+    Kind.Maybe x -> convert x text
+    Kind.Many x -> convert x text
+    Kind.Last x -> convert x text
+    Kind.Option x -> convert x text
+    _ -> Ok (Value.Text text)
 
 -- --- what the program reads back ---------------------------------------------
 
@@ -564,9 +564,9 @@ field n vals = valueOf n vals
 text : Value -> String
 text v =
   case v of
-    Value.VText s -> s
-    Value.VSome x -> text x
-    Value.VNum n -> showInt n
+    Value.Text s -> s
+    Value.Some x -> text x
+    Value.Num n -> showInt n
     _ -> ""
 
 @pub
@@ -574,23 +574,23 @@ text v =
 num : Value -> Int
 num v =
   case v of
-    Value.VNum n -> n
-    Value.VSome x -> num x
+    Value.Num n -> n
+    Value.Some x -> num x
     _ -> 0
 
 @pub
 flag : Value -> Bool
 flag v =
   case v of
-    Value.VBool b -> b
+    Value.Bool b -> b
     _ -> False
 
 @pub
 maybe : {a : Type} -> (Value -> a) -> Value -> Maybe a
 maybe f v =
   case v of
-    Value.VNone -> Nothing
-    Value.VSome x -> Just (f x)
+    Value.None -> Nothing
+    Value.Some x -> Just (f x)
     x -> Just (f x)
 
 @pub
@@ -633,15 +633,15 @@ signature a =
   let
     n = argName a
   in case argKind a of
-    Kind.KText -> "<" ++ n ++ ">"
-    Kind.KNum -> "<" ++ n ++ ">"
-    Kind.KChoice names -> "<" ++ n ++ ">"
-    Kind.KMaybe x -> "[<" ++ n ++ ">]"
-    Kind.KMany x -> "[<" ++ n ++ ">...]"
-    Kind.KLast x -> "[-- <" ++ n ++ ">...]"
-    Kind.KFlag -> "[--" ++ longOf a ++ "]"
-    Kind.KOption (Kind.KMany x) -> "[--" ++ longOf a ++ " <" ++ valueNameOf a ++ ">]..."
-    Kind.KOption x -> "[--" ++ longOf a ++ " <" ++ valueNameOf a ++ ">]"
+    Kind.Text -> "<" ++ n ++ ">"
+    Kind.Num -> "<" ++ n ++ ">"
+    Kind.Choice names -> "<" ++ n ++ ">"
+    Kind.Maybe x -> "[<" ++ n ++ ">]"
+    Kind.Many x -> "[<" ++ n ++ ">...]"
+    Kind.Last x -> "[-- <" ++ n ++ ">...]"
+    Kind.Flag -> "[--" ++ longOf a ++ "]"
+    Kind.Option (Kind.Many x) -> "[--" ++ longOf a ++ " <" ++ valueNameOf a ++ ">]..."
+    Kind.Option x -> "[--" ++ longOf a ++ " <" ++ valueNameOf a ++ ">]"
 
 usageLine : Spec -> Command -> String
 usageLine s c = program s ++ " " ++ joinV " " (V.pushFront (V.map signature (commandArgs c)) (commandName c))
@@ -663,8 +663,8 @@ flagHelp : Arg -> String
 flagHelp a =
   let
     choices = case argKind a of
-      Kind.KOption (Kind.KChoice names) -> " [possible values: " ++ joinV ", " names ++ "]"
-      Kind.KOption (Kind.KMany (Kind.KChoice names)) -> " [possible values: " ++ joinV ", " names ++ "]"
+      Kind.Option (Kind.Choice names) -> " [possible values: " ++ joinV ", " names ++ "]"
+      Kind.Option (Kind.Many (Kind.Choice names)) -> " [possible values: " ++ joinV ", " names ++ "]"
       _ -> ""
     otherwise = case otherwiseOf a of
       Just d -> " [default: " ++ d ++ "]"
@@ -716,7 +716,7 @@ flagSignature a =
   let
     short = if S.isEmpty (shortOf a) then "" else "-" ++ shortOf a ++ ", "
   in case argKind a of
-    Kind.KOption x -> short ++ "--" ++ longOf a ++ " <" ++ valueNameOf a ++ ">"
+    Kind.Option x -> short ++ "--" ++ longOf a ++ " <" ++ valueNameOf a ++ ">"
     _ -> short ++ "--" ++ longOf a
 
 flagsNote : Command -> String

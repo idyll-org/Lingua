@@ -54,7 +54,6 @@ use Lingua.Lang.Lang.*
 use Lingua.Lang.Sort.*
 use Lingua.Lang.Prod.*
 use Lingua.Lang.Field.*
-use Lingua.Lang.Ty.*
 use Lingua.Lang.Keeping.*
 use Lingua.Lang.TokenField.*
 use Lingua.Look (Tree)
@@ -63,14 +62,13 @@ use Lingua.Look (Tree)
 
 -- One section of the declaration.
 data Section
-  = SLexer String String
-  | STrivia (Vector String)
-  | STable (Vector (String, Int, (Int, Int)))
-  | SPrec String (Vector (String, Vector String))
-  | SGrammar Int Int
-  | SLook Int
+  = Lexer String String
+  | Trivia (Vector String)
+  | Table (Vector (String, Int, (Int, Int)))
+  | Prec String (Vector (String, Vector String))
+  | Grammar Int Int
+  | Look Int
 
-use Section.*
 
 comma : {a : Type} -> Parser a -> Parser a
 comma p = thenSkip p (optional (punct ","))
@@ -80,7 +78,7 @@ isComma t = isPunct "," t
 
 lexerSec : Parser Section
 lexerSec =
-  bind (keyword "lexer") (\(l : Loc) -> bind ident (\(t : (String, Loc)) -> map (\(m : Maybe (String, Loc)) -> SLexer (fst t) (lexerModule m)) (optional (bind (keyword "from") (\(l2 : Loc) -> stringLit)))))
+  bind (keyword "lexer") (\(l : Loc) -> bind ident (\(t : (String, Loc)) -> map (\(m : Maybe (String, Loc)) -> Section.Lexer (fst t) (lexerModule m)) (optional (bind (keyword "from") (\(l2 : Loc) -> stringLit)))))
 
 -- The module the lexer is in, where the declaration names one: a macro call
 -- names none, the lexer being in scope where it is called.
@@ -90,14 +88,14 @@ lexerModule Nothing = ""
 
 triviaSec : Parser Section
 triviaSec =
-  bind (keyword "trivia") (\(l : Loc) -> map (\(ns : Vector (String, Loc)) -> STrivia (V.map (\(n : (String, Loc)) -> fst n) ns)) (group Brace (many (comma ident))))
+  bind (keyword "trivia") (\(l : Loc) -> map (\(ns : Vector (String, Loc)) -> Section.Trivia (V.map (\(n : (String, Loc)) -> fst n) ns)) (group Brace (many (comma ident))))
 
 tokenEntry : Parser (String, Int, (Int, Int))
 tokenEntry =
   bind stringLit (\(s : (String, Loc)) -> bind (punct "=") (\(l : Loc) -> map (\(r : (Int, Int)) -> (fst s, startOf (snd s), r)) (comma (runUntil isComma))))
 
 tableSec : Parser Section
-tableSec = bind (keyword "tokens") (\(l : Loc) -> map (\(es : Vector (String, Int, (Int, Int))) -> STable es) (group Brace (many tokenEntry)))
+tableSec = bind (keyword "tokens") (\(l : Loc) -> map (\(es : Vector (String, Int, (Int, Int))) -> Section.Table es) (group Brace (many tokenEntry)))
 
 postfixRule : Parser String
 postfixRule =
@@ -117,13 +115,13 @@ level = comma (alt (levelOf "left") (alt (levelOf "right") (levelOf "postfix")))
 
 precSec : Parser Section
 precSec =
-  bind (keyword "precedence") (\(l : Loc) -> bind ident (\(e : (String, Loc)) -> map (\(ls : Vector (String, Vector String)) -> SPrec (fst e) ls) (group Brace (many level))))
+  bind (keyword "precedence") (\(l : Loc) -> bind ident (\(e : (String, Loc)) -> map (\(ls : Vector (String, Vector String)) -> Section.Prec (fst e) ls) (group Brace (many level))))
 
 lookSec : Parser Section
-lookSec = bind (keyword "lookahead") (\(l : Loc) -> map (\(n : (Int, Loc)) -> SLook (fst n)) number)
+lookSec = bind (keyword "lookahead") (\(l : Loc) -> map (\(n : (Int, Loc)) -> Section.Look (fst n)) number)
 
 grammarSec : Parser Section
-grammarSec = bind (keyword "grammar") (\(l : Loc) -> map (\(r : (Int, Int)) -> SGrammar (fst r) (snd r)) (group Brace (runUntil (\(t : TokenTree) -> False))))
+grammarSec = bind (keyword "grammar") (\(l : Loc) -> map (\(r : (Int, Int)) -> Section.Grammar (fst r) (snd r)) (group Brace (runUntil (\(t : TokenTree) -> False))))
 
 -- Where the last of `ts` ends: what a grammar in braces is said to stop at.
 lastEnd : Vector TokenTree -> Int
@@ -442,20 +440,20 @@ generatingWith source =
 
 lexerOf : Vector Section -> Maybe (String, String)
 lexerOf ss = V.foldl (\(acc : Maybe (String, String)) (s : Section) -> case s of
-  SLexer l m -> Just (l, m)
+  Section.Lexer l m -> Just (l, m)
   _ -> acc) Nothing ss
 
 grammarOf : Vector Section -> Maybe (Int, Int)
 grammarOf ss = V.foldl (\(acc : Maybe (Int, Int)) (s : Section) -> case s of
-  SGrammar a b -> Just (a, b)
+  Section.Grammar a b -> Just (a, b)
   _ -> acc) Nothing ss
 
 triviaOf : Section -> Vector String
-triviaOf (STrivia ps) = ps
+triviaOf (Section.Trivia ps) = ps
 triviaOf _ = V.empty
 
 tableOf : String -> Section -> Vector (String, String)
-tableOf source (STable es) = V.map (\(e : (String, Int, (Int, Int))) -> entryOf source e) es
+tableOf source (Section.Table es) = V.map (\(e : (String, Int, (Int, Int))) -> entryOf source e) es
 tableOf source _ = V.empty
 
 entryOf : String -> (String, Int, (Int, Int)) -> (String, String)
@@ -463,12 +461,12 @@ entryOf source (s, _, (a, b)) = (s, S.trim (S.slice source a b))
 
 precOf : Vector Section -> Maybe (String, Vector (String, Vector String))
 precOf ss = V.foldl (\(acc : Maybe (String, Vector (String, Vector String))) (s : Section) -> case s of
-  SPrec e ls -> Just (e, ls)
+  Section.Prec e ls -> Just (e, ls)
   _ -> acc) Nothing ss
 
 kOf : Vector Section -> Int
 kOf ss = V.foldl (\(acc : Int) (s : Section) -> case s of
-  SLook k -> k
+  Section.Look k -> k
   _ -> acc) lookaheadDefault ss
 
 -- The grammar's rules, read where they are in the file: its text, padded to
@@ -487,7 +485,7 @@ literalPattern (_, _, (a, b)) source = S.contains "\"" (S.slice source a b)
 firstLiteral : String -> Vector Section -> Maybe Int
 firstLiteral source ss =
   V.foldl (\(acc : Maybe Int) (s : Section) -> case s of
-    STable es -> V.foldl (\(a2 : Maybe Int) (e : (String, Int, (Int, Int))) -> if M.isJust a2 then a2 else if literalPattern e source then Just (entryAt e) else Nothing) acc es
+    Section.Table es -> V.foldl (\(a2 : Maybe Int) (e : (String, Int, (Int, Int))) -> if M.isJust a2 then a2 else if literalPattern e source then Just (entryAt e) else Nothing) acc es
     _ -> acc) Nothing ss
 
 entryAt : (String, Int, (Int, Int)) -> Int
@@ -1075,7 +1073,7 @@ prodOf : Spec -> String -> Prod
 prodOf spec r =
   case lookupDef spec r of
     Just d -> if isEnum d
-      then Prod r (V.singleton (Field (lowerFirst r) (TSort r) "" False))
+      then Prod r (V.singleton (Field (lowerFirst r) (Ty.Sort r) "" False))
       else let
         slots = fieldsOfDef spec d
         opts = optsOf (defBody d) False
@@ -1083,12 +1081,12 @@ prodOf spec r =
     Nothing -> Prod r V.empty
 
 shape : Bool -> Bool -> Ty -> Ty
-shape many opt base = if many then TMany base else if opt then TOpt base else base
+shape many opt base = if many then Ty.Many base else if opt then Ty.Opt base else base
 
 fieldOfSlot : Spec -> String -> Maybe Slot -> Bool -> Vector Field
-fieldOfSlot spec r (Just (NodeField name n many)) opt = V.singleton (Field name (shape many opt (TSort n)) "${lowerFirst (ty spec r)}${upperFirst name}" False)
+fieldOfSlot spec r (Just (NodeField name n many)) opt = V.singleton (Field name (shape many opt (Ty.Sort n)) "${lowerFirst (ty spec r)}${upperFirst name}" False)
 fieldOfSlot spec r (Just (TokField name ts many)) opt =
-  if kept spec name ts then V.singleton (Field (fieldBare name) (shape many opt (TPrim "String")) "${lowerFirst (ty spec r)}${upperFirst name}" True) else V.empty
+  if kept spec name ts then V.singleton (Field (fieldBare name) (shape many opt (Ty.Prim "String")) "${lowerFirst (ty spec r)}${upperFirst name}" True) else V.empty
 fieldOfSlot spec r Nothing opt = V.empty
 
 -- Whether a token slot says anything: labelled, or a token with text.

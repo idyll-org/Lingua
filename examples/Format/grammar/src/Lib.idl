@@ -6,7 +6,6 @@ use Std.Macro (TokenTree, Expand, Datum, defineAs)
 use Std.Collections.Vector as V
 use Std.Collections.Vector (Vector)
 use Lingua.Lang (Lang, Sort, Prod, Field, Ty, Keeping)
-use Lingua.Lang.Ty.*
 use Lingua.Data (toDatum)
 use Lingua.Emit (macroDatum)
 
@@ -14,25 +13,25 @@ field : String -> Ty -> Field
 field n ty = Field.Field n ty n False
 
 expr : Ty
-expr = TSort "Expr"
+expr = Ty.Sort "Expr"
 
 -- Programs of items, each an expression and a `;`; and expressions.
 @pub
 miniLang : Lang
 miniLang = Lang.Lang "Mini" "Seq" (V.fromList #[
-    Sort.Sort "Seq" (V.fromList #[Prod.Prod "Seq" (V.fromList #[field "items" (TMany (TSort "Item"))])]),
+    Sort.Sort "Seq" (V.fromList #[Prod.Prod "Seq" (V.fromList #[field "items" (Ty.Many (Ty.Sort "Item"))])]),
     Sort.Sort "Item" (V.fromList #[Prod.Prod "Item" (V.fromList #[field "expr" expr])]),
     Sort.Sort "Expr" (V.fromList #[
       Prod.Prod "Bin" (V.fromList #[field "lhs" expr, field "rhs" expr]),
       Prod.Prod "Num" V.empty,
       Prod.Prod "Name" V.empty,
-      Prod.Prod "Let" (V.fromList #[field "name" (TSort "Name"), field "value" expr, field "body" expr]),
+      Prod.Prod "Let" (V.fromList #[field "name" (Ty.Sort "Name"), field "value" expr, field "body" expr]),
       Prod.Prod "Paren" (V.fromList #[field "expr" expr]),
-      Prod.Prod "Call" (V.fromList #[field "name" (TSort "Name"), field "args" (TMany expr)]),
+      Prod.Prod "Call" (V.fromList #[field "name" (Ty.Sort "Name"), field "args" (Ty.Many expr)]),
       Prod.Prod "Raw" V.empty
     ]),
-    Sort.Sort "Within" (V.fromList #[Prod.Prod "Within" (V.fromList #[field "items" (TMany expr)])]),
-    Sort.Sort "Deep" (V.fromList #[Prod.Prod "Deep" (V.fromList #[field "items" (TMany expr)])])
+    Sort.Sort "Within" (V.fromList #[Prod.Prod "Within" (V.fromList #[field "items" (Ty.Many expr)])]),
+    Sort.Sort "Deep" (V.fromList #[Prod.Prod "Deep" (V.fromList #[field "items" (Ty.Many expr)])])
   ]) "Mini" V.empty (Keeping.AsTrees (V.fromList #["Kw", "Op", "Id", "Int"]) (V.fromList #["Ws", "Comment"]) V.empty) V.empty
 
 @pub

@@ -54,7 +54,6 @@ use Lingua.Lang.Lang.*
 use Lingua.Lang.Sort.*
 use Lingua.Lang.Prod.*
 use Lingua.Lang.Field.*
-use Lingua.Lang.Ty.*
 use Lingua.Lang.Keeping.*
 use Lingua.Gen as Gen
 
@@ -261,10 +260,10 @@ fieldOfDecl text names (n, a, b) = Field n (tyOf names (S.trim (S.slice text a b
 tyOf : Vector String -> String -> Ty
 tyOf names t =
   if S.startsWith "Vector " t
-    then TMany (tyOf names (unparen (S.drop t 7)))
+    then Ty.Many (tyOf names (unparen (S.drop t 7)))
     else if S.startsWith "Maybe " t
-      then TOpt (tyOf names (unparen (S.drop t 6)))
-      else if V.any (\(x : String) -> x == t) names then TSort t else TPrim t
+      then Ty.Opt (tyOf names (unparen (S.drop t 6)))
+      else if V.any (\(x : String) -> x == t) names then Ty.Sort t else Ty.Prim t
 
 unparen : String -> String
 unparen t =
@@ -306,10 +305,10 @@ columns l =
 
 @terminating
 primsOf : Ty -> Vector String
-primsOf (TPrim n) = if n == "Int" or n == "Bool" then V.empty else V.singleton n
-primsOf (TMany x) = primsOf x
-primsOf (TOpt x) = primsOf x
-primsOf (TSort _) = V.empty
+primsOf (Ty.Prim n) = if n == "Int" or n == "Bool" then V.empty else V.singleton n
+primsOf (Ty.Many x) = primsOf x
+primsOf (Ty.Opt x) = primsOf x
+primsOf (Ty.Sort _) = V.empty
 
 columnOf : Lang -> String -> Int
 columnOf l n = indexOf n (columns l)
@@ -319,10 +318,10 @@ paren t = if S.contains " " t then "(${t})" else t
 
 @terminating
 valueTy : Lang -> Ty -> String
-valueTy l (TSort n) = "${langName l}${n}"
-valueTy l (TMany x) = "(Vector ${valueTy l x})"
-valueTy l (TOpt x) = "(Maybe ${valueTy l x})"
-valueTy l (TPrim n) = paren n
+valueTy l (Ty.Sort n) = "${langName l}${n}"
+valueTy l (Ty.Many x) = "(Vector ${valueTy l x})"
+valueTy l (Ty.Opt x) = "(Maybe ${valueTy l x})"
+valueTy l (Ty.Prim n) = paren n
 
 -- What a column's type reads where there is nothing: an arena's column is
 -- read only where a row says, so this is never seen.
@@ -330,8 +329,8 @@ defaultOf : String -> String
 defaultOf t = if t == "String" then "\"\"" else if t == "Float" then "0.0" else "(LinguaL.blank ())"
 
 isWordTy : Ty -> Bool
-isWordTy (TSort _) = True
-isWordTy (TPrim n) = n == "Int"
+isWordTy (Ty.Sort _) = True
+isWordTy (Ty.Prim n) = n == "Int"
 isWordTy _ = False
 
 -- Field `i` of node `e`, read as its type says.
@@ -340,21 +339,21 @@ fieldRead l t i = decode l t "(LinguaL.slot (lingua_${langName l}_t a) e ${i})"
 
 @terminating
 decode : Lang -> Ty -> String -> String
-decode l (TSort _) raw = raw
-decode l (TPrim n) raw =
+decode l (Ty.Sort _) raw = raw
+decode l (Ty.Prim n) raw =
   if n == "Int" then raw else if n == "Bool" then "(${raw} != 0)" else "(arrayGetOr ${defaultOf n} (lingua_${langName l}_c${columnOf l n} a) ${raw})"
-decode l (TMany x) raw =
+decode l (Ty.Many x) raw =
   if isWordTy x then "(LinguaL.listFrom (lingua_${langName l}_t a) ${raw})" else "(LinguaV.map (lingua_${langName l}_read${tyKey x} a) (LinguaL.listFrom (lingua_${langName l}_t a) ${raw}))"
-decode l (TOpt x) raw =
+decode l (Ty.Opt x) raw =
   if isWordTy x then "(LinguaL.maybeFrom (lingua_${langName l}_t a) ${raw})" else "(LinguaM.map (lingua_${langName l}_read${tyKey x} a) (LinguaL.maybeFrom (lingua_${langName l}_t a) ${raw}))"
 
 -- A name for a type, for the helpers of lists and options of it.
 @terminating
 tyKey : Ty -> String
-tyKey (TSort n) = "S${n}"
-tyKey (TPrim n) = "P${S.concatAll (V.toList (V.map (\(i : Int) -> keyByte (S.slice n i (i + 1))) (V.range 0 (S.byteLength n))))}"
-tyKey (TMany x) = "M${tyKey x}"
-tyKey (TOpt x) = "O${tyKey x}"
+tyKey (Ty.Sort n) = "S${n}"
+tyKey (Ty.Prim n) = "P${S.concatAll (V.toList (V.map (\(i : Int) -> keyByte (S.slice n i (i + 1))) (V.range 0 (S.byteLength n))))}"
+tyKey (Ty.Many x) = "M${tyKey x}"
+tyKey (Ty.Opt x) = "O${tyKey x}"
 
 keyByte : String -> String
 keyByte c = if c == " " or c == "(" or c == ")" or c == "." then "_" else c
@@ -412,8 +411,8 @@ elementTys l =
 
 @terminating
 innerTys : Ty -> Vector Ty
-innerTys (TMany x) = if isWordTy x then innerTys x else V.pushBack (innerTys x) x
-innerTys (TOpt x) = if isWordTy x then innerTys x else V.pushBack (innerTys x) x
+innerTys (Ty.Many x) = if isWordTy x then innerTys x else V.pushBack (innerTys x) x
+innerTys (Ty.Opt x) = if isWordTy x then innerTys x else V.pushBack (innerTys x) x
 innerTys _ = V.empty
 
 readHelper : Lang -> Ty -> String
@@ -471,12 +470,12 @@ prodCode l s p =
     sortTy = "${n}${sortName s}"
     cols = columns l
     colIdx = V.range 0 (V.len cols)
-    pushed = V.foldl (\(acc : (String, Vector String)) (i : Int) -> pushField l (fieldTy (V.getOr (Field "" (TPrim "Int") "" False) fs i)) i acc) ("", V.map (\(k : Int) -> "lingua_c${k}") colIdx) idx
+    pushed = V.foldl (\(acc : (String, Vector String)) (i : Int) -> pushField l (fieldTy (V.getOr (Field "" (Ty.Prim "Int") "" False) fs i)) i acc) ("", V.map (\(k : Int) -> "lingua_c${k}") colIdx) idx
     pushes = fst pushed
     afterCols = S.concatAll (V.toList (V.map (\(c : String) -> " ${c}") (snd pushed)))
     newCols = S.concatAll (V.toList (V.map (\(k : Int) -> " lingua_c${k}") colIdx))
     slots = S.concatAll (V.toList (V.map (\(i : Int) -> " lingua_v${i}") idx))
-    lists = S.concatAll (V.toList (V.map (\(i : Int) -> listField l (fieldTy (V.getOr (Field "" (TPrim "Int") "" False) fs i)) i) idx))
+    lists = S.concatAll (V.toList (V.map (\(i : Int) -> listField l (fieldTy (V.getOr (Field "" (Ty.Prim "Int") "" False) fs i)) i) idx))
     written = if V.len fs <= 4 then "LinguaL.node${V.len fs} ${tagOf l s p} lingua_s lingua_t${slots}" else "(let lingua_first = LinguaL.mark () in ${S.concatAll (V.toList (V.map (\(i : Int) -> "let _ = LinguaL.field lingua_v${i} in ") idx))}LinguaL.node ${tagOf l s p} lingua_s lingua_t lingua_first)"
   in S.concatAll (V.toList (V.concat (V.fromList #[
     V.singleton "-- A `${prodName p}` node, written: its row.\n${pub}new${n}${id} : Meta -> ${tys}${sortTy} ! ${n}Writing\nnew${n}${id} m${args} = new${n}${id}Span (LinguaL.metaStart m) (LinguaL.metaEnd m)${args}\n\n${pub}new${n}${id}Span : Int -> Int -> ${tys}${sortTy} ! ${n}Writing\nnew${n}${id}Span lingua_s lingua_t${args} =\n  case lingua_${n}_get () of\n    ${n}Builder lingua_w${newCols} -> let\n${pushes}      lingua_done = LinguaL.writingWith lingua_w (\\(u : ()) -> lingua_${n}_write${id} lingua_s lingua_t${S.concatAll (V.toList (V.map (\(i : Int) -> " lingua_v${i}") idx))})\n      _ = lingua_${n}_put (${n}Builder (snd lingua_done)${afterCols})\n    in fst lingua_done\n\n",
@@ -492,18 +491,18 @@ slotsIn idx = S.concatAll (V.toList (V.map (\(i : Int) -> " lingua_u${i}") idx))
 -- their own when the row is.
 @terminating
 slotTy : Lang -> Ty -> String
-slotTy l (TMany x) = "(Vector ${slotTy l x})"
-slotTy l (TOpt x) = "(Vector ${slotTy l x})"
+slotTy l (Ty.Many x) = "(Vector ${slotTy l x})"
+slotTy l (Ty.Opt x) = "(Vector ${slotTy l x})"
 slotTy l _ = "Int"
 
 -- The column a value of type `t` puts its elements in, if any: where a list
 -- of strings, or an option of a float, keeps what it holds.
 @terminating
 columnTy : Ty -> Maybe String
-columnTy (TPrim n) = if n == "Int" or n == "Bool" then Nothing else Just n
-columnTy (TMany x) = columnTy x
-columnTy (TOpt x) = columnTy x
-columnTy (TSort _) = Nothing
+columnTy (Ty.Prim n) = if n == "Int" or n == "Bool" then Nothing else Just n
+columnTy (Ty.Many x) = columnTy x
+columnTy (Ty.Opt x) = columnTy x
+columnTy (Ty.Sort _) = Nothing
 
 -- A field's value made into what its row's writing takes: put in its column
 -- first, if it is kept in one -- a list's or an option's elements each put
@@ -513,7 +512,7 @@ columnTy (TSort _) = Nothing
 pushField : Lang -> Ty -> Int -> (String, Vector String) -> (String, Vector String)
 pushField l t i (code, cur) =
   case t of
-    TPrim n -> if n == "Int"
+    Ty.Prim n -> if n == "Int"
       then (code ++ "      lingua_v${i} = lingua_f${i}\n", cur)
       else if n == "Bool"
         then (code ++ "      lingua_v${i} = if lingua_f${i} then 1 else 0\n", cur)
@@ -522,7 +521,7 @@ pushField l t i (code, cur) =
           was = V.getOr "" cur k
           now = "lingua_c${k}_${i}"
         in (code ++ "      lingua_v${i} = LinguaBuf.len ${was}\n      ${now} = LinguaBuf.push ${was} lingua_f${i}\n", V.set cur k now)
-    TSort _ -> (code ++ "      lingua_v${i} = lingua_f${i}\n", cur)
+    Ty.Sort _ -> (code ++ "      lingua_v${i} = lingua_f${i}\n", cur)
     _ -> case columnTy t of
       Nothing -> (code ++ "      lingua_v${i} = ${plainSlots l t "lingua_f${i}" 0}\n", cur)
       Just c -> let
@@ -537,14 +536,14 @@ pushField l t i (code, cur) =
 -- inside a list binds.
 @terminating
 plainSlots : Lang -> Ty -> String -> Int -> String
-plainSlots l (TPrim n) v d = if n == "Bool" then "(if ${v} then 1 else 0)" else v
-plainSlots l (TSort _) v d = v
-plainSlots l (TMany x) v d =
+plainSlots l (Ty.Prim n) v d = if n == "Bool" then "(if ${v} then 1 else 0)" else v
+plainSlots l (Ty.Sort _) v d = v
+plainSlots l (Ty.Many x) v d =
   case x of
-    TPrim n -> if n == "Bool" then "(LinguaV.map (\\(lingua_y${d} : Bool) -> if lingua_y${d} then 1 else 0) ${v})" else v
-    TSort _ -> v
+    Ty.Prim n -> if n == "Bool" then "(LinguaV.map (\\(lingua_y${d} : Bool) -> if lingua_y${d} then 1 else 0) ${v})" else v
+    Ty.Sort _ -> v
     _ -> "(LinguaV.map (\\(lingua_y${d} : ${valueTy l x}) -> ${plainSlots l x "lingua_y${d}" (d + 1)}) ${v})"
-plainSlots l (TOpt x) v d = plainSlots l (TMany x) (optionAsList v) d
+plainSlots l (Ty.Opt x) v d = plainSlots l (Ty.Many x) (optionAsList v) d
 
 optionAsList : String -> String
 optionAsList v = "(LinguaM.withDefault LinguaV.empty (LinguaM.map LinguaV.singleton ${v}))"
@@ -560,15 +559,15 @@ putTys l =
 putNeeds : Ty -> Vector Ty
 putNeeds t =
   case t of
-    TMany x -> if M.isJust (columnTy x) then V.pushBack (V.append (elementNeeds x) (putNeeds x)) t else V.empty
-    TOpt x -> if M.isJust (columnTy x) then V.pushBack (V.pushBack (V.append (elementNeeds x) (putNeeds x)) (TMany x)) t else V.empty
+    Ty.Many x -> if M.isJust (columnTy x) then V.pushBack (V.append (elementNeeds x) (putNeeds x)) t else V.empty
+    Ty.Opt x -> if M.isJust (columnTy x) then V.pushBack (V.pushBack (V.append (elementNeeds x) (putNeeds x)) (Ty.Many x)) t else V.empty
     _ -> V.empty
 
 -- An element kept in a column, put there by a helper of its own type.
 elementNeeds : Ty -> Vector Ty
 elementNeeds x =
   case x of
-    TPrim _ -> V.singleton x
+    Ty.Prim _ -> V.singleton x
     _ -> V.empty
 
 -- `lingua_<L>_put<key>`: a value of type `t` put in its column `b`, answering
@@ -581,15 +580,15 @@ putHelper l t =
     name = "lingua_${n}_put${tyKey t}"
     head = "${name} : Buf ${c} -> ${valueTy l t} -> (${slotTy l t}, Buf ${c})\n"
   in case t of
-    TMany x -> "${head}${name} lingua_b lingua_xs = LinguaV.foldl lingua_${n}_step${tyKey t} (LinguaV.empty, lingua_b) lingua_xs\n\nlingua_${n}_step${tyKey t} : (Vector ${slotTy l x}, Buf ${c}) -> ${valueTy l x} -> (Vector ${slotTy l x}, Buf ${c})\nlingua_${n}_step${tyKey t} (lingua_rs, lingua_b) lingua_x =\n  case lingua_${n}_put${tyKey x} lingua_b lingua_x of\n    (lingua_r, lingua_b2) -> (LinguaV.pushBack lingua_rs lingua_r, lingua_b2)\n\n"
-    TOpt x -> "${head}${name} lingua_b lingua_m = lingua_${n}_put${tyKey (TMany x)} lingua_b (${optionAsList "lingua_m"})\n\n"
+    Ty.Many x -> "${head}${name} lingua_b lingua_xs = LinguaV.foldl lingua_${n}_step${tyKey t} (LinguaV.empty, lingua_b) lingua_xs\n\nlingua_${n}_step${tyKey t} : (Vector ${slotTy l x}, Buf ${c}) -> ${valueTy l x} -> (Vector ${slotTy l x}, Buf ${c})\nlingua_${n}_step${tyKey t} (lingua_rs, lingua_b) lingua_x =\n  case lingua_${n}_put${tyKey x} lingua_b lingua_x of\n    (lingua_r, lingua_b2) -> (LinguaV.pushBack lingua_rs lingua_r, lingua_b2)\n\n"
+    Ty.Opt x -> "${head}${name} lingua_b lingua_m = lingua_${n}_put${tyKey (Ty.Many x)} lingua_b (${optionAsList "lingua_m"})\n\n"
     _ -> "${head}${name} lingua_b lingua_x =\n  let\n    lingua_at = LinguaBuf.len lingua_b\n  in (lingua_at, LinguaBuf.push lingua_b lingua_x)\n\n"
 
 -- In the writing of a row: a list's slots written first -- a list inside it
 -- before them -- its place bound.
 listField : Lang -> Ty -> Int -> String
-listField l (TMany x) i = "let lingua_v${i} = LinguaL.list ${listSlots l x "lingua_u${i}" 0} in "
-listField l (TOpt x) i = "let lingua_v${i} = LinguaL.list ${listSlots l x "lingua_u${i}" 0} in "
+listField l (Ty.Many x) i = "let lingua_v${i} = LinguaL.list ${listSlots l x "lingua_u${i}" 0} in "
+listField l (Ty.Opt x) i = "let lingua_v${i} = LinguaL.list ${listSlots l x "lingua_u${i}" 0} in "
 listField l _ i = "let lingua_v${i} = lingua_u${i} in "
 
 -- The slots of a list whose elements are `x`: a list or an option among them
@@ -598,8 +597,8 @@ listField l _ i = "let lingua_v${i} = lingua_u${i} in "
 listSlots : Lang -> Ty -> String -> Int -> String
 listSlots l x v d =
   case x of
-    TMany y -> "(LinguaV.map (\\(lingua_z${d} : ${slotTy l x}) -> LinguaL.list ${listSlots l y "lingua_z${d}" (d + 1)}) ${v})"
-    TOpt y -> "(LinguaV.map (\\(lingua_z${d} : ${slotTy l x}) -> LinguaL.list ${listSlots l y "lingua_z${d}" (d + 1)}) ${v})"
+    Ty.Many y -> "(LinguaV.map (\\(lingua_z${d} : ${slotTy l x}) -> LinguaL.list ${listSlots l y "lingua_z${d}" (d + 1)}) ${v})"
+    Ty.Opt y -> "(LinguaV.map (\\(lingua_z${d} : ${slotTy l x}) -> LinguaL.list ${listSlots l y "lingua_z${d}" (d + 1)}) ${v})"
     _ -> v
 
 -- Field `i` of production `p`, read off a node.
@@ -607,7 +606,7 @@ accessor : Lang -> Sort -> Prod -> Int -> String
 accessor l s p i =
   let
     n = langName l
-    f = V.getOr (Field "" (TPrim "Int") "" False) (prodFields p) i
+    f = V.getOr (Field "" (Ty.Prim "Int") "" False) (prodFields p) i
     name = "${lowerOf l}${prodId s p}${Gen.upperFirst (fieldName f)}"
   in "${pubOf l}${name} : ${n}Arena -> ${n}${sortName s} -> ${valueTy l (fieldTy f)}\n${name} a e = ${fieldRead l (fieldTy f) "${i}"}\n\n"
 
@@ -680,17 +679,17 @@ convert l f i next vs =
     call = \(v : String) -> "${next} y${vs} ${v}"
   in if fieldAccessor f == ""
     then case fieldTy f of
-      TSort m -> "  let\n    v = ${lower}Of${m} y\n  in if v < 0 then 0 - 1 else ${next} y${vs} v\n"
+      Ty.Sort m -> "  let\n    v = ${lower}Of${m} y\n  in if v < 0 then 0 - 1 else ${next} y${vs} v\n"
       _ -> "  ${next} y${vs} y\n"
     else if fieldIsToken f
       then case fieldTy f of
-        TMany _ -> "  ${next} y${vs} (LinguaV.map LinguaR.text ${acc})\n"
-        TOpt _ -> "  ${next} y${vs} (LinguaM.map LinguaR.text ${acc})\n"
+        Ty.Many _ -> "  ${next} y${vs} (LinguaV.map LinguaR.text ${acc})\n"
+        Ty.Opt _ -> "  ${next} y${vs} (LinguaM.map LinguaR.text ${acc})\n"
         _ -> "  case ${acc} of\n    Just t -> ${next} y${vs} (LinguaR.text t)\n    Nothing -> 0 - 1\n"
       else case fieldTy f of
-        TMany (TSort m) -> "  let\n    v = LinguaV.map ${lower}Of${m} ${acc}\n  in if LinguaV.any (\\(z : Int) -> z < 0) v then 0 - 1 else ${next} y${vs} v\n"
-        TOpt (TSort m) -> "  case ${acc} of\n    Nothing -> ${next} y${vs} Nothing\n    Just z -> let\n      w = ${lower}Of${m} z\n    in if w < 0 then 0 - 1 else ${next} y${vs} (Just w)\n"
-        TSort m -> "  case ${acc} of\n    Just z -> let\n      v = ${lower}Of${m} z\n    in if v < 0 then 0 - 1 else ${next} y${vs} v\n    Nothing -> 0 - 1\n"
+        Ty.Many (Ty.Sort m) -> "  let\n    v = LinguaV.map ${lower}Of${m} ${acc}\n  in if LinguaV.any (\\(z : Int) -> z < 0) v then 0 - 1 else ${next} y${vs} v\n"
+        Ty.Opt (Ty.Sort m) -> "  case ${acc} of\n    Nothing -> ${next} y${vs} Nothing\n    Just z -> let\n      w = ${lower}Of${m} z\n    in if w < 0 then 0 - 1 else ${next} y${vs} (Just w)\n"
+        Ty.Sort m -> "  case ${acc} of\n    Just z -> let\n      v = ${lower}Of${m} z\n    in if v < 0 then 0 - 1 else ${next} y${vs} v\n    Nothing -> 0 - 1\n"
         _ -> "  ${next} y${vs} ${acc}\n"
 
 -- --- reading a pass ----------------------------------------------------------
@@ -926,9 +925,9 @@ bindField pass ctx p (n, how) read =
 -- A field's value in the target: a node translated by its sort's function.
 @terminating
 translate : String -> String -> Ty -> String -> String
-translate pass c (TSort n) v = "${pass}${n} src ${c}(${v})"
-translate pass c (TMany (TSort n)) v = "LinguaV.map (${pass}${n} src ${c}) (${v})"
-translate pass c (TOpt (TSort n)) v = "LinguaM.map (${pass}${n} src ${c}) (${v})"
+translate pass c (Ty.Sort n) v = "${pass}${n} src ${c}(${v})"
+translate pass c (Ty.Many (Ty.Sort n)) v = "LinguaV.map (${pass}${n} src ${c}) (${v})"
+translate pass c (Ty.Opt (Ty.Sort n)) v = "LinguaM.map (${pass}${n} src ${c}) (${v})"
 translate pass c _ v = v
 
 -- --- writing a case's body ---------------------------------------------------
@@ -1007,8 +1006,8 @@ construct text to s p inner =
 -- How a field's pieces are a node's children: several as they are, one in a
 -- list of its own.
 shapeOf : Ty -> String
-shapeOf (TMany _) = ""
-shapeOf (TOpt _) = "LinguaW.maybe "
+shapeOf (Ty.Many _) = ""
+shapeOf (Ty.Opt _) = "LinguaW.maybe "
 shapeOf _ = "LinguaW.one "
 
 valueGiven : Vector (String, String) -> String -> String
@@ -1115,10 +1114,10 @@ sortsUnder l s =
 
 @terminating
 sortsOfTy : Ty -> Vector String
-sortsOfTy (TSort n) = V.singleton n
-sortsOfTy (TMany x) = sortsOfTy x
-sortsOfTy (TOpt x) = sortsOfTy x
-sortsOfTy (TPrim _) = V.empty
+sortsOfTy (Ty.Sort n) = V.singleton n
+sortsOfTy (Ty.Many x) = sortsOfTy x
+sortsOfTy (Ty.Opt x) = sortsOfTy x
+sortsOfTy (Ty.Prim _) = V.empty
 
 -- What a field of a typed node is bound to before it is translated: a node or
 -- a token that is always there is unwrapped (and the arm answers `fallback`
@@ -1126,8 +1125,8 @@ sortsOfTy (TPrim _) = V.empty
 isRequired : Field -> Bool
 isRequired f =
   fieldAccessor f != "" and (case fieldTy f of
-    TMany _ -> False
-    TOpt _ -> False
+    Ty.Many _ -> False
+    Ty.Opt _ -> False
     _ -> True)
 
 -- Field `f` of typed node `y`, read.
@@ -1137,7 +1136,7 @@ fieldOfY f = if fieldAccessor f == "" then "y" else "(${fieldAccessor f} y)"
 -- A typed child as the tree's node: what a sort's function takes.
 @terminating
 asSyntax : String -> Ty -> String -> String
-asSyntax g (TSort m) v = "(syntax${g}${m} ${v})"
+asSyntax g (Ty.Sort m) v = "(syntax${g}${m} ${v})"
 asSyntax g _ v = v
 
 -- A bound child, translated by the pass in context `c`: a node by its sort's
@@ -1146,12 +1145,12 @@ asSyntax g _ v = v
 -- tree; `tok` what a token is: `LinguaR.text`, or `LinguaW.kept` to a tree.)
 @terminating
 treeTranslate : String -> String -> String -> Ty -> String -> String
-treeTranslate pass g c (TSort m) v = "(${sortFnOf pass m} ${c}(syntax${g}${m} ${v}))"
-treeTranslate pass g c (TMany (TSort m)) v = "(LinguaV.map (${sortFnOf pass m} ${c}) (LinguaV.map syntax${g}${m} ${v}))"
-treeTranslate pass g c (TOpt (TSort m)) v = "(LinguaM.map (${sortFnOf pass m} ${c}) (LinguaM.map syntax${g}${m} ${v}))"
-treeTranslate pass g c (TMany _) v = "(LinguaV.map ${tokOf pass} ${v})"
-treeTranslate pass g c (TOpt _) v = "(LinguaM.map ${tokOf pass} ${v})"
-treeTranslate pass g c (TPrim _) v = "(${tokOf pass} ${v})"
+treeTranslate pass g c (Ty.Sort m) v = "(${sortFnOf pass m} ${c}(syntax${g}${m} ${v}))"
+treeTranslate pass g c (Ty.Many (Ty.Sort m)) v = "(LinguaV.map (${sortFnOf pass m} ${c}) (LinguaV.map syntax${g}${m} ${v}))"
+treeTranslate pass g c (Ty.Opt (Ty.Sort m)) v = "(LinguaM.map (${sortFnOf pass m} ${c}) (LinguaM.map syntax${g}${m} ${v}))"
+treeTranslate pass g c (Ty.Many _) v = "(LinguaV.map ${tokOf pass} ${v})"
+treeTranslate pass g c (Ty.Opt _) v = "(LinguaM.map ${tokOf pass} ${v})"
+treeTranslate pass g c (Ty.Prim _) v = "(${tokOf pass} ${v})"
 
 -- `pass` is a pass's name, or -- to a tree -- its name and ` lingua_src`.
 sortFnOf : String -> String -> String
@@ -1173,7 +1172,7 @@ treeBind (TreePass _ _ pass ctx _ _ from _) p (n, how) =
   in case idx of
     Nothing -> "        ${n} = ()\n"
     Just i -> let
-      f = V.getOr (Field "" (TPrim "") "" False) (prodFields p) i
+      f = V.getOr (Field "" (Ty.Prim "") "" False) (prodFields p) i
       v = "lingua_f${i}"
     in if how == 1
       then "        ${n} = ${asSyntax g (fieldTy f) v}\n"
@@ -1191,9 +1190,9 @@ withFields p binds result fallback =
   let
     fs = prodFields p
     idx = V.range 0 (V.len fs)
-    req = V.filter (\(i : Int) -> isRequired (V.getOr (Field "" (TPrim "") "" False) fs i)) idx
-    rest = V.filter (\(i : Int) -> not (isRequired (V.getOr (Field "" (TPrim "") "" False) fs i))) idx
-    reads = \(i : Int) -> fieldOfY (V.getOr (Field "" (TPrim "") "" False) fs i)
+    req = V.filter (\(i : Int) -> isRequired (V.getOr (Field "" (Ty.Prim "") "" False) fs i)) idx
+    rest = V.filter (\(i : Int) -> not (isRequired (V.getOr (Field "" (Ty.Prim "") "" False) fs i))) idx
+    reads = \(i : Int) -> fieldOfY (V.getOr (Field "" (Ty.Prim "") "" False) fs i)
     bound = "${S.concatAll (V.toList (V.map (\(i : Int) -> "        lingua_f${i} = ${reads i}\n") rest))}${binds}"
   in if V.isEmpty req
     then (if bound == "" then result else "let\n${bound}    in ${result}")
@@ -1284,7 +1283,7 @@ tableArm tp to s p =
       Just (Case _ _ binds a b) -> let
         body = S.slice text a b
       in withFields p "${spans}${caseExtras body}${S.concatAll (V.toList (V.map (\(bd : (String, Int)) -> treeBind tp p bd) binds))}" "(${rewrite text to (sortName s) a b})" (fallbackOf text cases s)
-      Nothing -> withFields p spans "new${t}${prodIdIn to (sortName s) (prodName p)}Span lingua_s lingua_t${S.concatAll (V.toList (V.map (\(i : Int) -> " ${treeTranslate pass g (ctxArg ctx) (fieldTy (V.getOr (Field "" (TPrim "") "" False) (prodFields p) i)) "lingua_f${i}"}") (V.range 0 (V.len (prodFields p)))))}" (fallbackOf text cases s)
+      Nothing -> withFields p spans "new${t}${prodIdIn to (sortName s) (prodName p)}Span lingua_s lingua_t${S.concatAll (V.toList (V.map (\(i : Int) -> " ${treeTranslate pass g (ctxArg ctx) (fieldTy (V.getOr (Field "" (Ty.Prim "") "" False) (prodFields p) i)) "lingua_f${i}"}") (V.range 0 (V.len (prodFields p)))))}" (fallbackOf text cases s)
 
 -- --- a fold ---
 
@@ -1318,15 +1317,15 @@ foldArm tp ans s p =
         body = S.slice text a b
         lets = "${caseExtras body}${S.concatAll (V.toList (V.map (\(bd : (String, Int)) -> treeBind tp p bd) binds))}"
       in withFields p lets "(${body})" empty
-      Nothing -> withFields p "" (V.foldl (\(acc : String) (i : Int) -> foldInto pass g (ctxArg ctx) ans (fieldTy (V.getOr (Field "" (TPrim "") "" False) fs i)) "lingua_f${i}" acc) empty (V.range 0 (V.len fs))) empty
+      Nothing -> withFields p "" (V.foldl (\(acc : String) (i : Int) -> foldInto pass g (ctxArg ctx) ans (fieldTy (V.getOr (Field "" (Ty.Prim "") "" False) fs i)) "lingua_f${i}" acc) empty (V.range 0 (V.len fs))) empty
 
 -- `acc` with what child `v` answers put after it.
 foldInto : String -> String -> String -> String -> Ty -> String -> String -> String
 foldInto pass g c ans t v acc =
   case t of
-    TSort m -> "(lingua_${pass}_combine ${acc} (${pass}${m} ${c}(syntax${g}${m} ${v})))"
-    TMany (TSort m) -> "(LinguaV.foldl (\\(lingua_a : ${ans}) (lingua_y : ${g}${m}) -> lingua_${pass}_combine lingua_a (${pass}${m} ${c}(syntax${g}${m} lingua_y))) ${acc} ${v})"
-    TOpt (TSort m) -> "(LinguaM.withDefault ${acc} (LinguaM.map (\\(lingua_y : ${g}${m}) -> lingua_${pass}_combine ${acc} (${pass}${m} ${c}(syntax${g}${m} lingua_y))) ${v}))"
+    Ty.Sort m -> "(lingua_${pass}_combine ${acc} (${pass}${m} ${c}(syntax${g}${m} ${v})))"
+    Ty.Many (Ty.Sort m) -> "(LinguaV.foldl (\\(lingua_a : ${ans}) (lingua_y : ${g}${m}) -> lingua_${pass}_combine lingua_a (${pass}${m} ${c}(syntax${g}${m} lingua_y))) ${acc} ${v})"
+    Ty.Opt (Ty.Sort m) -> "(LinguaM.withDefault ${acc} (LinguaM.map (\\(lingua_y : ${g}${m}) -> lingua_${pass}_combine ${acc} (${pass}${m} ${c}(syntax${g}${m} lingua_y))) ${v}))"
     _ -> acc
 
 -- --- a tree language's code --------------------------------------------------
@@ -1350,7 +1349,7 @@ foldInto pass g c ans t v acc =
 innerEnum : Prod -> Bool
 innerEnum p =
   case V.get (prodFields p) 0 of
-    Just f -> V.len (prodFields p) == 1 and fieldAccessor f == "" and fieldTy f == TSort (prodName p)
+    Just f -> V.len (prodFields p) == 1 and fieldAccessor f == "" and fieldTy f == Ty.Sort (prodName p)
     Nothing -> False
 
 -- The kinds of node a tree language's trees hold: every production that is
@@ -1379,10 +1378,10 @@ kindsOfSort l s =
 -- The sort a field's type holds nodes of.
 @terminating
 sortOfTy : Ty -> String
-sortOfTy (TSort x) = x
-sortOfTy (TOpt x) = sortOfTy x
-sortOfTy (TMany x) = sortOfTy x
-sortOfTy (TPrim _) = ""
+sortOfTy (Ty.Sort x) = x
+sortOfTy (Ty.Opt x) = sortOfTy x
+sortOfTy (Ty.Many x) = sortOfTy x
+sortOfTy (Ty.Prim _) = ""
 
 isTokenTy : Ty -> Bool
 isTokenTy t = sortOfTy t == ""
@@ -1452,11 +1451,11 @@ tokenAccepts l p =
       else "") (tokenFields l)))
 
 isMany : Ty -> Bool
-isMany (TMany _) = True
+isMany (Ty.Many _) = True
 isMany _ = False
 
 isOpt : Ty -> Bool
-isOpt (TOpt _) = True
+isOpt (Ty.Opt _) = True
 isOpt _ = False
 
 -- Production `p` read off a node: its fields -- one as itself, and nothing
@@ -1468,7 +1467,7 @@ treeMatcher l p =
     lower = lowerOf l
     fs = prodFields p
     idx = V.range 0 (V.len fs)
-    fAt = \(i : Int) -> V.getOr (Field "" (TPrim "") "" False) fs i
+    fAt = \(i : Int) -> V.getOr (Field "" (Ty.Prim "") "" False) fs i
     sy = "LinguaR.Syntax ${n}"
     tyOfF = \(f : Field) -> if isMany (fieldTy f) then "(Vector (${sy}))" else if isOpt (fieldTy f) then "(Maybe (${sy}))" else "(${sy})"
     answer = if V.isEmpty fs then "Bool" else if V.len fs == 1 then "Maybe ${tyOfF (fAt 0)}" else "Maybe (${Gen.joinV ", " (V.map tyOfF fs)})"
@@ -1606,9 +1605,9 @@ foldTableArm tp ans s p =
 foldTableInto : String -> String -> String -> String -> Ty -> String -> String -> String
 foldTableInto pass f c ans t v acc =
   case t of
-    TSort m -> "(lingua_${pass}_combine ${acc} (${pass}${m} src ${c}${v}))"
-    TMany (TSort m) -> "(LinguaV.foldl (\\(lingua_a : ${ans}) (lingua_y : Int) -> lingua_${pass}_combine lingua_a (${pass}${m} src ${c}lingua_y)) ${acc} ${v})"
-    TOpt (TSort m) -> "(LinguaM.withDefault ${acc} (LinguaM.map (\\(lingua_y : Int) -> lingua_${pass}_combine ${acc} (${pass}${m} src ${c}lingua_y)) ${v}))"
+    Ty.Sort m -> "(lingua_${pass}_combine ${acc} (${pass}${m} src ${c}${v}))"
+    Ty.Many (Ty.Sort m) -> "(LinguaV.foldl (\\(lingua_a : ${ans}) (lingua_y : Int) -> lingua_${pass}_combine lingua_a (${pass}${m} src ${c}lingua_y)) ${acc} ${v})"
+    Ty.Opt (Ty.Sort m) -> "(LinguaM.withDefault ${acc} (LinguaM.map (\\(lingua_y : Int) -> lingua_${pass}_combine ${acc} (${pass}${m} src ${c}lingua_y)) ${v}))"
     _ -> acc
 
 -- --- `with reflect`: a program as a `Datum` and back ---
