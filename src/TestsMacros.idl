@@ -88,7 +88,7 @@ aPromptIsColouredByItsDatabasesServer u =
     call = "repl! { P \"l\" for Db | text = t | eval = e }"
     served = case readTokens call of
       Ok ts -> case V.toList ts of
-        _ :: Punct "!" _ :: Group _ inner _ :: Nil -> expandedWith (("LinguaLspForDb", M.Datum.DStr "Server") :: Nil) repl (toMacro inner)
+        _ :: Punct "!" _ :: Group _ inner _ :: Nil -> expandedWith (("LinguaLspForDb", M.Datum.Str "Server") :: Nil) repl (toMacro inner)
         _ -> Err (0, "not a call")
       Err e -> Err e
     colours = \(r : Result (Int, String) String) -> case r of

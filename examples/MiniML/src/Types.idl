@@ -26,7 +26,7 @@ typeDatum t = case t of
   Ty.Int -> Datum.Tag "Int" Nil
   Ty.Bool -> Datum.Tag "Bool" Nil
   Ty.Fun a b -> Datum.Tag "Fun" #[typeDatum a, typeDatum b]
-  Ty.Var n -> Datum.Tag "Var" #[Datum.DInt n]
+  Ty.Var n -> Datum.Tag "Var" #[Datum.Int n]
 
 @terminating
 typeOfDatum : Datum -> Result String Ty
@@ -37,7 +37,7 @@ typeOfDatum d = case d of
       then Ok Ty.Bool
       else if t == "Var"
         then (case xs of
-          Datum.DInt n :: Nil -> Ok (Ty.Var n)
+          Datum.Int n :: Nil -> Ok (Ty.Var n)
           _ -> Err "a variable's number")
         else if t == "Fun"
           then (case xs of
