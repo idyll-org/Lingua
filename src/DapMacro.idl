@@ -51,13 +51,33 @@ featureOf : (n : [] (String, Loc)) -> (f : [] (String, Loc)) -> DapFeature
 featureOf n f = DapFeature n f
 
 dapCall : Parser (Bool, String, String, Maybe (Int, Int), Vector DapFeature)
-dapCall = keep (some featureP) (keep (optional (skipThen (punct "!") (group Brace (runUntil (\(t : TokenTree) -> False))))) (keep stringLit (keep ident (keep (optional (keyword "pub")) (pure callOf)))))
+dapCall =
+  keep (some featureP) (keep (optional (skipThen (punct "!") (group Brace (runUntil (\(t
+     : TokenTree) ->
+    False))))) (keep stringLit (keep ident (keep (optional (keyword "pub")) (pure callOf)))))
 
-callOf : (pub : [] Maybe Loc) -> (name : [] (String, Loc)) -> (lang : [] (String, Loc)) -> (more : [] Maybe (Int, Int)) -> (fs : [] Vector DapFeature) -> (Bool, String, String, Maybe (Int, Int), Vector DapFeature)
+callOf
+   : (pub : [] Maybe Loc)
+  -> (name : [] (String, Loc))
+  -> (lang : [] (String, Loc))
+  -> (more : [] Maybe (Int, Int))
+  -> (fs : [] Vector DapFeature)
+  -> (Bool, String, String, Maybe (Int, Int), Vector DapFeature)
 callOf pub name lang more fs = (M.isJust pub, fst name, fst lang, more, fs)
 
 dapFeatures : Vector String
-dapFeatures = V.fromList #["launch", "resume", "run", "breakpoints", "frames", "scopes", "variables", "evaluate", "output"]
+dapFeatures =
+  V.fromList #[
+    "launch",
+    "resume",
+    "run",
+    "breakpoints",
+    "frames",
+    "scopes",
+    "variables",
+    "evaluate",
+    "output"
+  ]
 
 dapNeeded : Vector String
 dapNeeded = V.fromList #["launch", "resume", "run", "breakpoints", "frames", "scopes", "variables"]
@@ -71,10 +91,12 @@ has fs k = V.any (\(f : DapFeature) -> featureName f == k) fs
 dapProblems : Vector DapFeature -> Maybe (Loc, String)
 dapProblems fs =
   case V.find (\(f : DapFeature) -> not (hasName (featureName f) dapFeatures)) fs of
-    Just f -> Just (featureAt f, "a debugger has no feature `${featureName f}`: the features are ${S.join ", " (V.toList (V.map (\(x : String) -> "`${x}`") dapFeatures))}")
-    Nothing -> case V.find (\(k : String) -> not (has fs k)) dapNeeded of
-      Just k -> Just (Lingua.Decl.Loc.Nowhere, "a debugger needs `${k}`: see `Lingua.Dap`")
-      Nothing -> Nothing
+    Just f ->
+      Just (featureAt f, "a debugger has no feature `${featureName f}`: the features are ${S.join ", " (V.toList (V.map (\(x : String) -> "`${x}`") dapFeatures))}")
+    Nothing ->
+      case V.find (\(k : String) -> not (has fs k)) dapNeeded of
+        Just k -> Just (Lingua.Decl.Loc.Nowhere, "a debugger needs `${k}`: see `Lingua.Dap`")
+        Nothing -> Nothing
 
 -- `dap! { … }`: a debug adapter over a language's machine.
 @pub
@@ -82,12 +104,18 @@ dap : List MacroP.TokenTree -> List MacroP.TokenTree ! Expand
 dap call =
   case parseTokens dapCall (fromMacro call) of
     Err (at, why) -> failAtByte at why
-    Ok (pub, name, lang, more, fs) -> case dapProblems fs of
-      Just (Lingua.Decl.Loc.Nowhere, why) -> MacroP.fail why
-      Just (at, why) -> failAtByte (startOf at) why
-      Nothing -> templates (holesOf call more fs) (dapCode (if pub then "@pub\n" else "") name lang fs)
+    Ok (pub, name, lang, more, fs) ->
+      case dapProblems fs of
+        Just (Lingua.Decl.Loc.Nowhere, why) -> MacroP.fail why
+        Just (at, why) -> failAtByte (startOf at) why
+        Nothing ->
+          templates (holesOf call more fs) (dapCode (if pub then "@pub\n" else "") name lang fs)
 
-holesOf : List MacroP.TokenTree -> Maybe (Int, Int) -> Vector DapFeature -> List (String, List MacroP.TokenTree)
+holesOf
+   : List MacroP.TokenTree
+  -> Maybe (Int, Int)
+  -> Vector DapFeature
+  -> List (String, List MacroP.TokenTree)
 holesOf call more fs =
   ("more", case more of
     Just range -> MacroP.punct "," :: cut call range

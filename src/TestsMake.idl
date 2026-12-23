@@ -19,14 +19,23 @@ vec xs = V.fromList xs
 aCompilerCanReadOnlyItsUnit : () -> () ! Runtime
 aCompilerCanReadOnlyItsUnit u =
   let
-    read = sandboxed (vec #["src/a.ml"]) "target/out" (\(w : ()) -> (readFile "src/b.ml", writeFile "elsewhere/x" "y"))
+    read =
+      sandboxed (vec #["src/a.ml"]) "target/out" (\(w : ()) ->
+        (readFile "src/b.ml", writeFile "elsewhere/x" "y"))
   in assertEq read (Err "src/b.ml is not an input of this unit", Err "elsewhere/x is not an input of this unit") "a read and a write outside it"
 
-copiedOut : String -> String -> String -> () -> (Bool, Result String Int, Result String Int) ! Building
-copiedOut root unit out w = (Res.isOk (copyFile (Path.join unit "object") (Path.join out "bin/program")), copyFile (Path.join root "elsewhere") (Path.join out "stolen"), copyFile (Path.join unit "object") (Path.join root "escaped"))
+copiedOut
+   : String
+  -> String
+  -> String
+  -> ()
+  -> (Bool, Result String Int, Result String Int) ! Building
+copiedOut root unit out w =
+  (Res.isOk (copyFile (Path.join unit "object") (Path.join out "bin/program")), copyFile (Path.join root "elsewhere") (Path.join out "stolen"), copyFile (Path.join unit "object") (Path.join root "escaped"))
 
 copiedIn : String -> String -> String -> () -> (Bool, Result String Int) ! Building
-copiedIn root unit out w = (Res.isOk (copyFile (Path.join unit "object") (Path.join out "copied")), copyFile (Path.join root "elsewhere") (Path.join out "stolen"))
+copiedIn root unit out w =
+  (Res.isOk (copyFile (Path.join unit "object") (Path.join out "copied")), copyFile (Path.join root "elsewhere") (Path.join out "stolen"))
 
 @test
 whatIsCopiedIsHeldToWhatMayBeReadAndWritten : () -> () ! Runtime
@@ -40,16 +49,27 @@ whatIsCopiedIsHeldToWhatMayBeReadAndWritten u =
     b = writeString (Path.join unit "object") "made"
     c = writeString (Path.join root "elsewhere") "kept"
     tried = linkingIn (vec #[unit]) out (copiedOut root unit out)
-    d = assertEq tried (True, Err (root ++ "/elsewhere is not what a unit of this build wrote"), Err (root ++ "/escaped is not what a unit of this build wrote")) "from a unit into the link's own, into a directory made for it; and neither way out"
-    e = assertEq (readToString (Path.join out "bin/program"), exists (Path.join root "escaped")) (Ok "made", False) "what was copied is there, and what was refused is not"
+    d =
+      assertEq tried (True, Err (root ++ "/elsewhere is not what a unit of this build wrote"), Err (root ++ "/escaped is not what a unit of this build wrote")) "from a unit into the link's own, into a directory made for it; and neither way out"
+    e =
+      assertEq (readToString (Path.join out "bin/program"), exists (Path.join root "escaped")) (Ok "made", False) "what was copied is there, and what was refused is not"
     compiled = sandboxed (vec #[Path.join unit "object"]) out (copiedIn root unit out)
   in assertEq compiled (True, Err (root ++ "/elsewhere is not an input of this unit")) "a compiler is held the same way"
 
 seenFrom : String -> String -> String -> () -> (Bool, Bool, Bool, Bool) ! Building
-seenFrom file dir outside w = (fileExists file, isFileAt file, isDirAt dir, Res.isOk (listFiles outside))
+seenFrom file dir outside w =
+  (fileExists file, isFileAt file, isDirAt dir, Res.isOk (listFiles outside))
 
-changedFrom : String -> String -> String -> String -> String -> () -> (Result String (), Result String (), Result String (), Result String (), Result String ()) ! Building
-changedFrom outside dir file mine out w = (makeDir (Path.join outside "new"), deleteDir dir, deleteDirAll outside, moveFile file (Path.join out "taken"), moveFile mine (Path.join outside "put"))
+changedFrom
+   : String
+  -> String
+  -> String
+  -> String
+  -> String
+  -> ()
+  -> (Result String (), Result String (), Result String (), Result String (), Result String ()) ! Building
+changedFrom outside dir file mine out w =
+  (makeDir (Path.join outside "new"), deleteDir dir, deleteDirAll outside, moveFile file (Path.join out "taken"), moveFile mine (Path.join outside "put"))
 
 ownFrom : String -> String -> () -> ((Bool, Bool, Bool, Bool), (Bool, Bool, Bool)) ! Building
 ownFrom mine out w =
@@ -81,18 +101,24 @@ aCompilerCanNeitherSeeNorChangeWhatIsNotItsOwn u =
     seen = sandboxed V.empty out (seenFrom file dir outside)
     e = assertEq seen (False, False, False, False) "nothing there, as far as it can tell"
     changed = sandboxed V.empty out (changedFrom outside dir file mine out)
-    f = assertEq changed (refusedHere (Path.join outside "new"), refusedHere dir, refusedHere outside, refusedHere file, refusedHere (Path.join outside "put")) "each refused"
-    g = assertEq (exists file, exists dir, exists (Path.join outside "new"), exists mine) (True, True, False, True) "and none of it done"
+    f =
+      assertEq changed (refusedHere (Path.join outside "new"), refusedHere dir, refusedHere outside, refusedHere file, refusedHere (Path.join outside "put")) "each refused"
+    g =
+      assertEq (exists file, exists dir, exists (Path.join outside "new"), exists mine) (True, True, False, True) "and none of it done"
     own = sandboxed V.empty out (ownFrom mine out)
     h = assertEq own ((True, True, True, True), (True, True, True)) "what is its own is its own"
-  in assertEq (linkingIn (vec #[dir]) out (linkSees dir outside file)) (True, False, False) "and a link sees what a unit of its build wrote, and no more"
+  in assertEq (linkingIn (vec #[
+    dir
+  ]) out (linkSees dir outside file)) (True, False, False) "and a link sees what a unit of its build wrote, and no more"
 
 @test
 aUnitsNameIsNoOtherUnits : () -> () ! Test
 aUnitsNameIsNoOtherUnits u =
   let
-    a = assertEq (named "a/lib", named "a/one/two", outName "top/ws" "x/lib" == outName "top/ws" "y/lib") ("a_lib", "a_one_two", False) "a path from the root's parent, as ever"
-    b = assertEq (named "a_b/c" == named "a/b_c", named "a/b" == named "a_b", named "a_b" == named "a_b") (False, False, True) "and one with `_` in it is not taken for one with a part more"
+    a =
+      assertEq (named "a/lib", named "a/one/two", outName "top/ws" "x/lib" == outName "top/ws" "y/lib") ("a_lib", "a_one_two", False) "a path from the root's parent, as ever"
+    b =
+      assertEq (named "a_b/c" == named "a/b_c", named "a/b" == named "a_b", named "a_b" == named "a_b") (False, False, True) "and one with `_` in it is not taken for one with a part more"
   in assertEq (S.startsWith "a_b_c-" (named "a_b/c")) True "still to be read"
 
 named : String -> String
@@ -110,13 +136,20 @@ unitsAreBuiltInRoundsOfWhatTheyDependOn u =
 partsAreTheComponentsOfTheImportsInTheOrderToCheckThem : () -> () ! Test
 partsAreTheComponentsOfTheImportsInTheOrderToCheckThem u =
   let
-    parts = sccs (vec #[("c", vec #["a"]), ("a", vec #["b"]), ("b", vec #["a", "z"]), ("d", V.empty)])
+    parts =
+      sccs (vec #[("c", vec #["a"]), ("a", vec #["b"]), ("b", vec #["a", "z"]), ("d", V.empty)])
     a = assertEq (V.len parts) 3 "a and b import each other, and are one; `z` is no source"
-    b = assertEq (V.getOr V.empty parts (at parts "a")) (vec #["a", "b"]) "together, as the graph names them"
+    b =
+      assertEq (V.getOr V.empty parts (at parts "a")) (vec #[
+        "a",
+        "b"
+      ]) "together, as the graph names them"
   in assertEq (at parts "a" < at parts "c") True "and what imports them after them"
 
 at : Vector (Vector String) -> String -> Int
-at parts n = M.withDefault (0 - 1) (V.find (\(i : Int) -> V.any (\(m : String) -> m == n) (V.getOr V.empty parts i)) (V.range 0 (V.len parts)))
+at parts n =
+  M.withDefault (0 - 1) (V.find (\(i : Int) ->
+    V.any (\(m : String) -> m == n) (V.getOr V.empty parts i)) (V.range 0 (V.len parts)))
 
 -- A unit of four sources: `a` and `b` import each other, `c` imports `a`,
 -- and `d` imports nothing. A source's imports are the words of its text
@@ -124,22 +157,34 @@ at parts n = M.withDefault (0 - 1) (V.find (\(i : Int) -> V.any (\(m : String) -
 -- texts, so a change to a text that leaves the names alone changes no
 -- interface.
 sourcesOf : Vector (String, String) -> Vector (String, Vector String) ! Building
-sourcesOf texts = V.map (\(t : (String, String)) -> (fst t, V.concatMap (\(w : String) -> if S.startsWith "use:" w then V.singleton (S.drop w 4) else V.empty) (vec (S.split " " (snd t))))) texts
+sourcesOf texts =
+  V.map (\(t : (String, String)) ->
+    (fst t, V.concatMap (\(w : String) ->
+      if S.startsWith "use:" w
+        then V.singleton (S.drop w 4)
+        else V.empty) (vec (S.split " " (snd t))))) texts
 
 namesOfPart : Ref (Vector String) -> Part String String -> Result String String ! Building
 namesOfPart compiled x =
   let
     names = S.join "+" (V.toList (V.map (\(s : (String, String)) -> fst s) (partSources x)))
     u = setRef compiled (V.pushBack (getRef compiled) names)
-  in Ok (names ++ "[" ++ S.join "," (V.toList (V.map (\(ip : (String, String)) -> snd ip) (partImports x))) ++ "]")
+  in Ok (names ++ "[" ++ S.join "," (V.toList (V.map (\(ip : (String, String)) ->
+    snd ip) (partImports x))) ++ "]")
 
 joined : Given String -> Vector String -> Result String String ! Building
 joined g ps = Ok (S.join " | " (V.toList ps))
 
 -- The unit, compiled a part at a time as the build runs a compiler: held to
 -- its own directory.
-inTestParts : String -> Vector (String, String) -> Ref (Vector String) -> Result String String ! Runtime
-inTestParts out texts compiled = sandboxed V.empty out (\(w : ()) -> inParts False 0 sourcesOf (namesOfPart compiled) joined encodeReflect decodeReflect (Given "unit" texts V.empty out))
+inTestParts
+   : String
+  -> Vector (String, String)
+  -> Ref (Vector String)
+  -> Result String String ! Runtime
+inTestParts out texts compiled =
+  sandboxed V.empty out (\(w : ()) ->
+    inParts False 0 sourcesOf (namesOfPart compiled) joined encodeReflect decodeReflect (Given "unit" texts V.empty out))
 
 @test
 aPartIsCompiledAgainOnlyIfWhatItWasCompiledFromChanged : () -> () ! Runtime
@@ -150,19 +195,41 @@ aPartIsCompiledAgainOnlyIfWhatItWasCompiledFromChanged u =
     texts = vec #[("a", "use:b one"), ("b", "use:a"), ("c", "use:a"), ("d", "x")]
     compiled = newRef V.empty
     first = inTestParts out texts compiled
-    a = assertEq (first, getRef compiled) (Ok "d[] | a+b[] | c[a+b[]]", vec #["d", "a+b", "c"]) "each part compiled once, in order, and the unit's interface made of theirs"
+    a =
+      assertEq (first, getRef compiled) (Ok "d[] | a+b[] | c[a+b[]]", vec #[
+        "d",
+        "a+b",
+        "c"
+      ]) "each part compiled once, in order, and the unit's interface made of theirs"
     u1 = setRef compiled V.empty
     again = inTestParts out texts compiled
     b = assertEq (again, getRef compiled) (first, V.empty) "nothing compiled when nothing changed"
     u2 = setRef compiled V.empty
-    edited = inTestParts out (vec #[("a", "use:b two"), ("b", "use:a"), ("c", "use:a"), ("d", "x")]) compiled
-    c = assertEq (getRef compiled) (vec #["a+b"]) "a text changed, so its part is compiled again; its interface did not change, so what imports it is not"
+    edited =
+      inTestParts out (vec #[
+        ("a", "use:b two"),
+        ("b", "use:a"),
+        ("c", "use:a"),
+        ("d", "x")
+      ]) compiled
+    c =
+      assertEq (getRef compiled) (vec #[
+        "a+b"
+      ]) "a text changed, so its part is compiled again; its interface did not change, so what imports it is not"
     u3 = setRef compiled V.empty
-    regrouped = inTestParts out (vec #[("a", "use:b two"), ("b", "y"), ("c", "use:a"), ("d", "x")]) compiled
-  in assertEq (regrouped, getRef compiled) (Ok "b[] | d[] | a[b[]] | c[a[b[]]]", vec #["b", "a", "c"]) "b no longer imports a: two parts where there was one, and what imports them again"
+    regrouped =
+      inTestParts out (vec #[("a", "use:b two"), ("b", "y"), ("c", "use:a"), ("d", "x")]) compiled
+  in assertEq (regrouped, getRef compiled) (Ok "b[] | d[] | a[b[]] | c[a[b[]]]", vec #[
+    "b",
+    "a",
+    "c"
+  ]) "b no longer imports a: two parts where there was one, and what imports them again"
 
 failingPart : Part String String -> Result String String ! Building
-failingPart x = if V.any (\(s : (String, String)) -> fst s == "a") (partSources x) then Err "a is wrong" else Ok "fine"
+failingPart x =
+  if V.any (\(s : (String, String)) -> fst s == "a") (partSources x)
+    then Err "a is wrong"
+    else Ok "fine"
 
 @test
 aPartThatFailsBlocksWhatImportsItAndTheUnit : () -> () ! Runtime
@@ -170,7 +237,13 @@ aPartThatFailsBlocksWhatImportsItAndTheUnit u =
   let
     out = "target/lingua-parts-fail"
     r = removeDirAll out
-    failing = sandboxed V.empty out (\(w : ()) -> inParts False 0 sourcesOf failingPart joined encodeReflect decodeReflect (Given "unit" (vec #[("a", "x"), ("c", "use:a"), ("d", "x")]) V.empty out))
+    failing =
+      sandboxed V.empty out (\(w : ()) ->
+        inParts False 0 sourcesOf failingPart joined encodeReflect decodeReflect (Given "unit" (vec #[
+          ("a", "x"),
+          ("c", "use:a"),
+          ("d", "x")
+        ]) V.empty out))
   in assertEq failing (Err "a is wrong") "the unit fails with what its compiler said, and `c` is not compiled"
 
 pathsOfPart : Ref (Vector String) -> Part String String -> Result String String ! Building
@@ -179,8 +252,14 @@ pathsOfPart seen x =
     u = setRef seen (V.pushBack (getRef seen) (S.join "," (V.toList (partUnitPaths x))))
   in Ok (S.join "+" (V.toList (V.map (\(s : (String, String)) -> fst s) (partSources x))))
 
-runPaths : String -> Ref (Vector String) -> Vector (String, String) -> Result String String ! Runtime
-runPaths out seen texts = sandboxed V.empty out (\(w : ()) -> inParts False 0 sourcesOf (pathsOfPart seen) joined encodeReflect decodeReflect (Given "unit" texts V.empty out))
+runPaths
+   : String
+  -> Ref (Vector String)
+  -> Vector (String, String)
+  -> Result String String ! Runtime
+runPaths out seen texts =
+  sandboxed V.empty out (\(w : ()) ->
+    inParts False 0 sourcesOf (pathsOfPart seen) joined encodeReflect decodeReflect (Given "unit" texts V.empty out))
 
 @test
 aPartIsGivenEveryPathOfItsUnitAndCompiledAgainWhenOneIsAdded : () -> () ! Runtime
@@ -209,10 +288,12 @@ toyCompile o g =
   in Ok (S.join "," (V.toList names) ++ "[" ++ S.join ";" (V.toList imported) ++ "]")
 
 counted : String -> String -> String ! Runtime
-counted root unit = Res.withDefault "" (readToString (Path.joinAll #[root, "target", "units", unit, "count"]))
+counted root unit =
+  Res.withDefault "" (readToString (Path.joinAll #[root, "target", "units", unit, "count"]))
 
 toyBuild : Bool -> String -> Bool ! Runtime
-toyBuild parallel root = makeUnits parallel "toy" (units "Unit" ".ml") root noOptions toyCompile Nothing encodeReflect decodeReflect
+toyBuild parallel root =
+  makeUnits parallel "toy" (units "Unit" ".ml") root noOptions toyCompile Nothing encodeReflect decodeReflect
 
 @test
 aUnitIsCompiledAgainOnlyIfWhatItIsCompiledFromChanged : () -> () ! Runtime
@@ -229,15 +310,19 @@ aUnitIsCompiledAgainOnlyIfWhatItIsCompiledFromChanged u =
     e = writeString (Path.join lib "Unit") ""
     f = writeString (Path.join lib "lib.ml") "one"
     first = toyBuild True app
-    g = assertEq (first, counted app "app", counted app "lib") (True, "x", "x") "each unit compiled once, on threads"
+    g =
+      assertEq (first, counted app "app", counted app "lib") (True, "x", "x") "each unit compiled once, on threads"
     second = toyBuild True app
-    h = assertEq (second, counted app "app", counted app "lib") (True, "x", "x") "nothing compiled when nothing changed"
+    h =
+      assertEq (second, counted app "app", counted app "lib") (True, "x", "x") "nothing compiled when nothing changed"
     w = writeString (Path.join lib "lib.ml") "two"
     third = toyBuild False app
-    i = assertEq (third, counted app "app", counted app "lib") (True, "x", "xx") "a text changed: its unit compiled again, in turn; its interface did not change, so what imports it is not"
+    i =
+      assertEq (third, counted app "app", counted app "lib") (True, "x", "xx") "a text changed: its unit compiled again, in turn; its interface did not change, so what imports it is not"
   in assertEq (importedBy app) (Just "lib.ml[]") "and what the app was compiled from is there to ask for"
 
 importedBy : String -> Maybe String ! Runtime
-importedBy app = case (givenOf (units "Unit" ".ml") app app decodeReflect : Result String (Given String)) of
-  Ok g -> M.map (\(x : (String, String)) -> snd x) (V.get (unitImports g) 0)
-  Err e -> Just e
+importedBy app =
+  case (givenOf (units "Unit" ".ml") app app decodeReflect : Result String (Given String)) of
+    Ok g -> M.map (\(x : (String, String)) -> snd x) (V.get (unitImports g) 0)
+    Err e -> Just e

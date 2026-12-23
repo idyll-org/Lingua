@@ -117,9 +117,10 @@ parseErrors g errs = V.map (\(e : (Int, String)) -> parseError g e) errs
 parseError : {k : Type} -> Green k -> (Int, String) -> Diagnostic
 parseError g (at, msg) =
   let
-    span = case R.tokenAt at (R.root g) of
-      Just t -> R.range t
-      Nothing -> (at, at)
+    span =
+      case R.tokenAt at (R.root g) of
+        Just t -> R.range t
+        Nothing -> (at, at)
   in errorAt (Meta (fst span) (snd span)) msg
 
 -- --- from a pass -------------------------------------------------------------
@@ -140,10 +141,14 @@ say d = report d
 collect : {a : Type} -> (() -> a ! {Report | e}) -> (a, Vector Diagnostic) ! e
 collect act = collecting act V.empty
 
-collecting : {a : Type} -> (body : () -> a ! {Report | e}) -> ((acc : Vector Diagnostic) -> (a, Vector Diagnostic) ! e) ! e
-collecting body = handle body () with
-  return x -> \(acc : Vector Diagnostic) -> (x, acc)
-  report d k -> \(acc : Vector Diagnostic) -> k () (V.pushBack acc d)
+collecting
+   : {a : Type}
+  -> (body : () -> a ! {Report | e})
+  -> ((acc : Vector Diagnostic) -> (a, Vector Diagnostic) ! e) ! e
+collecting body =
+  handle body () with
+    return x -> \(acc : Vector Diagnostic) -> (x, acc)
+    report d k -> \(acc : Vector Diagnostic) -> k () (V.pushBack acc d)
 
 -- --- drawing -----------------------------------------------------------------
 
@@ -174,7 +179,8 @@ coloured u =
 
 drawn : Bool -> String -> String -> Vector Diagnostic -> String
 drawn color path text ds =
-  S.concatAll (V.toList (V.map (\(d : Diagnostic) -> render (nettle color path d) (NS.namedSource path (NS.source text))) ds))
+  S.concatAll (V.toList (V.map (\(d : Diagnostic) ->
+    render (nettle color path d) (NS.namedSource path (NS.source text))) ds))
 
 spanOf : String -> Meta -> NS.Span String
 spanOf path (Meta a b) = NS.spanIn path a b
@@ -187,8 +193,12 @@ spanOf path (Meta a b) = NS.spanIn path a b
 nettle : Bool -> String -> Diagnostic -> N.Report String
 nettle color path (Diagnostic s msg at labels notes) =
   let
-    primary = if V.isEmpty labels then N.labelMessage msg (N.label (spanOf path at)) else N.label (spanOf path at)
-    others = V.map (\(l : (Meta, String)) -> N.labelMessage (snd l) (N.label (spanOf path (fst l)))) labels
+    primary =
+      if V.isEmpty labels
+        then N.labelMessage msg (N.label (spanOf path at))
+        else N.label (spanOf path at)
+    others =
+      V.map (\(l : (Meta, String)) -> N.labelMessage (snd l) (N.label (spanOf path (fst l)))) labels
   in N.withNotes (V.toList notes) (N.withLabels (V.toList others) (N.withLabel primary (N.withMessage msg (N.withConfig (N.withIndexType IndexType.Byte (N.withColor color N.config)) (N.build (kindOf s) (spanOf path at))))))
 
 kindOf : Severity -> ReportKind

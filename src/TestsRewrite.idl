@@ -19,8 +19,15 @@ vec xs = V.fromList xs
 flat : Green String
 flat =
   G.node "Chain" (vec #[
-    token "Num" "1", token "Space" " ", token "Op" "+", token "Space" " ", token "Num" "2",
-    token "Space" " ", token "Op" "*", token "Space" " ", token "Num" "3"
+    token "Num" "1",
+    token "Space" " ",
+    token "Op" "+",
+    token "Space" " ",
+    token "Num" "2",
+    token "Space" " ",
+    token "Op" "*",
+    token "Space" " ",
+    token "Num" "3"
   ])
 
 at : Int -> Part String
@@ -62,9 +69,9 @@ piecesOutOfTheSourcesOrderAreGraftedTogether u =
 -- Every node child a rebuild asks about, counted.
 counting : Origin String String -> Green String -> Int
 counting src tree =
-  Std.Tuple.snd (State.runState 0 (\(v : ()) -> rebuild src (\(c : Syntax String) -> let
-    _ = State.put (State.get {Int} () + 1)
-  in kept c) (R.root tree)))
+  Std.Tuple.snd (State.runState 0 (\(v : ()) ->
+    rebuild src (\(c : Syntax String) ->
+      let _ = State.put (State.get {Int} () + 1) in kept c) (R.root tree)))
 
 @test
 aSubtreeWithNothingThePassHasACaseForIsNotWalked : () -> () ! Test
@@ -72,8 +79,10 @@ aSubtreeWithNothingThePassHasACaseForIsNotWalked u =
   let
     inner = G.node "Paren" (vec #[token "(" "(", token "Num" "2", token ")" ")"])
     tree = G.node "Chain" (vec #[token "Num" "1", token "Op" "+", inner])
-    _ = assertEq (counting (source tree) tree) 1 "its one node child is asked about, by a pass that said nothing"
-  in assertEq (counting (sourceFor (\(k : String) -> k) (\(k : String) -> k == "Bin") tree) tree) 0 "and not by a pass with a case for `Bin` alone, which is nowhere in it"
+    _ =
+      assertEq (counting (source tree) tree) 1 "its one node child is asked about, by a pass that said nothing"
+  in assertEq (counting (sourceFor (\(k : String) -> k) (\(k : String) ->
+    k == "Bin") tree) tree) 0 "and not by a pass with a case for `Bin` alone, which is nowhere in it"
 
 @test
 aNodeNothingChangedUnderIsKept : () -> () ! Test

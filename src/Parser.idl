@@ -191,18 +191,12 @@ at want = nth {k} 0 == want
 
 @pub
 atAny : {k : Type} -> {auto e : PartialEq k} -> Vector k -> Bool ! State (Parser k)
-atAny ks =
-  let
-    here = nth {k} 0
-  in V.any (\(x : k) -> x == here) ks
+atAny ks = let here = nth {k} 0 in V.any (\(x : k) -> x == here) ks
 
 -- Whether every token has been read.
 @pub
 atEnd : {k : Type} -> () -> Bool ! State (Parser k)
-atEnd u =
-  let
-    p = cur {k} ()
-  in p.pPos >= arrayLen p.pKinds
+atEnd u = let p = cur {k} () in p.pPos >= arrayLen p.pKinds
 
 -- Open a node whose kind is not known yet; its mark.
 @pub
@@ -233,7 +227,8 @@ openBefore m =
   let
     p = cur {k} ()
     here = B.len p.pOps
-    _ = if B.at 0 p.pOps m == opOpen then State.put { p | pArgs = B.put p.pArgs m (here - m) } else ()
+    _ =
+      if B.at 0 p.pOps m == opOpen then State.put { p | pArgs = B.put p.pArgs m (here - m) } else ()
     n = emit opOpen p.pErr 0
     _ = deeper {k} 1
   in n
@@ -257,12 +252,7 @@ eat want = if at want then (let _ = advance {k} () in True) else False
 -- Take a `k`, or say one was expected and take nothing.
 @pub
 expect : {k : Type} -> {auto e : PartialEq k} -> k -> () ! State (Parser k)
-expect want =
-  if eat want
-    then ()
-    else let
-      p = cur {k} ()
-    in error {k} "expected ${p.pName want}"
+expect want = if eat want then () else let p = cur {k} () in error {k} "expected ${p.pName want}"
 
 -- Say what is wrong here, taking nothing.
 @pub
@@ -298,7 +288,8 @@ events p =
     args = B.freeze p.pArgs
     n = arrayLen ops
     absorbed = mark ops args 0 n (V.toArray (V.replicate n False))
-    laid = lay ops kinds args absorbed 0 0 n (V.toArray (V.replicate n 0)) (V.toArray (V.replicate n p.pErr)) (V.toArray (V.replicate n 0))
+    laid =
+      lay ops kinds args absorbed 0 0 n (V.toArray (V.replicate n 0)) (V.toArray (V.replicate n p.pErr)) (V.toArray (V.replicate n 0))
   in layEvents p.pErr laid (B.freeze p.pMsgs)
 
 layEvents : {k : Type} -> k -> (Array Int, Array k, Array Int) -> Array String -> Events k
@@ -356,26 +347,34 @@ layNext
   -> (Array Int, Array k)
   -> Array Int
   -> (Array Int, Array k, Array Int)
-layNext ops kinds args absorbed i o n (outOps, outKinds) outArgs = lay ops kinds args absorbed i o n outOps outKinds outArgs
+layNext ops kinds args absorbed i o n (outOps, outKinds) outArgs =
+  lay ops kinds args absorbed i o n outOps outKinds outArgs
 
 -- How many `Open`s the chain of forward parents from `i` has.
 @terminating
 chainLength : Array Int -> Int -> Int -> Int
 chainLength args i len =
-  let
-    fp = ai args i
-  in if fp > 0 then chainLength args (i + fp) (len + 1) else len
+  let fp = ai args i in if fp > 0 then chainLength args (i + fp) (len + 1) else len
 
 -- The chain from `i`, innermost at `o` and each wrapper before it: the
 -- outermost first, as they open.
 @terminating
-layChain : {k : Type} -> Array k -> Array Int -> Int -> Int -> Array Int -> Array k -> (Array Int, Array k)
+layChain
+   : {k : Type}
+  -> Array k
+  -> Array Int
+  -> Int
+  -> Int
+  -> Array Int
+  -> Array k
+  -> (Array Int, Array k)
 layChain kinds args i o outOps outKinds =
   let
     ops2 = arraySet outOps o opOpen
-    ks2 = case arrayIndex kinds i of
-      Just ok -> arraySet outKinds o (arrayAt kinds i ok)
-      Nothing -> outKinds
+    ks2 =
+      case arrayIndex kinds i of
+        Just ok -> arraySet outKinds o (arrayAt kinds i ok)
+        Nothing -> outKinds
     fp = ai args i
   in if fp > 0 then layChain kinds args (i + fp) (o - 1) ops2 ks2 else (ops2, ks2)
 
@@ -387,17 +386,12 @@ deeper by =
     p = cur {k} ()
     now = p.pDepth + by
   in if now < p.pFewest
-    then (let
-      _ = State.put { p | pDepth = now, pFewest = now }
-    in refill {k} ())
+    then (let _ = State.put { p | pDepth = now, pFewest = now } in refill {k} ())
     else State.put { p | pDepth = now }
 
 -- Full fuel again -- unless the parser was already stopped.
 refill : {k : Type} -> () -> () ! State (Parser k)
-refill u =
-  let
-    p = cur {k} ()
-  in if p.pFuel >= 0 then State.put { p | pFuel = fuelMax } else ()
+refill u = let p = cur {k} () in if p.pFuel >= 0 then State.put { p | pFuel = fuelMax } else ()
 
 -- One more event; its index.
 emit : {k : Type} -> Int -> k -> Int -> Int ! State (Parser k)
@@ -405,5 +399,6 @@ emit op kd arg =
   let
     p = cur {k} ()
     i = B.len p.pOps
-    _ = State.put { p | pOps = B.push p.pOps op, pOpKinds = B.push p.pOpKinds kd, pArgs = B.push p.pArgs arg }
+    _ =
+      State.put { p | pOps = B.push p.pOps op, pOpKinds = B.push p.pOpKinds kd, pArgs = B.push p.pArgs arg }
   in i

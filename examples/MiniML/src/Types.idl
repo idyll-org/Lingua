@@ -22,50 +22,57 @@ instance Reflect Ty where
 
 @terminating
 typeDatum : Ty -> Datum
-typeDatum t = case t of
-  Ty.Int -> Datum.Tag "Int" Nil
-  Ty.Bool -> Datum.Tag "Bool" Nil
-  Ty.Fun a b -> Datum.Tag "Fun" #[typeDatum a, typeDatum b]
-  Ty.Var n -> Datum.Tag "Var" #[Datum.Int n]
+typeDatum t =
+  case t of
+    Ty.Int -> Datum.Tag "Int" Nil
+    Ty.Bool -> Datum.Tag "Bool" Nil
+    Ty.Fun a b -> Datum.Tag "Fun" #[typeDatum a, typeDatum b]
+    Ty.Var n -> Datum.Tag "Var" #[Datum.Int n]
 
 @terminating
 typeOfDatum : Datum -> Result String Ty
-typeOfDatum d = case d of
-  Datum.Tag t xs -> if t == "Int"
-    then Ok Ty.Int
-    else if t == "Bool"
-      then Ok Ty.Bool
-      else if t == "Var"
-        then (case xs of
-          Datum.Int n :: Nil -> Ok (Ty.Var n)
-          _ -> Err "a variable's number")
-        else if t == "Fun"
-          then (case xs of
-            a :: b :: Nil -> (case (typeOfDatum a, typeOfDatum b) of
-              (Ok x, Ok y) -> Ok (Ty.Fun x y)
-              (Err e, _) -> Err e
-              (_, Err e) -> Err e)
-            _ -> Err "a function's two sides")
-          else Err "`${t}` is not a type"
-  _ -> Err "not a type"
+typeOfDatum d =
+  case d of
+    Datum.Tag t xs ->
+      if t == "Int"
+        then Ok Ty.Int
+        else if t == "Bool"
+          then Ok Ty.Bool
+          else if t == "Var"
+            then (case xs of
+              Datum.Int n :: Nil -> Ok (Ty.Var n)
+              _ -> Err "a variable's number")
+            else if t == "Fun"
+              then (case xs of
+                a :: b :: Nil ->
+                  (case (typeOfDatum a, typeOfDatum b) of
+                    (Ok x, Ok y) -> Ok (Ty.Fun x y)
+                    (Err e, _) -> Err e
+                    (_, Err e) -> Err e)
+                _ -> Err "a function's two sides")
+              else Err "`${t}` is not a type"
+    _ -> Err "not a type"
 
 @terminating
 freeVars : Ty -> Vector Int
-freeVars t = case t of
-  Ty.Var v -> V.singleton v
-  Ty.Fun a b -> V.append (freeVars a) (freeVars b)
-  _ -> V.empty
+freeVars t =
+  case t of
+    Ty.Var v -> V.singleton v
+    Ty.Fun a b -> V.append (freeVars a) (freeVars b)
+    _ -> V.empty
 
 -- How a type is written, its variables named in the order they appear.
 @pub
 typeName : Ty -> String
 typeName t =
-  shown (V.foldl (\(acc : Vector Int) (v : Int) -> if V.elem v acc then acc else V.pushBack acc v) V.empty (freeVars t)) t
+  shown (V.foldl (\(acc : Vector Int) (v : Int) ->
+    if V.elem v acc then acc else V.pushBack acc v) V.empty (freeVars t)) t
 
 @terminating
 shown : Vector Int -> Ty -> String
-shown vars t = case t of
-  Ty.Int -> "Int"
-  Ty.Bool -> "Bool"
-  Ty.Fun a b -> "(${shown vars a} -> ${shown vars b})"
-  Ty.Var v -> "t${V.len (V.takeWhile (\(w : Int) -> w != v) vars)}"
+shown vars t =
+  case t of
+    Ty.Int -> "Int"
+    Ty.Bool -> "Bool"
+    Ty.Fun a b -> "(${shown vars a} -> ${shown vars b})"
+    Ty.Var v -> "t${V.len (V.takeWhile (\(w : Int) -> w != v) vars)}"

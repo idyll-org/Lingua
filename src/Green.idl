@@ -32,7 +32,8 @@ use Std.String as S
 use Std.Tuple (fst, snd)
 
 @pub
-data Green k = Green k String (Array k) (Array Int) (Array Int) (Array Int) (Array Int) (Array Int) (Array Int)
+data Green k
+  = Green k String (Array k) (Array Int) (Array Int) (Array Int) (Array Int) (Array Int) (Array Int)
 
 use Green.*
 
@@ -63,9 +64,18 @@ ai xs i = arrayGetOr 0 xs i
 -- text, and for each slot its kind, start, end, subtree size (0 for a token)
 -- and parent (-1 for the root).
 @pub
-fromTables : {k : Type} -> k -> String -> Array k -> Array Int -> Array Int -> Array Int -> Array Int -> Green k
+fromTables
+   : {k : Type}
+  -> k
+  -> String
+  -> Array k
+  -> Array Int
+  -> Array Int
+  -> Array Int
+  -> Array Int
+  -> Green k
 fromTables r text kinds starts ends sizes parents =
-  Green r text kinds starts ends sizes parents #[;] #[;]
+  Green r text kinds starts ends sizes parents #[; ] #[; ]
 
 -- The same, with each slot's origin: where it stands, or -1 where it is. Each
 -- node's is worked out from its tokens'.
@@ -88,13 +98,13 @@ fromTablesAt r text kinds starts ends sizes parents froms tos =
 -- A token of kind `k` whose text is `text`.
 @pub
 token : {k : Type} -> k -> String -> Green k
-token k text = Green k text #[k;] #[0;] #[S.byteLength text;] #[0;] #[0 - 1;] #[;] #[;]
+token k text = Green k text #[k; ] #[0; ] #[S.byteLength text; ] #[0; ] #[0 - 1; ] #[; ] #[; ]
 
 -- The same, standing for bytes `from` to `to` of somewhere else.
 @pub
 tokenFrom : {k : Type} -> k -> String -> Int -> Int -> Green k
 tokenFrom k text from to =
-  Green k text #[k;] #[0;] #[S.byteLength text;] #[0;] #[0 - 1;] #[from;] #[to;]
+  Green k text #[k; ] #[0; ] #[S.byteLength text; ] #[0; ] #[0 - 1; ] #[from; ] #[to; ]
 
 -- A node of kind `k` over `children`, in order: a copy of each, one after the
 -- other. What a test writes a tree with, and a pass the nodes it builds; a
@@ -103,13 +113,23 @@ tokenFrom k text from to =
 node : {k : Type} -> k -> Vector (Green k) -> Green k
 node k children =
   let
-    root = Green k "" #[k;] #[0;] #[0;] #[1;] #[0 - 1;] #[;] #[;]
+    root = Green k "" #[k; ] #[0; ] #[0; ] #[1; ] #[0 - 1; ] #[; ] #[; ]
   in nodeOf (V.foldl graft root children)
 
 nodeOf : {k : Type} -> Green k -> Green k
 nodeOf (Green r t ks ss es zs ps os oe) =
   let
-    whole = Green r t ks (arraySet ss 0 0) (arraySet es 0 (S.byteLength t)) (arraySet zs 0 (arrayLen ks)) ps os oe
+    whole =
+      Green
+        r
+        t
+        ks
+        (arraySet ss 0 0)
+        (arraySet es 0 (S.byteLength t))
+        (arraySet zs 0 (arrayLen ks))
+        ps
+        os
+        oe
   in if arrayLen os == 0 then whole else rootSettled whole
 
 -- `c`'s slots after `g`'s, `c`'s root a child of `g`'s.
@@ -126,9 +146,10 @@ graft (Green r t ks ss es zs ps os oe) (Green cr ct cks css ces czs cps cos coe)
     (arrayConcat ss (shifted off css))
     (arrayConcat es (shifted off ces))
     (arrayConcat zs czs)
-    (arrayConcat ps (V.toArray (V.map (\(p : Int) -> if p < 0 then 0 else p + base) (V.fromArray cps))))
-    (if placed then arrayConcat (origins os base) (origins cos (arrayLen cks)) else #[;])
-    (if placed then arrayConcat (origins oe base) (origins coe (arrayLen cks)) else #[;])
+    (arrayConcat ps (V.toArray (V.map (\(p : Int) ->
+      if p < 0 then 0 else p + base) (V.fromArray cps))))
+    (if placed then arrayConcat (origins os base) (origins cos (arrayLen cks)) else #[; ])
+    (if placed then arrayConcat (origins oe base) (origins coe (arrayLen cks)) else #[; ])
 
 shifted : Int -> Array Int -> Array Int
 shifted by xs = V.toArray (V.map (\(x : Int) -> x + by) (V.fromArray xs))
@@ -157,7 +178,8 @@ settled (Green r t ks ss es zs ps os oe) =
     else let
       first = backFill zs os (n - 1) n (arraySet (V.toArray (V.replicate (n + 1) n)) n n)
       last = forthFill zs os 0 (0 - 1) n (V.toArray (V.replicate n (0 - 1)))
-      fs = eachFrom zs os oe first last 0 n (V.toArray (V.replicate n (0 - 1))) (V.toArray (V.replicate n (0 - 1)))
+      fs =
+        eachFrom zs os oe first last 0 n (V.toArray (V.replicate n (0 - 1))) (V.toArray (V.replicate n (0 - 1)))
     in Green r t ks ss es zs ps (fst fs) (snd fs)
 
 isPlacedSlot : Array Int -> Array Int -> Int -> Bool
@@ -213,15 +235,26 @@ rootSettled (Green r t ks ss es zs ps os oe) =
     a = upPlaced zs os 1 n
   in if a >= n
     then Green r t ks ss es zs ps os oe
-    else Green r t ks ss es zs ps (arraySet os 0 (ai os a)) (arraySet oe 0 (ai oe (downPlaced zs os (n - 1))))
+    else Green
+      r
+      t
+      ks
+      ss
+      es
+      zs
+      ps
+      (arraySet os 0 (ai os a))
+      (arraySet oe 0 (ai oe (downPlaced zs os (n - 1))))
 
 @terminating
 upPlaced : Array Int -> Array Int -> Int -> Int -> Int
-upPlaced zs os j n = if j >= n then n else if isPlacedSlot zs os j then j else upPlaced zs os (j + 1) n
+upPlaced zs os j n =
+  if j >= n then n else if isPlacedSlot zs os j then j else upPlaced zs os (j + 1) n
 
 @terminating
 downPlaced : Array Int -> Array Int -> Int -> Int
-downPlaced zs os j = if j < 1 then 0 - 1 else if isPlacedSlot zs os j then j else downPlaced zs os (j - 1)
+downPlaced zs os j =
+  if j < 1 then 0 - 1 else if isPlacedSlot zs os j then j else downPlaced zs os (j - 1)
 
 -- --- a slot ------------------------------------------------------------------
 
@@ -247,11 +280,7 @@ endAt (Green _ _ _ _ es _ _ _ _) i = ai es i
 @pub
 fromAt : {k : Type} -> Green k -> Int -> Int
 fromAt (Green _ _ _ ss _ _ _ os _) i =
-  if arrayLen os == 0
-    then ai ss i
-    else let
-      o = ai os i
-    in if o < 0 then ai ss i else o
+  if arrayLen os == 0 then ai ss i else let o = ai os i in if o < 0 then ai ss i else o
 
 @pub
 toAt : {k : Type} -> Green k -> Int -> Int
@@ -280,10 +309,7 @@ parentAt (Green _ _ _ _ _ _ ps _ _) i = arrayGetOr (0 - 1) ps i
 -- The slot after `i`'s subtree: its next sibling, if it has one.
 @pub
 after : {k : Type} -> Green k -> Int -> Int
-after (Green _ _ _ _ _ zs _ _ _) i =
-  let
-    z = ai zs i
-  in if z == 0 then i + 1 else i + z
+after (Green _ _ _ _ _ zs _ _ _) i = let z = ai zs i in if z == 0 then i + 1 else i + z
 
 -- The slot of `i`'s first child; -1 if it has none.
 @pub
@@ -293,10 +319,7 @@ firstChild g i = if i + 1 < after g i then i + 1 else 0 - 1
 -- The slot of the child of `p` after its child `c`; -1 if `c` is the last.
 @pub
 nextSibling : {k : Type} -> Green k -> Int -> Int -> Int
-nextSibling g p c =
-  let
-    n = after g c
-  in if n < after g p then n else 0 - 1
+nextSibling g p c = let n = after g c in if n < after g p then n else 0 - 1
 
 -- The slots of `i`'s children, in order.
 @pub
@@ -316,7 +339,9 @@ slotsWhere p g i = whereFrom p g (after g i) (i + 1) V.empty
 @terminating
 whereFrom : {k : Type} -> (k -> Bool) -> Green k -> Int -> Int -> Vector Int -> Vector Int
 whereFrom p g stop r acc =
-  if r >= stop then acc else whereFrom p g stop (r + 1) (if p (kindAt g r) then V.pushBack acc r else acc)
+  if r >= stop
+    then acc
+    else whereFrom p g stop (r + 1) (if p (kindAt g r) then V.pushBack acc r else acc)
 
 -- How many there are, with no list made of them.
 @pub
@@ -325,7 +350,8 @@ countWhere p g i = countFrom p g (after g i) (i + 1) 0
 
 @terminating
 countFrom : {k : Type} -> (k -> Bool) -> Green k -> Int -> Int -> Int -> Int
-countFrom p g stop r n = if r >= stop then n else countFrom p g stop (r + 1) (if p (kindAt g r) then n + 1 else n)
+countFrom p g stop r n =
+  if r >= stop then n else countFrom p g stop (r + 1) (if p (kindAt g r) then n + 1 else n)
 
 -- The text of slot `i`.
 @pub
@@ -350,8 +376,8 @@ subtreeOf (Green r t ks ss es zs ps os oe) i stop =
     (shifted (0 - from) (arraySlice es i stop))
     (arraySlice zs i stop)
     (arraySet (shifted (0 - i) (arraySlice ps i stop)) 0 (0 - 1))
-    (if arrayLen os == 0 then #[;] else arraySlice os i stop)
-    (if arrayLen oe == 0 then #[;] else arraySlice oe i stop)
+    (if arrayLen os == 0 then #[; ] else arraySlice os i stop)
+    (if arrayLen oe == 0 then #[; ] else arraySlice oe i stop)
 
 -- --- the whole tree ----------------------------------------------------------
 
@@ -396,4 +422,5 @@ dumpLines show g i depth =
     pad = S.repeat "  " depth
   in if isTokenAt g i
     then V.singleton (pad ++ show (kindAt g i) ++ " " ++ "${textAt g i:?}")
-    else V.pushFront (V.concatMap (\(c : Int) -> dumpLines show g c (depth + 1)) (childSlots g i)) (pad ++ show (kindAt g i))
+    else V.pushFront (V.concatMap (\(c : Int) ->
+      dumpLines show g c (depth + 1)) (childSlots g i)) (pad ++ show (kindAt g i))

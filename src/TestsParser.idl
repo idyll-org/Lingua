@@ -10,7 +10,12 @@ use Lingua.Parser.Event.*
 vec : {a : Type} -> List a -> Vector a
 vec xs = V.fromList xs
 
-said : {a : Type} -> Array String -> (String -> String) -> (() -> a ! State (Parser String)) -> Vector (Event String)
+said
+   : {a : Type}
+  -> Array String
+  -> (String -> String)
+  -> (() -> a ! State (Parser String))
+  -> Vector (Event String)
 said ks name body = eventList (Std.Tuple.snd (parsing (parser ks "eof" "error" name) body))
 
 sumBody : () -> () ! State (Parser String)
@@ -39,7 +44,9 @@ aNodeClosedCanBeWrappedInAnother u =
 @test
 whatIsMissingIsSaidAndNothingIsTaken : () -> () ! Test
 whatIsMissingIsSaidAndNothingIsTaken u =
-  assertEq (said #["+";] (\(k : String) -> "`${k}`") (\(v : ()) -> expect "num")) (vec #[Error "expected `num`"]) "an error, and the `+` still there"
+  assertEq (said #["+"; ] (\(k : String) -> "`${k}`") (\(v : ()) -> expect "num")) (vec #[
+    Error "expected `num`"
+  ]) "an error, and the `+` still there"
 
 @terminating
 spin : Int -> Int ! State (Parser String)
@@ -48,7 +55,8 @@ spin n = if at "eof" then n else spin (n + 1)
 @test
 aLoopThatStopsMovingIsStopped : () -> () ! Test
 aLoopThatStopsMovingIsStopped u =
-  assertEq (V.last (said #["x";] (\(k : String) -> k) (\(v : ()) -> spin 0))) (Just (Error "the parser is stuck here")) "stuck, said, and over"
+  assertEq (V.last (said #["x"; ] (\(k : String) -> k) (\(v : ()) ->
+    spin 0))) (Just (Error "the parser is stuck here")) "stuck, said, and over"
 
 @terminating
 spinNodes : Int -> Int ! State (Parser String)
@@ -63,7 +71,8 @@ spinNodes n =
 @test
 openingAndClosingOnTheSpotIsStuckToo : () -> () ! Test
 openingAndClosingOnTheSpotIsStuckToo u =
-  assertEq (V.last (said #["x";] (\(k : String) -> k) (\(v : ()) -> spinNodes 0))) (Just (Error "the parser is stuck here")) "no deeper, and no further"
+  assertEq (V.last (said #["x"; ] (\(k : String) -> k) (\(v : ()) ->
+    spinNodes 0))) (Just (Error "the parser is stuck here")) "no deeper, and no further"
 
 @terminating
 peek : Int -> () ! State (Parser String)
@@ -88,4 +97,5 @@ isStuck _ = False
 @test
 unwindingDeepNestingAtTheEndIsNotStuck : () -> () ! Test
 unwindingDeepNestingAtTheEndIsNotStuck u =
-  assertEq (V.any isStuck (said #["x";] (\(k : String) -> k) (\(v : ()) -> down 1000))) False "a thousand levels, each looking ten times"
+  assertEq (V.any isStuck (said #["x"; ] (\(k : String) -> k) (\(v : ()) ->
+    down 1000))) False "a thousand levels, each looking ten times"

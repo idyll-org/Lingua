@@ -12,13 +12,16 @@ use Lingua.Emit (toMacro, expandedText)
 use Lingua.MakeMacro (make)
 
 expanded : String -> Result (Int, String) String
-expanded text = case readTokens text of
-  Err e -> Err e
-  Ok ts -> case V.toList ts of
-    _ :: Punct "!" _ :: Group _ inner _ :: Nil -> case expandedText make (toMacro inner) of
-      Ok _ -> Ok "written"
-      Err e -> Err e
-    _ -> Err (0, "not a call")
+expanded text =
+  case readTokens text of
+    Err e -> Err e
+    Ok ts ->
+      case V.toList ts of
+        _ :: Punct "!" _ :: Group _ inner _ :: Nil ->
+          case expandedText make (toMacro inner) of
+            Ok _ -> Ok "written"
+            Err e -> Err e
+        _ -> Err (0, "not a call")
 
 @test
 aSettingABuildDoesNotHaveIsSaidWhereItIs : () -> () ! Test

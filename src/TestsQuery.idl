@@ -33,9 +33,10 @@ num (Val.Num n) = n
 num _ = 0
 
 cell : Int -> String ! Fetch K Val
-cell i = case fetch {K} {Val} (K.Cell i) of
-  Val.Text s -> s
-  _ -> ""
+cell i =
+  case fetch {K} {Val} (K.Cell i) of
+    Val.Text s -> s
+    _ -> ""
 
 len : Int -> Int ! Fetch K Val
 len i = num (fetch {K} {Val} (K.Len i))
@@ -45,7 +46,8 @@ sheet (K.Cell _) = Nothing
 sheet (K.Len i) = Just (Val.Num (Std.String.byteLength (cell i)))
 sheet K.Total = Just (Val.Num (len 1 + len 2))
 sheet (K.Loop i) = Just (Val.Num (num (fetch {K} {Val} (K.Loop (1 - i))) + 1))
-sheet (K.Lens is) = Just (Val.Nums (V.map num (fetchAll {K} {Val} (V.map (\(i : Int) -> K.Len i) is))))
+sheet (K.Lens is) =
+  Just (Val.Nums (V.map num (fetchAll {K} {Val} (V.map (\(i : Int) -> K.Len i) is))))
 -- `Left` and `Right` read each other, and `Both` asks for both at once:
 -- two threads, each waiting for the other.
 sheet K.Both = Just (Val.Num (V.sum (V.map num (fetchAll {K} {Val} (vec #[K.Left, K.Right])))))
@@ -75,7 +77,11 @@ aQueryReadsWhatItFetches u =
   let
     db = filled ()
     _ = assertEq (total db) (Ok 5) "3 + 2"
-  in assertEq (takeLog db) (vec #[K.Len 1, K.Len 2, K.Total]) "each computed once, what it read first"
+  in assertEq (takeLog db) (vec #[
+    K.Len 1,
+    K.Len 2,
+    K.Total
+  ]) "each computed once, what it read first"
 
 @test
 askingAgainComputesNothing : () -> () ! {Test, Thread, Mut, Div}
@@ -157,7 +163,12 @@ aCycleNamesItsKeys : () -> () ! {Test, Thread, Mut, Div}
 aCycleNamesItsKeys u =
   let
     db = newDb sheet
-    _ = assertEq (getting db (K.Loop 0)) (Err (Cycle (vec #[K.Loop 0, K.Loop 1, K.Loop 0]))) "round and back"
+    _ =
+      assertEq (getting db (K.Loop 0)) (Err (Cycle (vec #[
+        K.Loop 0,
+        K.Loop 1,
+        K.Loop 0
+      ]))) "round and back"
     _ = set db (K.Cell 1) (Val.Text "a")
     _ = set db (K.Cell 2) (Val.Text "b")
   in assertEq (total db) (Ok 2) "an ordinary query after"
@@ -168,21 +179,36 @@ keysAskedAtOnceAreWorkedOutInTurn u =
   let
     db = filled ()
     _ = assertEq (nums db (vec #[K.Total, K.Len 2, K.Len 1])) (Ok (vec #[5, 2, 3])) "every answer"
-  in assertEq (takeLog db) (vec #[K.Len 1, K.Len 2, K.Total]) "the total first, and the lengths it read"
+  in assertEq (takeLog db) (vec #[
+    K.Len 1,
+    K.Len 2,
+    K.Total
+  ]) "the total first, and the lengths it read"
 
 @test
 aCycleThroughSeveralAtOnceIsOneInTurn : () -> () ! {Test, Thread, Mut, Div}
 aCycleThroughSeveralAtOnceIsOneInTurn u =
   let
     db = newDb sheet
-  in assertEq (getting db K.Both) (Err (Cycle (vec #[K.Both, K.Left, K.Right, K.Left]))) "named key by key"
+  in assertEq (getting db K.Both) (Err (Cycle (vec #[
+    K.Both,
+    K.Left,
+    K.Right,
+    K.Left
+  ]))) "named key by key"
 
 @test
 keysAskedAtOnceAreEachComputedOnce : () -> () ! {Test, Thread, Mut, Div}
 keysAskedAtOnceAreEachComputedOnce u =
   let
     db = parallel (filled ())
-    _ = assertEq (nums db (vec #[K.Len 1, K.Len 2, K.Len 1, K.Total])) (Ok (vec #[3, 2, 3, 5])) "every answer"
+    _ =
+      assertEq (nums db (vec #[K.Len 1, K.Len 2, K.Len 1, K.Total])) (Ok (vec #[
+        3,
+        2,
+        3,
+        5
+      ])) "every answer"
     ran = takeLog db
     _ = assertEq (V.len (V.filter (\(k : K) -> k == K.Len 1) ran)) 1 "the first length once"
   in assertEq (V.len ran) 3 "and each of the three keys once"
@@ -195,7 +221,11 @@ aQueryCanFetchSeveralAtOnce u =
     _ = assertEq (getting db (K.Lens (vec #[1, 2]))) (Ok (Val.Nums (vec #[3, 2]))) "both lengths"
     _ = takeLog db
     _ = set db (K.Cell 2) (Val.Text "defg")
-    _ = assertEq (getting db (K.Lens (vec #[1, 2]))) (Ok (Val.Nums (vec #[3, 4]))) "and what they read is noted"
+    _ =
+      assertEq (getting db (K.Lens (vec #[1, 2]))) (Ok (Val.Nums (vec #[
+        3,
+        4
+      ]))) "and what they read is noted"
   in assertEq (takeLog db) (vec #[K.Len 2, K.Lens (vec #[1, 2])]) "only the changed length ran"
 
 isCycle : Result (QueryError K) Val -> Bool
@@ -205,9 +235,7 @@ isCycle _ = False
 @test
 twoThreadsWaitingForEachOtherAreACycle : () -> () ! {Test, Thread, Mut, Div}
 twoThreadsWaitingForEachOtherAreACycle u =
-  let
-    db = parallel (newDb sheet)
-  in assertEq (isCycle (getting db K.Both)) True "a cycle"
+  let db = parallel (newDb sheet) in assertEq (isCycle (getting db K.Both)) True "a cycle"
 
 batch : () -> Db K Val ! {Thread, Mut, Div}
 batch u =
@@ -235,7 +263,12 @@ aBatchWorksEachKeyOutOnce u =
     _ = total db
     _ = getting db (K.Len 1)
     _ = getting db (K.Lens (vec #[2, 1]))
-  in assertEq (takeLog db) (vec #[K.Len 1, K.Len 2, K.Total, K.Lens (vec #[2, 1])]) "the lengths once, however often they are read"
+  in assertEq (takeLog db) (vec #[
+    K.Len 1,
+    K.Len 2,
+    K.Total,
+    K.Lens (vec #[2, 1])
+  ]) "the lengths once, however often they are read"
 
 @test
 aClosedDatabaseHoldsNothingAndCanBeUsedAgain : () -> () ! {Test, Thread, Mut, Div}
@@ -265,7 +298,12 @@ aBatchSaysWhatWentWrong : () -> () ! {Test, Thread, Mut, Div}
 aBatchSaysWhatWentWrong u =
   let
     db = newBatch sheet
-    _ = assertEq (getting db (K.Loop 0)) (Err (Cycle (vec #[K.Loop 0, K.Loop 1, K.Loop 0]))) "a cycle, key by key"
+    _ =
+      assertEq (getting db (K.Loop 0)) (Err (Cycle (vec #[
+        K.Loop 0,
+        K.Loop 1,
+        K.Loop 0
+      ]))) "a cycle, key by key"
     _ = set db (K.Cell 1) (Val.Text "abc")
     _ = assertEq (total db) (Err (Unset (K.Cell 2))) "an input never set"
     _ = set db (K.Cell 2) (Val.Text "de")
@@ -276,19 +314,47 @@ aBatchOnThreadsAnswersTheSame : () -> () ! {Test, Thread, Mut, Div}
 aBatchOnThreadsAnswersTheSame u =
   let
     db = parallel (batch ())
-    _ = assertEq (nums db (vec #[K.Len 1, K.Len 2, K.Len 1, K.Total])) (Ok (vec #[3, 2, 3, 5])) "every answer, a key asked twice too"
-    _ = assertEq (getting db (K.Lens (vec #[1, 2]))) (Ok (Val.Nums (vec #[3, 2]))) "and a query that asks for several"
-  in assertEq (getting db K.Both) (Err (Cycle (vec #[K.Both, K.Left, K.Right, K.Left]))) "a cycle on a thread is still one"
+    _ =
+      assertEq (nums db (vec #[K.Len 1, K.Len 2, K.Len 1, K.Total])) (Ok (vec #[
+        3,
+        2,
+        3,
+        5
+      ])) "every answer, a key asked twice too"
+    _ =
+      assertEq (getting db (K.Lens (vec #[1, 2]))) (Ok (Val.Nums (vec #[
+        3,
+        2
+      ]))) "and a query that asks for several"
+  in assertEq (getting db K.Both) (Err (Cycle (vec #[
+    K.Both,
+    K.Left,
+    K.Right,
+    K.Left
+  ]))) "a cycle on a thread is still one"
 
 @test
 aBatchSharingItsInputsAnswersTheSame : () -> () ! {Test, Thread, Mut, Div}
 aBatchSharingItsInputsAnswersTheSame u =
   let
     db = shared (batch ())
-    _ = assertEq (nums db (vec #[K.Len 1, K.Len 2, K.Len 1, K.Total])) (Ok (vec #[3, 2, 3, 5])) "every answer"
-    _ = assertEq (getting db (K.Lens (vec #[1, 2]))) (Ok (Val.Nums (vec #[3, 2]))) "a query that asks for several, from a thread's own batch"
+    _ =
+      assertEq (nums db (vec #[K.Len 1, K.Len 2, K.Len 1, K.Total])) (Ok (vec #[
+        3,
+        2,
+        3,
+        5
+      ])) "every answer"
+    _ =
+      assertEq (getting db (K.Lens (vec #[1, 2]))) (Ok (Val.Nums (vec #[
+        3,
+        2
+      ]))) "a query that asks for several, from a thread's own batch"
     _ = set db (K.Cell 1) (Val.Text "abcd")
-  in assertEq (nums db (vec #[K.Len 1, K.Total])) (Ok (vec #[4, 6])) "and the inputs as they are now, after one is set"
+  in assertEq (nums db (vec #[K.Len 1, K.Total])) (Ok (vec #[
+    4,
+    6
+  ])) "and the inputs as they are now, after one is set"
 
 -- Between runs.
 
@@ -302,14 +368,19 @@ encodeValue (Val.Num n) = tagged "num" n
 encodeValue _ = untagged ()
 
 decodeKey : Datum -> Maybe K
-decodeKey d = case untag d of
-  Tagged q x -> if q == "cell" then readAs (\(i : Int) -> K.Cell i) x else if q == "len" then readAs (\(i : Int) -> K.Len i) x else Nothing
-  Untagged -> Nothing
+decodeKey d =
+  case untag d of
+    Tagged q x ->
+      if q == "cell"
+        then readAs (\(i : Int) -> K.Cell i) x
+        else if q == "len" then readAs (\(i : Int) -> K.Len i) x else Nothing
+    Untagged -> Nothing
 
 decodeValue : K -> Datum -> Maybe Val
-decodeValue (K.Len _) d = case untag d of
-  Tagged q x -> if q == "num" then readAs (\(n : Int) -> Val.Num n) x else Nothing
-  Untagged -> Nothing
+decodeValue (K.Len _) d =
+  case untag d of
+    Tagged q x -> if q == "num" then readAs (\(n : Int) -> Val.Num n) x else Nothing
+    Untagged -> Nothing
 decodeValue _ _ = Nothing
 
 codec : Codec K Val
@@ -339,7 +410,10 @@ aSnapshotWhoseInputChangedIsRunAgain u =
     _ = set db2 (K.Cell 2) (Val.Text "de")
     _ = restore codec db2 text
     _ = assertEq (total db2) (Ok 7) "5 + 2"
-  in assertEq (takeLog db2) (vec #[K.Len 1, K.Total]) "the first length again; the second as it was read back"
+  in assertEq (takeLog db2) (vec #[
+    K.Len 1,
+    K.Total
+  ]) "the first length again; the second as it was read back"
 
 @test
 aBatchKeepsNothingBetweenRuns : () -> () ! {Test, Thread, Mut, Div}

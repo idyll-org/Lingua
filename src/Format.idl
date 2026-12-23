@@ -164,9 +164,23 @@ newline = Elem.Mark breaking
 data Style k = Style Int Int (k -> String) (k -> Bool) (HashMap String (Vector Elem)) String
 
 @pub
-style : {k : Type} -> Int -> Int -> (k -> String) -> (k -> Bool) -> Vector (String, Vector Elem) -> Style k
+style
+   : {k : Type}
+  -> Int
+  -> Int
+  -> (k -> String)
+  -> (k -> Bool)
+  -> Vector (String, Vector Elem)
+  -> Style k
 style unit width name trivia rules =
-  Style.Style unit width name trivia (V.foldl (\(m : HashMap String (Vector Elem)) (r : (String, Vector Elem)) -> HashMap.insert (fst r) (snd r) m) HashMap.empty rules) ""
+  Style.Style
+    unit
+    width
+    name
+    trivia
+    (V.foldl (\(m : HashMap String (Vector Elem)) (r : (String, Vector Elem)) ->
+      HashMap.insert (fst r) (snd r) m) HashMap.empty rules)
+    ""
 
 unitOf : {k : Type} -> Style k -> Int
 unitOf (Style.Style u w n t r s) = u
@@ -237,30 +251,35 @@ leavesOf e =
 leaves : Vector Elem -> Vector Elem
 leaves es = V.concatMap leavesOf es
 
-matchStep : {k : Type} -> Style k -> Vector (Syntax k) -> (Vector (Int, Int), Int) -> Elem -> (Vector (Int, Int), Int)
-matchStep st kids (out, at) e =
-  case matchOne st kids e at of
-    (r, next) -> (V.pushBack out r, next)
+matchStep
+   : {k : Type}
+  -> Style k
+  -> Vector (Syntax k)
+  -> (Vector (Int, Int), Int)
+  -> Elem
+  -> (Vector (Int, Int), Int)
+matchStep st kids (out, at) e = case matchOne st kids e at of (r, next) -> (V.pushBack out r, next)
 
 -- Each leaf against `kids`, from the first on: which of them it is -- the
 -- first and the last, or `absent`.
 matchLeaves : {k : Type} -> Style k -> Vector (Syntax k) -> Vector Elem -> Vector (Int, Int)
-matchLeaves st kids ls = fst (V.foldl (\(acc : (Vector (Int, Int), Int)) (e : Elem) -> matchStep st kids acc e) (V.empty, 0) ls)
+matchLeaves st kids ls =
+  fst (V.foldl (\(acc : (Vector (Int, Int), Int)) (e : Elem) ->
+    matchStep st kids acc e) (V.empty, 0) ls)
 
 matchOne : {k : Type} -> Style k -> Vector (Syntax k) -> Elem -> Int -> ((Int, Int), Int)
 matchOne st kids e i =
   case e of
-    Elem.Tok t -> case firstFrom (\(c : Syntax k) -> R.isTokenOf c and R.text c == t) kids i of
-      Just j -> ((j, j), j + 1)
-      Nothing -> (absent, i)
+    Elem.Tok t ->
+      case firstFrom (\(c : Syntax k) -> R.isTokenOf c and R.text c == t) kids i of
+        Just j -> ((j, j), j + 1)
+        Nothing -> (absent, i)
     Elem.Child kinds many ->
       let
         j = pastErrors st kids i
-      in if fits st kinds kids j then
-        let
-          last = if many then lastFitting st kinds kids j else j
-        in ((j, last), last + 1)
-      else (absent, i)
+      in if fits st kinds kids j
+        then let last = if many then lastFitting st kinds kids j else j in ((j, last), last + 1)
+        else (absent, i)
     _ -> (absent, i)
 
 @terminating
@@ -289,16 +308,20 @@ fits st kinds kids j =
 
 @terminating
 lastFitting : {k : Type} -> Style k -> Vector String -> Vector (Syntax k) -> Int -> Int
-lastFitting st kinds kids j = if fits st kinds kids (j + 1) then lastFitting st kinds kids (j + 1) else j
+lastFitting st kinds kids j =
+  if fits st kinds kids (j + 1) then lastFitting st kinds kids (j + 1) else j
 
 @terminating
 spanStep : Int -> (Vector (Int, Int, Int), Int) -> Elem -> (Vector (Int, Int, Int), Int)
 spanStep unit (out, at) e =
   case e of
-    Elem.Indent inner -> (V.append (V.pushBack out (at, at + V.len (leaves inner), unit)) (indentSpans unit inner at), at + V.len (leaves inner))
-    Elem.IndentBy n inner -> (V.append (V.pushBack out (at, at + V.len (leaves inner), n)) (indentSpans unit inner at), at + V.len (leaves inner))
+    Elem.Indent inner ->
+      (V.append (V.pushBack out (at, at + V.len (leaves inner), unit)) (indentSpans unit inner at), at + V.len (leaves inner))
+    Elem.IndentBy n inner ->
+      (V.append (V.pushBack out (at, at + V.len (leaves inner), n)) (indentSpans unit inner at), at + V.len (leaves inner))
     Elem.Group inner -> (V.append out (indentSpans unit inner at), at + V.len (leaves inner))
-    Elem.GroupWithin n inner -> (V.append out (indentSpans unit inner at), at + V.len (leaves inner))
+    Elem.GroupWithin n inner ->
+      (V.append out (indentSpans unit inner at), at + V.len (leaves inner))
     Elem.Align inner -> (V.append out (indentSpans unit inner at), at + V.len (leaves inner))
     Elem.Mark n -> (out, at)
     Elem.NoGroup -> (out, at)
@@ -308,7 +331,9 @@ spanStep unit (out, at) e =
 -- the one after the last, and how far in it is -- `unit` for a level.
 @terminating
 indentSpans : Int -> Vector Elem -> Int -> Vector (Int, Int, Int)
-indentSpans unit es from = fst (V.foldl (\(acc : (Vector (Int, Int, Int), Int)) (e : Elem) -> spanStep unit acc e) (V.empty, from) es)
+indentSpans unit es from =
+  fst (V.foldl (\(acc : (Vector (Int, Int, Int), Int)) (e : Elem) ->
+    spanStep unit acc e) (V.empty, from) es)
 
 kidsOf : {k : Type} -> Style k -> Syntax k -> Vector (Syntax k)
 kidsOf st s = V.filter (\(c : Syntax k) -> not (isTrivia st c)) (R.children s)
@@ -332,29 +357,51 @@ regionWidth : Region -> Int
 regionWidth (Region.Region a b o w) = w
 
 placeOf : {k : Type} -> Syntax k -> Vector (Syntax k) -> (Int, Int) -> (Int, Int)
-placeOf s kids r = if present r then (fst (R.textRange (V.getOr s kids (fst r))), snd (R.textRange (V.getOr s kids (snd r)))) else absent
+placeOf s kids r =
+  if present r
+    then (fst (R.textRange (V.getOr s kids (fst r))), snd (R.textRange (V.getOr s kids (snd r))))
+    else absent
 
-spanPart : {k : Type} -> Syntax k -> Vector (Syntax k) -> Vector (Int, Int) -> (Int, Int, Int) -> ((Int, Int), Bool, Int)
-spanPart s kids found sp =
-  case sp of
-    (a, b, width) -> spanPartOf s kids found a b width
+spanPart
+   : {k : Type}
+  -> Syntax k
+  -> Vector (Syntax k)
+  -> Vector (Int, Int)
+  -> (Int, Int, Int)
+  -> ((Int, Int), Bool, Int)
+spanPart s kids found sp = case sp of (a, b, width) -> spanPartOf s kids found a b width
 
-spanPartOf : {k : Type} -> Syntax k -> Vector (Syntax k) -> Vector (Int, Int) -> Int -> Int -> Int -> ((Int, Int), Bool, Int)
+spanPartOf
+   : {k : Type}
+  -> Syntax k
+  -> Vector (Syntax k)
+  -> Vector (Int, Int)
+  -> Int
+  -> Int
+  -> Int
+  -> ((Int, Int), Bool, Int)
 spanPartOf s kids found a b width =
   let
     inside = V.filter present (V.map (\(j : Int) -> V.getOr absent found j) (V.range a b))
-    spot = case V.get inside 0 of
-      Just x -> case V.last inside of
-        Just y -> (fst (placeOf s kids x), snd (placeOf s kids y))
+    spot =
+      case V.get inside 0 of
+        Just x ->
+          case V.last inside of
+            Just y -> (fst (placeOf s kids x), snd (placeOf s kids y))
+            Nothing -> absent
         Nothing -> absent
-      Nothing -> absent
   in (spot, V.any present (V.drop found b), width)
 
-ruledAt : {k : Type} -> Style k -> Green k -> Int -> Vector (Int, Int, Vector ((Int, Int), Bool, Int))
+ruledAt
+   : {k : Type}
+  -> Style k
+  -> Green k
+  -> Int
+  -> Vector (Int, Int, Vector ((Int, Int), Bool, Int))
 ruledAt st g i =
-  if G.isTokenAt g i then V.empty
-  else
-    let
+  if G.isTokenAt g i
+    then V.empty
+    else let
       s = Syntax g i
     in case HashMap.lookup (kindName st s) (rulesOf st) of
       Nothing -> V.empty
@@ -362,7 +409,9 @@ ruledAt st g i =
         let
           kids = kidsOf st s
           found = matchLeaves st kids (leaves elems)
-          parts = V.map (\(sp : (Int, Int, Int)) -> spanPart s kids found sp) (indentSpans (unitOf st) elems 0)
+          parts =
+            V.map (\(sp : (Int, Int, Int)) ->
+              spanPart s kids found sp) (indentSpans (unitOf st) elems 0)
         in V.singleton (G.startAt g i, G.endAt g i, parts)
 
 -- A node with a rule: where it began and ends, and each `indent(…)` of its
@@ -372,22 +421,29 @@ ruled : {k : Type} -> Style k -> Green k -> Vector (Int, Int, Vector ((Int, Int)
 ruled st g = V.concatMap (\(i : Int) -> ruledAt st g i) (V.range 0 (G.slots g))
 
 partRegion : Int -> ((Int, Int), Bool, Int) -> Vector Region
-partRegion from (r, later, width) = if present r then V.singleton (Region.Region (fst r) (snd r) from width) else V.empty
+partRegion from (r, later, width) =
+  if present r then V.singleton (Region.Region (fst r) (snd r) from width) else V.empty
 
 nodeRegions : (Int, Int, Vector ((Int, Int), Bool, Int)) -> Vector Region
-nodeRegions (from, to, parts) = V.concatMap (\(p : ((Int, Int), Bool, Int)) -> partRegion from p) parts
+nodeRegions (from, to, parts) =
+  V.concatMap (\(p : ((Int, Int), Bool, Int)) -> partRegion from p) parts
 
 compareInts : Int -> Int -> Ordering
 compareInts x y = if x < y then Less else if x > y then Greater else Equal
 
 -- Every indented part that is there, in the order they start.
 regions : {k : Type} -> Style k -> Green k -> Vector Region
-regions st g = V.fromList (sortOn regionStart compareInts (V.toList (V.concatMap nodeRegions (ruled st g))))
+regions st g =
+  V.fromList (sortOn regionStart compareInts (V.toList (V.concatMap nodeRegions (ruled st g))))
 
 -- --- lines -------------------------------------------------------------------
 
 lineStarts : String -> Vector Int
-lineStarts t = V.foldl (\(acc : Vector Int) (i : Int) -> if byteOf t i == 10 then V.pushBack acc (i + 1) else acc) (V.singleton 0) (V.range 0 (S.byteLength t))
+lineStarts t =
+  V.foldl (\(acc : Vector Int) (i : Int) ->
+    if byteOf t i == 10
+      then V.pushBack acc (i + 1)
+      else acc) (V.singleton 0) (V.range 0 (S.byteLength t))
 
 -- Which line `at` is on: the last that starts at or before it.
 lineOf : Vector Int -> Int -> Int
@@ -396,23 +452,27 @@ lineOf starts at = searchLine starts at 0 (V.len starts - 1)
 @terminating
 searchLine : Vector Int -> Int -> Int -> Int -> Int
 searchLine starts at lo hi =
-  if lo >= hi then lo
-  else
-    let
+  if lo >= hi
+    then lo
+    else let
       mid = (lo + hi + 1) / 2
-    in if V.getOr 0 starts mid <= at then searchLine starts at mid hi else searchLine starts at lo (mid - 1)
+    in if V.getOr 0 starts mid <= at
+      then searchLine starts at mid hi
+      else searchLine starts at lo (mid - 1)
 
 -- Where a line's first character that is not a space or a tab is.
 @terminating
 pastBlanks : String -> Int -> Int -> Int
-pastBlanks t i stop = if i < stop and (byteOf t i == 32 or byteOf t i == 9) then pastBlanks t (i + 1) stop else i
+pastBlanks t i stop =
+  if i < stop and (byteOf t i == 32 or byteOf t i == 9) then pastBlanks t (i + 1) stop else i
 
 levelStep : Vector Int -> Vector (Int, Int) -> Region -> Vector (Int, Int)
 levelStep starts seen r =
   let
     l = lineOf starts (regionOwner r)
   in case V.find (\(x : (Int, Int)) -> fst x == l) seen of
-    Just x -> V.map (\(y : (Int, Int)) -> if fst y == l then (l, max (snd y) (regionWidth r)) else y) seen
+    Just x ->
+      V.map (\(y : (Int, Int)) -> if fst y == l then (l, max (snd y) (regionWidth r)) else y) seen
     Nothing -> V.pushBack seen (l, regionWidth r)
 
 -- How far in the parts of `open` set a line: for each line one of their
@@ -421,17 +481,37 @@ levelStep starts seen r =
 levels : Vector Int -> Vector Region -> Int
 levels starts open =
   let
-    widest = V.foldl (\(seen : Vector (Int, Int)) (r : Region) -> levelStep starts seen r) V.empty open
+    widest =
+      V.foldl (\(seen : Vector (Int, Int)) (r : Region) -> levelStep starts seen r) V.empty open
   in max 0 (V.foldl (\(n : Int) (x : (Int, Int)) -> n + snd x) 0 widest)
 
 -- --- indenting ---------------------------------------------------------------
 
-reindentStep : {k : Type} -> Green k -> String -> Vector Int -> Vector Region -> Int -> (Vector String, Vector Region, Int) -> Int -> (Vector String, Vector Region, Int)
+reindentStep
+   : {k : Type}
+  -> Green k
+  -> String
+  -> Vector Int
+  -> Vector Region
+  -> Int
+  -> (Vector String, Vector Region, Int)
+  -> Int
+  -> (Vector String, Vector Region, Int)
 reindentStep g t starts all total acc l =
-  case acc of
-    (out, open, next) -> reindentLine g t starts all total out open next l
+  case acc of (out, open, next) -> reindentLine g t starts all total out open next l
 
-reindentLine : {k : Type} -> Green k -> String -> Vector Int -> Vector Region -> Int -> Vector String -> Vector Region -> Int -> Int -> (Vector String, Vector Region, Int)
+reindentLine
+   : {k : Type}
+  -> Green k
+  -> String
+  -> Vector Int
+  -> Vector Region
+  -> Int
+  -> Vector String
+  -> Vector Region
+  -> Int
+  -> Int
+  -> (Vector String, Vector Region, Int)
 reindentLine g t starts all total out open next l =
   let
     from = V.getOr 0 starts l
@@ -440,11 +520,17 @@ reindentLine g t starts all total out open next l =
     -- The parts this line starts in: those open before that have not
     -- ended, and those that start by here.
     upTo = startingBy all next at
-    entered = V.filter (\(r : Region) -> regionEnd r > at) (V.map (\(i : Int) -> V.getOr (Region.Region 0 0 0 0) all i) (V.range next upTo))
+    entered =
+      V.filter (\(r : Region) -> regionEnd r > at) (V.map (\(i : Int) ->
+        V.getOr (Region.Region 0 0 0 0) all i) (V.range next upTo))
     open2 = V.append (V.filter (\(r : Region) -> regionEnd r > at) open) entered
-    shown = if at >= stop then ""
-      else if insideToken g from then S.slice t from stop
-      else S.repeat " " (levels starts (V.filter (\(r : Region) -> lineOf starts (regionOwner r) < l) open2)) ++ S.slice t at stop
+    shown =
+      if at >= stop
+        then ""
+        else if insideToken g from
+          then S.slice t from stop
+          else S.repeat " " (levels starts (V.filter (\(r : Region) ->
+            lineOf starts (regionOwner r) < l) open2)) ++ S.slice t at stop
   in (V.pushBack out shown, open2, upTo)
 
 -- The tree's text, each line set in as the rules say, and broken where it was.
@@ -456,7 +542,8 @@ reindent st g =
     starts = lineStarts t
     all = regions st g
     total = S.byteLength t
-  in case V.foldl (\(acc : (Vector String, Vector Region, Int)) (l : Int) -> reindentStep g t starts all total acc l) (V.empty, V.empty, 0) (V.range 0 (V.len starts)) of
+  in case V.foldl (\(acc : (Vector String, Vector Region, Int)) (l : Int) ->
+    reindentStep g t starts all total acc l) (V.empty, V.empty, 0) (V.range 0 (V.len starts)) of
     (out, open, next) -> S.join "\n" (V.toList out)
 
 -- The first region from `i` on that starts after `at`.
@@ -471,21 +558,26 @@ startingBy all i at =
 -- it, and is not blank space: a string or a comment that runs over lines.
 insideToken : {k : Type} -> Green k -> Int -> Bool
 insideToken g from =
-  if from == 0 then False
-  else case R.tokenAt from (R.root g) of
-    Just tok -> fst (R.textRange tok) < from and not (S.isEmpty (S.trim (S.slice (G.text g) (fst (R.textRange tok)) from)))
-    Nothing -> False
+  if from == 0
+    then False
+    else case R.tokenAt from (R.root g) of
+      Just tok ->
+        fst (R.textRange tok) < from and not (S.isEmpty (S.trim (S.slice (G.text g) (fst (R.textRange tok)) from)))
+      Nothing -> False
 
 openPart : Int -> Int -> Int -> ((Int, Int), Bool, Int) -> Vector Region
 openPart last from to (r, later, width) =
   -- There, and running to the end; or not there, with nothing after it, in
   -- a node that runs to the end.
-  if present r then (if snd r >= last then V.singleton (Region.Region (fst r) (snd r) from width) else V.empty)
-  else if to >= last and not later then V.singleton (Region.Region last last from width)
-  else V.empty
+  if present r
+    then (if snd r >= last then V.singleton (Region.Region (fst r) (snd r) from width) else V.empty)
+    else if to >= last and not later
+      then V.singleton (Region.Region last last from width)
+      else V.empty
 
 openNode : Int -> (Int, Int, Vector ((Int, Int), Bool, Int)) -> Vector Region
-openNode last (from, to, parts) = V.concatMap (\(p : ((Int, Int), Bool, Int)) -> openPart last from to p) parts
+openNode last (from, to, parts) =
+  V.concatMap (\(p : ((Int, Int), Bool, Int)) -> openPart last from to p) parts
 
 -- What the line after the tree's text opens with, the text being unfinished:
 -- a level for each line on which a node began that is still open at the end,
@@ -497,11 +589,19 @@ continuation st g =
     t = G.text g
     starts = lineStarts t
     last = lastEnd st g
-  in if last < 0 then "" else S.repeat " " (levels starts (V.concatMap (\(n : (Int, Int, Vector ((Int, Int), Bool, Int))) -> openNode last n) (ruled st g)))
+  in if last < 0
+    then ""
+    else S.repeat " " (levels starts (V.concatMap (\(n
+       : (Int, Int, Vector ((Int, Int), Bool, Int))) ->
+      openNode last n) (ruled st g)))
 
 -- Where the last token that is not trivia ends: -1 when there is none.
 lastEnd : {k : Type} -> Style k -> Green k -> Int
-lastEnd st g = V.foldl (\(acc : Int) (i : Int) -> if G.isTokenAt g i and not ((triviaOf st) (G.kindAt g i)) and G.endAt g i > G.startAt g i then max acc (G.endAt g i) else acc) (0 - 1) (V.range 0 (G.slots g))
+lastEnd st g =
+  V.foldl (\(acc : Int) (i : Int) ->
+    if G.isTokenAt g i and not ((triviaOf st) (G.kindAt g i)) and G.endAt g i > G.startAt g i
+      then max acc (G.endAt g i)
+      else acc) (0 - 1) (V.range 0 (G.slots g))
 
 -- --- laying out --------------------------------------------------------------
 
@@ -526,16 +626,19 @@ layout sty g =
     Ok out ->
       -- A line of nothing but its indent is an empty one; and the text ends
       -- with a line's end if it did.
-      S.trimEnd (S.join "\n" (V.toList (V.map blankLine (V.fromList (S.split "\n" out))))) ++ (if S.endsWith "\n" t and not (S.isEmpty (S.trim out)) then "\n" else "")
+      S.trimEnd (S.join "\n" (V.toList (V.map blankLine (V.fromList (S.split "\n" out))))) ++ (if S.endsWith "\n" t and not (S.isEmpty (S.trim out))
+        then "\n"
+        else "")
     Err why -> t
 
 @terminating
 docOf : {k : Type} -> Style k -> Syntax k -> Doc ()
 docOf st s =
-  if R.isTokenOf s then PP.text (R.text s)
-  else case HashMap.lookup (kindName st s) (rulesOf st) of
-    Just elems -> ruledDoc st s elems
-    Nothing -> writtenDoc st s
+  if R.isTokenOf s
+    then PP.text (R.text s)
+    else case HashMap.lookup (kindName st s) (rulesOf st) of
+      Just elems -> ruledDoc st s elems
+      Nothing -> writtenDoc st s
 
 -- How many breaks a parting is: none, one, or -- a blank line -- two.
 breaksOf : Int -> Int
@@ -556,9 +659,7 @@ breaksOf strength = if strength >= blanking then 2 else if strength >= breaking 
 -- sets in. A comment has no place in the layout, and nothing goes on from one.
 @terminating
 writtenDoc : {k : Type} -> Style k -> Syntax k -> Doc ()
-writtenDoc st s =
-  case writtenParts st s of
-    (d, n, a) -> breaksAfter d n
+writtenDoc st s = case writtenParts st s of (d, n, a) -> breaksAfter d n
 
 -- What is written so far, `wDoc`; the breaks owed, and whether a rule asked
 -- for them; how many it ends with already; the space the text had, which a
@@ -576,7 +677,7 @@ record Writing = {
   wCur : Int,
   wShown : Bool,
   wBegun : Bool
-  }
+}
 
 -- `d` written next, which begins with `opens` breaks of its own. A line a
 -- rule broke to -- the layout's `;` before it, say -- or one that begins with
@@ -590,11 +691,24 @@ put unit base w opens d =
   let
     n = max 0 (w.wOwed - w.wBroke - opens)
     fresh = w.wOwed > 0 or w.wBroke > 0 or opens > 0
-    set = if not fresh then w.wCur
-      else if opens > 0 or w.wAsked or w.wCol < 0 then 0
-      else max (w.wCol - base) (if w.wBegun then unit else 0)
+    set =
+      if not fresh
+        then w.wCur
+        else if opens > 0 or w.wAsked or w.wCol < 0
+          then 0
+          else max (w.wCol - base) (if w.wBegun then unit else 0)
     lead = if fresh then breaksAfter PP.nil n else PP.text (if w.wShown then w.wGap else "")
-  in Writing { wDoc = PP.append w.wDoc (PP.nest set (PP.append lead d)), wOwed = 0, wAsked = False, wBroke = 0, wGap = "", wCol = 0 - 1, wCur = set, wShown = True, wBegun = True }
+  in Writing {
+    wDoc = PP.append w.wDoc (PP.nest set (PP.append lead d)),
+    wOwed = 0,
+    wAsked = False,
+    wBroke = 0,
+    wGap = "",
+    wCol = 0 - 1,
+    wCur = set,
+    wShown = True,
+    wBegun = True
+  }
 
 -- What the fold does with a child of a node no rule is for.
 @terminating
@@ -603,36 +717,46 @@ writtenStep st base all w i =
   case V.get all i of
     Nothing -> w
     Just c ->
-      if isTrivia st c then
-        let
+      if isTrivia st c
+        then let
           t = R.text c
-        in if not (S.isEmpty (S.trim t)) then
-          -- A comment on a line of its own between two items is neither's:
+        in if not (S.isEmpty (S.trim t))
+          then -- A comment on a line of its own between two items is neither's:
           -- the next line is set in as it would be. It is no new item at its
           -- column, so goes on with nothing.
           let
             after = put (unitOf st) base { w | wBegun = False } 0 (PP.text (S.trim t))
           in { after | wAsked = w.wAsked, wBegun = w.wBegun }
-        else
-          let
+          else let
             ls = V.fromList (S.split "\n" t)
             n = min 2 (V.len ls - 1)
-          in if n == 0 then (if w.wOwed > 0 or w.wBroke > 0 then w else { w | wGap = t })
-          else { w | wOwed = max w.wOwed n, wGap = "", wCol = S.byteLength (V.getOr "" ls (V.len ls - 1)) }
-      else if R.isTokenOf c then (if S.isEmpty (R.text c) then w else put (unitOf st) base w 0 (PP.text (R.text c)))
-      else case HashMap.lookup (kindName st c) (rulesOf st) of
-        Nothing -> case writtenParts st c of
-          (d, n, a) -> let after = put (unitOf st) base w 0 d in { after | wOwed = n, wAsked = a }
-        Just elems -> case ruledParts st c elems of
-          (lead, body, trail) ->
-            let
-              led = if breaksOf lead > 0 then { w | wOwed = max w.wOwed (breaksOf lead), wAsked = True } else w
-            in case body of
-              Just (d, opens, closes) ->
-                let
-                  after = put (unitOf st) base led (breaksOf opens) d
-                in { after | wOwed = breaksOf trail, wAsked = breaksOf trail > 0 or breaksOf closes > 0, wBroke = breaksOf closes }
-              Nothing -> if breaksOf trail > 0 then { led | wOwed = max led.wOwed (breaksOf trail), wAsked = True } else led
+          in if n == 0
+            then (if w.wOwed > 0 or w.wBroke > 0 then w else { w | wGap = t })
+            else { w | wOwed = max w.wOwed n, wGap = "", wCol = S.byteLength (V.getOr "" ls (V.len ls - 1)) }
+        else if R.isTokenOf c
+          then (if S.isEmpty (R.text c) then w else put (unitOf st) base w 0 (PP.text (R.text c)))
+          else case HashMap.lookup (kindName st c) (rulesOf st) of
+            Nothing ->
+              case writtenParts st c of
+                (d, n, a) ->
+                  let after = put (unitOf st) base w 0 d in { after | wOwed = n, wAsked = a }
+            Just elems ->
+              case ruledParts st c elems of
+                (lead, body, trail) ->
+                  let
+                    led =
+                      if breaksOf lead > 0
+                        then { w | wOwed = max w.wOwed (breaksOf lead), wAsked = True }
+                        else w
+                  in case body of
+                    Just (d, opens, closes) ->
+                      let
+                        after = put (unitOf st) base led (breaksOf opens) d
+                      in { after | wOwed = breaksOf trail, wAsked = breaksOf trail > 0 or breaksOf closes > 0, wBroke = breaksOf closes }
+                    Nothing ->
+                      if breaksOf trail > 0
+                        then { led | wOwed = max led.wOwed (breaksOf trail), wAsked = True }
+                        else led
 
 isSolid : {k : Type} -> Style k -> Vector (Syntax k) -> Int -> Bool
 isSolid st all i =
@@ -651,17 +775,34 @@ writtenParts st s =
     base = indentOfLine (sourceOf st) (R.offset s)
     solid = V.filter (\(i : Int) -> isSolid st all i) (V.range 0 (V.len all))
   in case V.get solid 0 of
-    Just first -> case V.last solid of
-      Just last ->
-        let
-          start = Writing { wDoc = PP.nil, wOwed = 0, wAsked = False, wBroke = 0, wGap = "", wCol = 0 - 1, wCur = 0, wShown = False, wBegun = False }
-          w = V.foldl (\(acc : Writing) (i : Int) -> writtenStep st base all acc i) start (V.range first (last + 1))
-          n = max 0 (w.wOwed - w.wBroke)
-          endsInComment = case V.get all last of
-            Just c -> isTrivia st c
-            Nothing -> False
-        in if endsInComment and M.isJust (R.parent s) then (w.wDoc, max 1 n, w.wAsked) else (w.wDoc, n, w.wAsked)
-      Nothing -> (PP.nil, 0, False)
+    Just first ->
+      case V.last solid of
+        Just last ->
+          let
+            start =
+              Writing {
+                wDoc = PP.nil,
+                wOwed = 0,
+                wAsked = False,
+                wBroke = 0,
+                wGap = "",
+                wCol = 0 - 1,
+                wCur = 0,
+                wShown = False,
+                wBegun = False
+              }
+            w =
+              V.foldl (\(acc : Writing) (i : Int) ->
+                writtenStep st base all acc i) start (V.range first (last + 1))
+            n = max 0 (w.wOwed - w.wBroke)
+            endsInComment =
+              case V.get all last of
+                Just c -> isTrivia st c
+                Nothing -> False
+          in if endsInComment and M.isJust (R.parent s)
+            then (w.wDoc, max 1 n, w.wAsked)
+            else (w.wDoc, n, w.wAsked)
+        Nothing -> (PP.nil, 0, False)
     Nothing -> (PP.nil, 0, False)
 
 -- How far in the line of `t` that `at` is on starts: its spaces and tabs.
@@ -673,7 +814,8 @@ indentOfLine t at =
 
 @terminating
 lineStartBefore : String -> Int -> Int
-lineStartBefore t at = if at <= 0 then 0 else if byteOf t (at - 1) == 10 then at else lineStartBefore t (at - 1)
+lineStartBefore t at =
+  if at <= 0 then 0 else if byteOf t (at - 1) == 10 then at else lineStartBefore t (at - 1)
 
 -- `doc` and `n` breaks after it.
 @terminating
@@ -685,7 +827,10 @@ breaksAfter doc n = if n <= 0 then doc else breaksAfter (PP.append doc PP.hardli
 -- line only while it is short. What is flat is measured, and fails past `n`;
 -- broken, it is not.
 groupWithin : Int -> Doc () -> Doc ()
-groupWithin n d = PP.group (PP.column (\(start : Int) -> PP.append d (PP.flatAlt PP.nil (PP.column (\(stop : Int) -> if stop - start > n then PP.fail else PP.nil)))))
+groupWithin n d =
+  PP.group (PP.column (\(start : Int) ->
+    PP.append d (PP.flatAlt PP.nil (PP.column (\(stop : Int) ->
+      if stop - start > n then PP.fail else PP.nil)))))
 
 isNoGroup : Elem -> Bool
 isNoGroup e =
@@ -696,7 +841,8 @@ isNoGroup e =
 -- A rule's items as one document: a group, unless the rule says `nogroup`.
 @terminating
 asRule : {k : Type} -> Style k -> Vector Elem -> Vector Item -> Doc ()
-asRule st elems items = if V.any isNoGroup elems then assemble st items else PP.group (assemble st items)
+asRule st elems items =
+  if V.any isNoGroup elems then assemble st items else PP.group (assemble st items)
 
 -- A node as its rule lays it out: a group of what the rule names, each child
 -- laid out in turn, with a space between two things nothing parts.
@@ -725,7 +871,12 @@ strongest is = V.foldl (\(m : Int) (i : Item) -> max m (strengthOf i)) (0 - 1) i
 -- and the parting its rule ends with. A parting is -1 where there is none,
 -- and a node with nothing to write -- a layout `;` -- is its partings.
 @terminating
-ruledParts : {k : Type} -> Style k -> Syntax k -> Vector Elem -> (Int, Maybe (Doc (), Int, Int), Int)
+ruledParts
+   : {k : Type}
+  -> Style k
+  -> Syntax k
+  -> Vector Elem
+  -> (Int, Maybe (Doc (), Int, Int), Int)
 ruledParts st s elems =
   let
     items = ruledItems st s elems
@@ -735,7 +886,9 @@ ruledParts st s elems =
     -- a break is set in as, whatever level it was written at.
     trailingN = V.len (V.takeWhile isParting (V.reverse middle))
     inner = V.take middle (V.len middle - trailingN)
-  in (strongest (V.take items leading), (if V.isEmpty inner then Nothing else Just (asRule st elems inner, openingOf inner, closingOf inner)), strongest (V.drop middle (V.len middle - trailingN)))
+  in (strongest (V.take items leading), (if V.isEmpty inner
+    then Nothing
+    else Just (asRule st elems inner, openingOf inner, closingOf inner)), strongest (V.drop middle (V.len middle - trailingN)))
 
 isParting : Item -> Bool
 isParting i =
@@ -755,7 +908,9 @@ ruledItems st s elems =
   in case itemsOf st all places kids found elems 0 0 (0 - 1) of
     (items, at, taken) ->
       let
-        rest = V.concatMap (\(j : Int) -> kidItem st all places kids 0 j) (V.range (taken + 1) (V.len kids))
+        rest =
+          V.concatMap (\(j : Int) ->
+            kidItem st all places kids 0 j) (V.range (taken + 1) (V.len kids))
         after = trailing st all (V.getOr (0 - 1) places (V.len kids - 1))
       in V.concat (V.fromList #[items, rest, after])
 
@@ -768,10 +923,23 @@ isPlaced st all i =
 -- What `indent(…)` encloses: nothing at all where it has nothing to write --
 -- an empty list -- not the partings around that nothing.
 @terminating
-enclosed : {k : Type} -> Style k -> Vector (Syntax k) -> Vector Int -> Vector (Syntax k) -> Vector (Int, Int) -> Vector Item -> Int -> Int -> Vector Elem -> Int -> (Vector Item, Int, Int)
+enclosed
+   : {k : Type}
+  -> Style k
+  -> Vector (Syntax k)
+  -> Vector Int
+  -> Vector (Syntax k)
+  -> Vector (Int, Int)
+  -> Vector Item
+  -> Int
+  -> Int
+  -> Vector Elem
+  -> Int
+  -> (Vector Item, Int, Int)
 enclosed st all places kids found out at done inner columns =
   case itemsOf st all places kids found inner columns at done of
-    (items, at2, done2) -> if V.all isParting items then (out, at2, done2) else (V.append out items, at2, done2)
+    (items, at2, done2) ->
+      if V.all isParting items then (out, at2, done2) else (V.append out items, at2, done2)
 
 relevel : Int -> Item -> Item
 relevel level i =
@@ -782,7 +950,20 @@ relevel level i =
 -- What a group encloses, as one thing `wrap` makes of it: the partings it
 -- ends with part it from what follows.
 @terminating
-wrapped : {k : Type} -> Style k -> Vector (Syntax k) -> Vector Int -> Vector (Syntax k) -> Vector (Int, Int) -> Int -> Vector Item -> Int -> Int -> Vector Elem -> (Doc () -> Doc ()) -> (Vector Item, Int, Int)
+wrapped
+   : {k : Type}
+  -> Style k
+  -> Vector (Syntax k)
+  -> Vector Int
+  -> Vector (Syntax k)
+  -> Vector (Int, Int)
+  -> Int
+  -> Vector Item
+  -> Int
+  -> Int
+  -> Vector Elem
+  -> (Doc () -> Doc ())
+  -> (Vector Item, Int, Int)
 wrapped st all places kids found level out at done inner wrap =
   case itemsOf st all places kids found inner 0 at done of
     (items, at2, done2) ->
@@ -790,51 +971,102 @@ wrapped st all places kids found level out at done inner wrap =
         tailN = V.len (V.takeWhile isParting (V.reverse items))
         body = V.take items (V.len items - tailN)
         after = V.map (\(i : Item) -> relevel level i) (V.drop items (V.len items - tailN))
-      in if V.isEmpty body then (V.append out after, at2, done2)
-      else (V.concat (V.fromList #[out, V.singleton (Item.Written level (wrap (assemble st body)) (openingOf body) (0 - 1)), after]), at2, done2)
+      in if V.isEmpty body
+        then (V.append out after, at2, done2)
+        else (V.concat (V.fromList #[
+          out,
+          V.singleton (Item.Written level (wrap (assemble st body)) (openingOf body) (0 - 1)),
+          after
+        ]), at2, done2)
 
 @terminating
-namedItems : {k : Type} -> Style k -> Vector (Syntax k) -> Vector Int -> Vector (Syntax k) -> Int -> (Int, Int) -> Int -> Vector Item
+namedItems
+   : {k : Type}
+  -> Style k
+  -> Vector (Syntax k)
+  -> Vector Int
+  -> Vector (Syntax k)
+  -> Int
+  -> (Int, Int)
+  -> Int
+  -> Vector Item
 namedItems st all places kids level r j =
   let
-    kept = if j > fst r and blankBefore all places j then V.singleton (Item.Parting blanking level) else V.empty
+    kept =
+      if j > fst r and blankBefore all places j
+        then V.singleton (Item.Parting blanking level)
+        else V.empty
   in V.append kept (kidItem st all places kids level j)
 
 itemsIn : (Vector Item, Int, Int) -> Vector Item
-itemsIn t =
-  case t of
-    (out, at, done) -> out
+itemsIn t = case t of (out, at, done) -> out
 
 leafIn : (Vector Item, Int, Int) -> Int
-leafIn t =
-  case t of
-    (out, at, done) -> at
+leafIn t = case t of (out, at, done) -> at
 
 doneIn : (Vector Item, Int, Int) -> Int
-doneIn t =
-  case t of
-    (out, at, done) -> done
+doneIn t = case t of (out, at, done) -> done
 
 -- A leaf the rule names: the children it is, and before them any child the
 -- rule did not name.
 @terminating
-leafItems : {k : Type} -> Style k -> Vector (Syntax k) -> Vector Int -> Vector (Syntax k) -> Int -> Vector Item -> Int -> Int -> (Int, Int) -> (Vector Item, Int, Int)
+leafItems
+   : {k : Type}
+  -> Style k
+  -> Vector (Syntax k)
+  -> Vector Int
+  -> Vector (Syntax k)
+  -> Int
+  -> Vector Item
+  -> Int
+  -> Int
+  -> (Int, Int)
+  -> (Vector Item, Int, Int)
 leafItems st all places kids level out at done r =
-  if not (present r) then (out, at + 1, done)
-  else (V.concat (V.fromList #[out, V.concatMap (\(j : Int) -> kidItem st all places kids level j) (V.range (done + 1) (fst r)), V.concatMap (\(j : Int) -> namedItems st all places kids level r j) (V.range (fst r) (snd r + 1))]), at + 1, snd r)
+  if not (present r)
+    then (out, at + 1, done)
+    else (V.concat (V.fromList #[
+      out,
+      V.concatMap (\(j : Int) -> kidItem st all places kids level j) (V.range (done + 1) (fst r)),
+      V.concatMap (\(j : Int) ->
+        namedItems st all places kids level r j) (V.range (fst r) (snd r + 1))
+    ]), at + 1, snd r)
 
 @terminating
-itemStep : {k : Type} -> Style k -> Vector (Syntax k) -> Vector Int -> Vector (Syntax k) -> Vector (Int, Int) -> Int -> (Vector Item, Int, Int) -> Elem -> (Vector Item, Int, Int)
+itemStep
+   : {k : Type}
+  -> Style k
+  -> Vector (Syntax k)
+  -> Vector Int
+  -> Vector (Syntax k)
+  -> Vector (Int, Int)
+  -> Int
+  -> (Vector Item, Int, Int)
+  -> Elem
+  -> (Vector Item, Int, Int)
 itemStep st all places kids found level acc e =
   case e of
-    Elem.Mark strength -> (V.pushBack (itemsIn acc) (Item.Parting strength level), leafIn acc, doneIn acc)
+    Elem.Mark strength ->
+      (V.pushBack (itemsIn acc) (Item.Parting strength level), leafIn acc, doneIn acc)
     Elem.NoGroup -> acc
-    Elem.Indent inner -> enclosed st all places kids found (itemsIn acc) (leafIn acc) (doneIn acc) inner (level + unitOf st)
-    Elem.IndentBy n inner -> enclosed st all places kids found (itemsIn acc) (leafIn acc) (doneIn acc) inner (level + n)
-    Elem.Group inner -> wrapped st all places kids found level (itemsIn acc) (leafIn acc) (doneIn acc) inner (\(d : Doc ()) -> PP.group d)
-    Elem.GroupWithin n inner -> wrapped st all places kids found level (itemsIn acc) (leafIn acc) (doneIn acc) inner (\(d : Doc ()) -> groupWithin n d)
-    Elem.Align inner -> wrapped st all places kids found level (itemsIn acc) (leafIn acc) (doneIn acc) inner (\(d : Doc ()) -> PP.align d)
-    _ -> leafItems st all places kids level (itemsIn acc) (leafIn acc) (doneIn acc) (V.getOr absent found (leafIn acc))
+    Elem.Indent inner ->
+      enclosed st all places kids found (itemsIn acc) (leafIn acc) (doneIn acc) inner (level + unitOf st)
+    Elem.IndentBy n inner ->
+      enclosed st all places kids found (itemsIn acc) (leafIn acc) (doneIn acc) inner (level + n)
+    Elem.Group inner ->
+      wrapped st all places kids found level (itemsIn acc) (leafIn acc) (doneIn acc) inner (\(d
+         : Doc ()) ->
+        PP.group d)
+    Elem.GroupWithin n inner ->
+      wrapped st all places kids found level (itemsIn acc) (leafIn acc) (doneIn acc) inner (\(d
+         : Doc ()) ->
+        groupWithin n d)
+    Elem.Align inner ->
+      wrapped st all places kids found level (itemsIn acc) (leafIn acc) (doneIn acc) inner (\(d
+         : Doc ()) ->
+        PP.align d)
+    _ ->
+      leafItems st all places kids level (itemsIn acc) (leafIn acc) (doneIn acc) (V.getOr absent found (leafIn acc))
 
 -- The items of `es`, `level` columns in: `leaf` is how many leaves came
 -- before, and `taken` the last child written. A child the rule did not name
@@ -842,15 +1074,39 @@ itemStep st all places kids found level acc e =
 -- it did, so nothing that was in the text is left out. Between two of the
 -- nodes a child that is many names, a blank line in the text is kept.
 @terminating
-itemsOf : {k : Type} -> Style k -> Vector (Syntax k) -> Vector Int -> Vector (Syntax k) -> Vector (Int, Int) -> Vector Elem -> Int -> Int -> Int -> (Vector Item, Int, Int)
-itemsOf st all places kids found es level leaf taken = itemsFrom st all places kids found es level 0 (V.empty, leaf, taken)
+itemsOf
+   : {k : Type}
+  -> Style k
+  -> Vector (Syntax k)
+  -> Vector Int
+  -> Vector (Syntax k)
+  -> Vector (Int, Int)
+  -> Vector Elem
+  -> Int
+  -> Int
+  -> Int
+  -> (Vector Item, Int, Int)
+itemsOf st all places kids found es level leaf taken =
+  itemsFrom st all places kids found es level 0 (V.empty, leaf, taken)
 
 @terminating
-itemsFrom : {k : Type} -> Style k -> Vector (Syntax k) -> Vector Int -> Vector (Syntax k) -> Vector (Int, Int) -> Vector Elem -> Int -> Int -> (Vector Item, Int, Int) -> (Vector Item, Int, Int)
+itemsFrom
+   : {k : Type}
+  -> Style k
+  -> Vector (Syntax k)
+  -> Vector Int
+  -> Vector (Syntax k)
+  -> Vector (Int, Int)
+  -> Vector Elem
+  -> Int
+  -> Int
+  -> (Vector Item, Int, Int)
+  -> (Vector Item, Int, Int)
 itemsFrom st all places kids found es level i acc =
   case V.get es i of
     Nothing -> acc
-    Just e -> itemsFrom st all places kids found es level (i + 1) (itemStep st all places kids found level acc e)
+    Just e ->
+      itemsFrom st all places kids found es level (i + 1) (itemStep st all places kids found level acc e)
 
 textOfAt : {k : Type} -> Vector (Syntax k) -> Int -> String
 textOfAt all i =
@@ -863,7 +1119,9 @@ blankBefore : {k : Type} -> Vector (Syntax k) -> Vector Int -> Int -> Bool
 blankBefore all places j =
   let
     from = V.getOr 0 places (j - 1) + 1
-    text = S.join "" (V.toList (V.map (\(i : Int) -> textOfAt all i) (V.range from (V.getOr from places j))))
+    text =
+      S.join "" (V.toList (V.map (\(i : Int) ->
+        textOfAt all i) (V.range from (V.getOr from places j))))
     pieces = V.fromList (S.split "\n" text)
   in V.any (\(i : Int) -> S.isEmpty (S.trim (V.getOr "x" pieces i))) (V.range 1 (V.len pieces - 1))
 
@@ -885,37 +1143,56 @@ closingOf items =
 
 nonBlankAt : {k : Type} -> Vector (Syntax k) -> Int -> Vector (Int, String)
 nonBlankAt all i =
-  let
-    t = S.trim (textOfAt all i)
-  in if S.isEmpty t then V.empty else V.singleton (i, t)
+  let t = S.trim (textOfAt all i) in if S.isEmpty t then V.empty else V.singleton (i, t)
 
 -- `own` with the comments before it, each on a line of its own.
 commentedBy : Vector String -> Doc () -> Doc ()
-commentedBy comments own = V.foldr (\(c : String) (d : Doc ()) -> PP.append (PP.append (PP.text c) PP.hardline) d) own comments
+commentedBy comments own =
+  V.foldr (\(c : String) (d : Doc ()) ->
+    PP.append (PP.append (PP.text c) PP.hardline) d) own comments
 
 -- What child `j` itself writes: the partings its rule begins and ends with,
 -- and what it writes.
 @terminating
-ownItems : {k : Type} -> Style k -> Vector (Syntax k) -> Int -> Vector String -> Vector Item -> Int -> Vector Item
+ownItems
+   : {k : Type}
+  -> Style k
+  -> Vector (Syntax k)
+  -> Int
+  -> Vector String
+  -> Vector Item
+  -> Int
+  -> Vector Item
 ownItems st kids level comments onlyComments j =
   let
     none = 0 - 1
   in case V.get kids j of
     Nothing -> V.empty
     Just c ->
-      if R.isTokenOf c then (if S.isEmpty (R.text c) then onlyComments else V.singleton (Item.Written level (commentedBy comments (PP.text (R.text c))) none none))
-      else case HashMap.lookup (kindName st c) (rulesOf st) of
-        Nothing -> case writtenParts st c of
-          (d, n, a) -> V.append (V.singleton (Item.Written level (commentedBy comments d) none none)) (if n > 0 then V.singleton (Item.Parting (if n > 1 then blanking else breaking) level) else V.empty)
-        Just elems -> case ruledParts st c elems of
-          (lead, body, trail) ->
-            V.concat (V.fromList #[
-              (if lead >= 0 then V.singleton (Item.Parting lead level) else V.empty),
-              (case body of
-                Just (d, opens, closes) -> V.singleton (Item.Written level (commentedBy comments d) (if V.isEmpty comments then opens else none) closes)
-                Nothing -> onlyComments),
-              (if trail >= 0 then V.singleton (Item.Parting trail level) else V.empty)
-            ])
+      if R.isTokenOf c
+        then (if S.isEmpty (R.text c)
+          then onlyComments
+          else V.singleton (Item.Written level (commentedBy comments (PP.text (R.text c))) none none))
+        else case HashMap.lookup (kindName st c) (rulesOf st) of
+          Nothing ->
+            case writtenParts st c of
+              (d, n, a) ->
+                V.append (V.singleton (Item.Written level (commentedBy comments d) none none)) (if n > 0
+                  then V.singleton (Item.Parting (if n > 1 then blanking else breaking) level)
+                  else V.empty)
+          Just elems ->
+            case ruledParts st c elems of
+              (lead, body, trail) ->
+                V.concat (V.fromList #[
+                  (if lead >= 0 then V.singleton (Item.Parting lead level) else V.empty),
+                  (case body of
+                    Just (d, opens, closes) ->
+                      V.singleton (Item.Written level (commentedBy comments d) (if V.isEmpty comments
+                        then opens
+                        else none) closes)
+                    Nothing -> onlyComments),
+                  (if trail >= 0 then V.singleton (Item.Parting trail level) else V.empty)
+                ])
 
 hasNewline : {k : Type} -> Vector (Syntax k) -> Int -> Bool
 hasNewline all k = S.contains "\n" (textOfAt all k)
@@ -928,55 +1205,80 @@ hasNewline all k = S.contains "\n" (textOfAt all k)
 -- end of something is set in as what follows it is, not as itself, so a break
 -- after it is a parting, which what follows sets in.
 @terminating
-kidItem : {k : Type} -> Style k -> Vector (Syntax k) -> Vector Int -> Vector (Syntax k) -> Int -> Int -> Vector Item
+kidItem
+   : {k : Type}
+  -> Style k
+  -> Vector (Syntax k)
+  -> Vector Int
+  -> Vector (Syntax k)
+  -> Int
+  -> Int
+  -> Vector Item
 kidItem st all places kids level j =
   let
     at = V.getOr 0 places j
     before = if j == 0 then 0 else V.getOr 0 places (j - 1) + 1
     found = V.concatMap (\(i : Int) -> nonBlankAt all i) (V.range before at)
-    endsLine = case V.get found 0 of
-      Just f -> j > 0 and not (V.any (\(k : Int) -> hasNewline all k) (V.range before (fst f)))
-      Nothing -> False
+    endsLine =
+      case V.get found 0 of
+        Just f -> j > 0 and not (V.any (\(k : Int) -> hasNewline all k) (V.range before (fst f)))
+        Nothing -> False
     none = 0 - 1
-    atEnd = case V.get found 0 of
-      Just f -> if endsLine then V.fromList #[Item.Written level (PP.text (snd f)) none none, Item.Parting breaking level] else V.empty
-      Nothing -> V.empty
+    atEnd =
+      case V.get found 0 of
+        Just f ->
+          if endsLine
+            then V.fromList #[
+              Item.Written level (PP.text (snd f)) none none,
+              Item.Parting breaking level
+            ]
+            else V.empty
+        Nothing -> V.empty
     comments = V.map (\(f : (Int, String)) -> snd f) (if endsLine then V.drop found 1 else found)
-    onlyComments = if V.isEmpty comments then V.empty else V.fromList #[Item.Written level (PP.intersperse (V.map (\(c : String) -> PP.text c) comments) PP.hardline) none none, Item.Parting breaking level]
+    onlyComments =
+      if V.isEmpty comments
+        then V.empty
+        else V.fromList #[
+          Item.Written
+            level
+            (PP.intersperse (V.map (\(c : String) -> PP.text c) comments) PP.hardline)
+            none
+            none,
+          Item.Parting breaking level
+        ]
   in V.append atEnd (ownItems st kids level comments onlyComments j)
 
 -- The trivia from child `from` up to `to` that is not blank: comments.
 commentsIn : {k : Type} -> Vector (Syntax k) -> Int -> Int -> Vector String
-commentsIn all from to = V.map (\(f : (Int, String)) -> snd f) (V.concatMap (\(i : Int) -> nonBlankAt all i) (V.range from to))
+commentsIn all from to =
+  V.map (\(f : (Int, String)) -> snd f) (V.concatMap (\(i : Int) ->
+    nonBlankAt all i) (V.range from to))
 
 -- Comments after a node's last child: each written, and a break after it,
 -- so that nothing which follows is taken for part of it.
 trailing : {k : Type} -> Style k -> Vector (Syntax k) -> Int -> Vector Item
-trailing st all last = V.concatMap (\(c : String) -> V.fromList #[Item.Written 0 (PP.text c) (0 - 1) (0 - 1), Item.Parting breaking 0]) (commentsIn all (last + 1) (V.len all))
+trailing st all last =
+  V.concatMap (\(c : String) ->
+    V.fromList #[
+      Item.Written 0 (PP.text c) (0 - 1) (0 - 1),
+      Item.Parting breaking 0
+    ]) (commentsIn all (last + 1) (V.len all))
 
 -- What is assembled so far: the document, the parting pending, the level it
 -- was at, and the parting what was last written ended with.
 data Assembling = Assembling (Doc ()) Int Int Int
 
 asDoc : Assembling -> Doc ()
-asDoc a =
-  case a of
-    Assembling.Assembling d p l c -> d
+asDoc a = case a of Assembling.Assembling d p l c -> d
 
 asPending : Assembling -> Int
-asPending a =
-  case a of
-    Assembling.Assembling d p l c -> p
+asPending a = case a of Assembling.Assembling d p l c -> p
 
 asLevel : Assembling -> Int
-asLevel a =
-  case a of
-    Assembling.Assembling d p l c -> l
+asLevel a = case a of Assembling.Assembling d p l c -> l
 
 asClosed : Assembling -> Int
-asClosed a =
-  case a of
-    Assembling.Assembling d p l c -> c
+asClosed a = case a of Assembling.Assembling d p l c -> c
 
 -- What parts something written from what is before it: what ended the last
 -- written thing is there only if it is a break -- a softer parting at the end
@@ -985,7 +1287,9 @@ sepOf : Int -> Int -> Int -> Doc ()
 sepOf pending closed opens =
   let
     beside = max opens (if closed >= breaking then closed else 0 - 1)
-  in if pending >= 0 then besides pending beside else if closed >= 0 or opens >= 0 then PP.nil else PP.space
+  in if pending >= 0
+    then besides pending beside
+    else if closed >= 0 or opens >= 0 then PP.nil else PP.space
 
 itemAt : Item -> Int
 itemAt i =
@@ -1014,8 +1318,17 @@ itemCloses i =
 -- A break is set in as what follows it is, so the two are nested together.
 assembleStep : Assembling -> Item -> Assembling
 assembleStep acc item =
-  if isParting item then Assembling.Assembling (asDoc acc) (max (asPending acc) (strengthOf item)) (itemAt item) (asClosed acc)
-  else Assembling.Assembling (PP.append (asDoc acc) (PP.nest (itemAt item) (PP.append (sepOf (asPending acc) (asClosed acc) (itemOpens item)) (itemDoc item)))) (0 - 1) 0 (itemCloses item)
+  if isParting item
+    then Assembling.Assembling
+      (asDoc acc)
+      (max (asPending acc) (strengthOf item))
+      (itemAt item)
+      (asClosed acc)
+    else Assembling.Assembling
+      (PP.append (asDoc acc) (PP.nest (itemAt item) (PP.append (sepOf (asPending acc) (asClosed acc) (itemOpens item)) (itemDoc item))))
+      (0 - 1)
+      0
+      (itemCloses item)
 
 -- Items as one document: each at its column, a parting as what it is, and a
 -- space between two written things nothing parts. Of several partings in a
@@ -1028,21 +1341,26 @@ assemble : {k : Type} -> Style k -> Vector Item -> Doc ()
 assemble st items =
   let
     a = V.foldl assembleStep (Assembling.Assembling PP.nil (0 - 1) 0 tightly) items
-  in if asPending a >= breaking and asClosed a < breaking then PP.append (asDoc a) (PP.nest (asLevel a) PP.hardline) else asDoc a
+  in if asPending a >= breaking and asClosed a < breaking
+    then PP.append (asDoc a) (PP.nest (asLevel a) PP.hardline)
+    else asDoc a
 
 -- A parting, where what is beside it begins or ends with one of its own,
 -- `beside`: only what the parting asks for that that does not.
 besides : Int -> Int -> Doc ()
 besides pending beside =
-  if beside < 0 then partingDoc pending
-  else if pending <= beside then PP.nil
-  else if pending >= blanking and beside >= breaking then PP.hardline
-  else partingDoc pending
+  if beside < 0
+    then partingDoc pending
+    else if pending <= beside
+      then PP.nil
+      else if pending >= blanking and beside >= breaking then PP.hardline else partingDoc pending
 
 partingDoc : Int -> Doc ()
 partingDoc strength =
-  if strength == tightly then PP.nil
-  else if strength == cutting then PP.line_
-  else if strength == lining then PP.line
-  else if strength == breaking then PP.hardline
-  else PP.append PP.hardline PP.hardline
+  if strength == tightly
+    then PP.nil
+    else if strength == cutting
+      then PP.line_
+      else if strength == lining
+        then PP.line
+        else if strength == breaking then PP.hardline else PP.append PP.hardline PP.hardline

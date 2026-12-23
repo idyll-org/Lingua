@@ -12,7 +12,8 @@ words : String -> Vector String
 words input = V.concatMap (\(x : (Token, Int, Int)) -> wordOf input x) (raw input)
 
 wordOf : String -> (Token, Int, Int) -> Vector String
-wordOf input (t, from, to) = if t == Token.Space then V.empty else V.singleton (S.slice input from to)
+wordOf input (t, from, to) =
+  if t == Token.Space then V.empty else V.singleton (S.slice input from to)
 
 errorsIn : String -> Int
 errorsIn input = V.len (snd (parseBlocks input))
@@ -55,7 +56,8 @@ aChildsBreakALevelInStandsWithTheTextsBreak u =
   -- `Guards` is a level in and each `Guard` begins with a break, inside a
   -- binding with no rule: the break the text had and the guard's are one.
   let
-    a = assertEq (both "f\n    | a = b\n    | c = d\n") "f\n  | a = b\n  | c = d\n" "no blank line before the first guard"
+    a =
+      assertEq (both "f\n    | a = b\n    | c = d\n") "f\n  | a = b\n  | c = d\n" "no blank line before the first guard"
   in assertEq (both "f\n\n  | a = b\n  | c = d\ng = h\n") "f\n\n  | a = b\n  | c = d\ng = h\n" "and the one the text had kept, once"
 
 -- Laid out by one formatter: read back, the same words, laid out
@@ -74,14 +76,16 @@ aPartMayBeSetInByColumnsAndAChainBreakAsOne u =
   let
     long = "x = aaaaaaaaaa -> bbbbbbbbbb -> cccccccccc -> dddddddddd\n"
     a = assertEq (laidBy formatHung "x = a -> b\n") "x = a -> b\n" "what fits stays on its line"
-    b = assertEq (laidBy formatHung long) "x\n   = aaaaaaaaaa\n  -> bbbbbbbbbb\n  -> cccccccccc\n  -> dddddddddd\n" "the `=` three in, each `->` two, every link broken"
+    b =
+      assertEq (laidBy formatHung long) "x\n   = aaaaaaaaaa\n  -> bbbbbbbbbb\n  -> cccccccccc\n  -> dddddddddd\n" "the `=` three in, each `->` two, every link broken"
   in assertEq (laidBy formatHungGrouped long) "x\n   = aaaaaaaaaa\n  -> bbbbbbbbbb\n  -> cccccccccc -> dddddddddd\n" "a link that is a group of its own goes on one line where it fits"
 
 @test
 aLineANodeWithNoRuleBrokeToKeepsHowFarInItWas : () -> () ! Test
 aLineANodeWithNoRuleBrokeToKeepsHowFarInItWas u =
   let
-    a = assertEq (laidBy formatBare "x\n  = a -> b\n") "x\n  = a -> b\n" "the `=` still further in than the name, so the binding goes on"
+    a =
+      assertEq (laidBy formatBare "x\n  = a -> b\n") "x\n  = a -> b\n" "the `=` still further in than the name, so the binding goes on"
   in assertEq (laidBy formatLaid "x = a ->\n      b -> c\n") "x =\n  a ->\n        b -> c\n" "the chain's second line as far in from its first as it was, under the value's level"
 
 @test
@@ -89,8 +93,10 @@ aCommentAtTheEndOfALineStaysThereAndTheNextItemKeepsItsColumn : () -> () ! Test
 aCommentAtTheEndOfALineStaysThereAndTheNextItemKeepsItsColumn u =
   let
     src = "z = let x = 1 -- hi\n        y = 2\n     in x\n"
-    a = assertEq (laidBy formatLaid src) "z =\n  let\n    x = 1 -- hi\n    y = 2 in x\n" "the comment where it was, and `y` at `x`'s column"
-    b = assertEq (laidBy formatTrailing src) "z =\n  let\n    x = 1 -- hi\n    y = 2\n  in x\n" "the same with the layout's `;` after the item"
+    a =
+      assertEq (laidBy formatLaid src) "z =\n  let\n    x = 1 -- hi\n    y = 2 in x\n" "the comment where it was, and `y` at `x`'s column"
+    b =
+      assertEq (laidBy formatTrailing src) "z =\n  let\n    x = 1 -- hi\n    y = 2\n  in x\n" "the same with the layout's `;` after the item"
   in assertEq
     (laidBy formatTrailing "z = let x = 1\n        -- note\n        y = 2\n     in x\n")
     "z =\n  let\n    x = 1\n    -- note\n    y = 2\n  in x\n"
@@ -104,7 +110,8 @@ aTextWhoseFirstLineIsSetInIsSetOutAndItsLinesGoOn u =
   -- item, the file's block being at column 0: the second goes on with the
   -- first, and is further in than it.
   let
-    a = assertEq (laidBy formatBare "  x = a ->\n  b\n") "x = a ->\n  b\n" "the first line at the left, the second still in"
+    a =
+      assertEq (laidBy formatBare "  x = a ->\n  b\n") "x = a ->\n  b\n" "the first line at the left, the second still in"
   in assertEq (laidBy formatLaid "  x = a ->\n  b\n") "x =\n  a ->\n    b\n" "and under a value set in by its rule"
 
 @test
@@ -119,7 +126,8 @@ aCommentOnALineOfItsOwnBetweenItemsIsNeithers u =
 anIndentWithNothingInItPartsNothing : () -> () ! Test
 anIndentWithNothingInItPartsNothing u =
   let
-    a = assertEq (laidBy formatUnder "x = let in a\n\ny = b\n") "x = let in a\n\ny = b\n" "no bindings, no break"
+    a =
+      assertEq (laidBy formatUnder "x = let in a\n\ny = b\n") "x = let in a\n\ny = b\n" "no bindings, no break"
   in assertEq (laidBy formatUnder "x = let p = q in a\n") "x =\n  let\n    p = q\n  in a\n" "and with one, its break"
 
 @test
@@ -132,6 +140,8 @@ aCommentKeepsItsColumnWhereItsLineGoesOnWithNothing u =
     e = assertEq (laidBy formatBare "-- a\nx = 1\n") "-- a\nx = 1\n" "and after one line"
     -- A file of comments has no block for the layout to open, so nothing to
     -- read back: it is only laid out.
-    c = assertEq (formatBare (fst (parseBlocks "-- a\n\n-- b\n"))) "-- a\n\n-- b\n" "a file of nothing else"
-    d = assertEq (laidBy formatBare "-- a\n   -- b\nx = 1\n") "-- a\n   -- b\nx = 1\n" "further in stays further in"
+    c =
+      assertEq (formatBare (fst (parseBlocks "-- a\n\n-- b\n"))) "-- a\n\n-- b\n" "a file of nothing else"
+    d =
+      assertEq (laidBy formatBare "-- a\n   -- b\nx = 1\n") "-- a\n   -- b\nx = 1\n" "further in stays further in"
   in assertEq (laidBy formatBare "x = a ->\n-- note\n  b\n") "x = a ->\n-- note\n  b\n" "and a line that goes on keeps its level past a comment at the left"

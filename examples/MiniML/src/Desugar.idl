@@ -60,7 +60,8 @@ needsAnArgument at =
 -- `fun` of each of `params` in turn, around `body`: each where the node that
 -- took them was, `at`.
 lambdas : Meta -> Vector Int -> CoreExpr -> CoreExpr ! CoreWriting
-lambdas at params body = V.foldr (\(p : Int) (acc : CoreExpr) -> newCoreExprLam at p acc) body params
+lambdas at params body =
+  V.foldr (\(p : Int) (acc : CoreExpr) -> newCoreExprLam at p acc) body params
 
 -- An atom, as the expression it is: read off the source's atom, and written
 -- where it was.
@@ -71,7 +72,8 @@ atomExpr src a =
     s = resolvedStart src a
     e = resolvedEnd src a
   in case kindResolvedAtom src a of
-    ResolvedAtomKind.Literal -> newCoreExprIntSpan s e (M.withDefault 0 (S.toInt (resolvedAtomLiteralNumber src a)))
+    ResolvedAtomKind.Literal ->
+      newCoreExprIntSpan s e (M.withDefault 0 (S.toInt (resolvedAtomLiteralNumber src a)))
     ResolvedAtomKind.BoolLit -> newCoreExprBoolSpan s e (resolvedAtomBoolLitValue src a == "true")
     ResolvedAtomKind.NameRef -> newCoreExprVarSpan s e (resolvedAtomNameRefId src a)
     ResolvedAtomKind.Paren -> desugarExpr src (resolvedAtomParenExpr src a)

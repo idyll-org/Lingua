@@ -27,16 +27,26 @@ mcp! {
 
 -- The type of a file's program, as a tool asks the session: a file nobody
 -- set the text of raises, which the agent is told as the tool's error.
-typeInTool : Db SessionKey SessionValue -> Int -> Result String String ! {Thread, Mut, Div, Exn (QueryError SessionKey)}
-typeInTool db file = case sessionTyped db file of
-  Ok t -> Ok t
-  Err _ -> Err "the program has no type"
+typeInTool
+   : Db SessionKey SessionValue
+  -> Int
+  -> Result String String ! {Thread, Mut, Div, Exn (QueryError SessionKey)}
+typeInTool db file =
+  case sessionTyped db file of
+    Ok t -> Ok t
+    Err _ -> Err "the program has no type"
 
 -- A handler that asks nothing, and so raises nothing.
-echoTool : Db SessionKey SessionValue -> String -> Result String String ! {Thread, Mut, Div, Exn (QueryError SessionKey)}
+echoTool
+   : Db SessionKey SessionValue
+  -> String
+  -> Result String String ! {Thread, Mut, Div, Exn (QueryError SessionKey)}
 echoTool db text = Ok text
 
-typeTool : Db SessionKey SessionValue -> String -> Result String String ! {Thread, Mut, Div, Exn (QueryError SessionKey)}
+typeTool
+   : Db SessionKey SessionValue
+  -> String
+  -> Result String String ! {Thread, Mut, Div, Exn (QueryError SessionKey)}
 typeTool db source =
   let
     u = setSessionSource db 1 source
@@ -44,55 +54,101 @@ typeTool db source =
     Ok t -> Ok t
     Err _ -> Err "the program has no type: it has a mistake in it"
 
-describeTool : Db SessionKey SessionValue -> String -> Maybe Int -> Result String Json ! {Thread, Mut, Div, Exn (QueryError SessionKey)}
+describeTool
+   : Db SessionKey SessionValue
+  -> String
+  -> Maybe Int
+  -> Result String Json ! {Thread, Mut, Div, Exn (QueryError SessionKey)}
 describeTool db source file =
   let
     n = M.withDefault 1 file
     u = setSessionSource db n source
   in case sessionTyped db n of
-    Ok t -> Ok (J.jObject (V.fromList #[("file", J.jInt n), ("type", J.jString t), ("shown", J.jString (sessionShown db n))]))
+    Ok t ->
+      Ok (J.jObject (V.fromList #[
+        ("file", J.jInt n),
+        ("type", J.jString t),
+        ("shown", J.jString (sessionShown db n))
+      ]))
     Err _ -> Err "the program has no type: it has a mistake in it"
 
 -- --- tests -------------------------------------------------------------------
 
 callTool : Int -> String -> Json -> Json
-callTool id n args = J.jObject (V.fromList #[("jsonrpc", J.jString "2.0"), ("id", J.jInt id), ("method", J.jString "tools/call"), ("params", J.jObject (V.fromList #[("name", J.jString n), ("arguments", args)]))])
+callTool id n args =
+  J.jObject (V.fromList #[
+    ("jsonrpc", J.jString "2.0"),
+    ("id", J.jInt id),
+    ("method", J.jString "tools/call"),
+    ("params", J.jObject (V.fromList #[("name", J.jString n), ("arguments", args)]))
+  ])
 
 at : List String -> Maybe Json -> Maybe Json
 at ks j = M.andThen (J.path (V.fromList ks)) j
 
 -- The text of the first piece of content of reply `i`.
 textOf : Vector Json -> Int -> Maybe Json
-textOf said i = M.andThen (J.get "text") (M.andThen (J.index 0) (at #["result", "content"] (V.get said i)))
+textOf said i =
+  M.andThen (J.get "text") (M.andThen (J.index 0) (at #["result", "content"] (V.get said i)))
 
 @test
 anAgentIsServedTheLanguagesTools : () -> () ! {Test, Console, Thread, Mut, Div}
 anAgentIsServedTheLanguagesTools u =
   let
-    said = told (V.fromList #[
-      J.jObject (V.fromList #[("jsonrpc", J.jString "2.0"), ("id", J.jInt 1), ("method", J.jString "tools/list")]),
-      callTool 2 "typeOf" (J.jObject (V.singleton ("source", J.jString "fun x -> x + 1"))),
-      callTool 3 "typeOf" (J.jObject (V.singleton ("source", J.jString "1 + true"))),
-      callTool 4 "describe" (J.jObject (V.fromList #[("source", J.jString "1 + 2"), ("file", J.jInt 7)]))]) serveAgent
+    said =
+      told (V.fromList #[
+        J.jObject (V.fromList #[
+          ("jsonrpc", J.jString "2.0"),
+          ("id", J.jInt 1),
+          ("method", J.jString "tools/list")
+        ]),
+        callTool 2 "typeOf" (J.jObject (V.singleton ("source", J.jString "fun x -> x + 1"))),
+        callTool 3 "typeOf" (J.jObject (V.singleton ("source", J.jString "1 + true"))),
+        callTool 4 "describe" (J.jObject (V.fromList #[
+          ("source", J.jString "1 + 2"),
+          ("file", J.jInt 7)
+        ]))
+      ]) serveAgent
     tools = at #["result", "tools"] (V.get said 0)
-    names = V.map (\(t : Json) -> M.andThen J.asString (J.get "name" t)) (M.withDefault V.empty (M.andThen J.asArray tools))
+    names =
+      V.map (\(t : Json) ->
+        M.andThen J.asString (J.get "name" t)) (M.withDefault V.empty (M.andThen J.asArray tools))
     required = at #["inputSchema", "required"] (M.andThen (J.index 1) tools)
-    a = assertEq (names, required) (V.fromList #[Just "typeOf", Just "describe", Just "typeIn", Just "echo"], Just (J.jArray (V.singleton (J.jString "source")))) "the tools, a `Maybe` one not required"
-    b = assertEq (textOf said 1, at #["result", "isError"] (V.get said 2)) (Just (J.jString "(Int -> Int)"), Just (J.jBool True)) "a type, and a program with none an error of the tool's"
+    a =
+      assertEq (names, required) (V.fromList #[
+        Just "typeOf",
+        Just "describe",
+        Just "typeIn",
+        Just "echo"
+      ], Just (J.jArray (V.singleton (J.jString "source")))) "the tools, a `Maybe` one not required"
+    b =
+      assertEq (textOf said 1, at #[
+        "result",
+        "isError"
+      ] (V.get said 2)) (Just (J.jString "(Int -> Int)"), Just (J.jBool True)) "a type, and a program with none an error of the tool's"
   in assertEq
     (M.map J.render (at #["result", "structuredContent"] (V.get said 3)))
-    (Just (J.render (J.jObject (V.fromList #[("file", J.jInt 7), ("type", J.jString "Int"), ("shown", J.jString "3 : Int")]))))
+    (Just (J.render (J.jObject (V.fromList #[
+      ("file", J.jInt 7),
+      ("type", J.jString "Int"),
+      ("shown", J.jString "3 : Int")
+    ]))))
     "a value as data, in the file asked for"
 
 @test
 aToolThatRaisesIsAnErrorOfTheTools : () -> () ! {Test, Console, Thread, Mut, Div}
 aToolThatRaisesIsAnErrorOfTheTools u =
   let
-    said = told (V.fromList #[
-      callTool 1 "typeIn" (J.jObject (V.singleton ("file", J.jInt 9))),
-      callTool 2 "echo" (J.jObject (V.singleton ("text", J.jString "hi")))]) serveAgent
+    said =
+      told (V.fromList #[
+        callTool 1 "typeIn" (J.jObject (V.singleton ("file", J.jInt 9))),
+        callTool 2 "echo" (J.jObject (V.singleton ("text", J.jString "hi")))
+      ]) serveAgent
     text = \(i : Int) -> M.andThen J.asString (textOf said i)
   in assertEq
-    (at #["result", "isError"] (V.get said 0), M.map (S.startsWith "the tool could not finish") (text 0), text 1)
+    (at #[
+      "result",
+      "isError"
+    ] (V.get said 0), M.map (S.startsWith "the tool could not finish") (text 0), text 1)
     (Just (J.jBool True), Just True, Just "hi")
     "an input nobody set, the tool's error, and the server goes on"

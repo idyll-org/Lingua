@@ -119,9 +119,10 @@ isPunct _ _ = False
 -- --- reading -----------------------------------------------------------------
 
 byteAt : String -> Int -> Int
-byteAt s i = case S.byteAt s i of
-  Just b -> b
-  Nothing -> 0 - 1
+byteAt s i =
+  case S.byteAt s i of
+    Just b -> b
+    Nothing -> 0 - 1
 
 isWordStart : Int -> Bool
 isWordStart b = (b >= 97 and b <= 122) or (b >= 65 and b <= 90) or b == 95
@@ -137,7 +138,8 @@ isSpace b = b == 32 or b == 9 or b == 10 or b == 13
 
 -- The characters a run of punctuation is made of.
 isOperator : Int -> Bool
-isOperator b = b == 33 or b == 35 or b == 36 or b == 37 or b == 38 or b == 42 or b == 43 or b == 45 or b == 46 or b == 47 or b == 58 or b == 60 or b == 61 or b == 62 or b == 63 or b == 64 or b == 92 or b == 94 or b == 124 or b == 126
+isOperator b =
+  b == 33 or b == 35 or b == 36 or b == 37 or b == 38 or b == 42 or b == 43 or b == 45 or b == 46 or b == 47 or b == 58 or b == 60 or b == 61 or b == 62 or b == 63 or b == 64 or b == 92 or b == 94 or b == 124 or b == 126
 
 -- The token trees of `source`, or the byte where one could not be read and
 -- why.
@@ -146,7 +148,8 @@ readTokens : String -> Result (Int, String) (Vector TokenTree)
 readTokens source =
   case readRun source 0 V.empty of
     Err e -> Err e
-    Ok (ts, i, closer) -> if closer < 0 then Ok ts else Err (i - 1, "`${S.slice source (i - 1) i}` closes nothing")
+    Ok (ts, i, closer) ->
+      if closer < 0 then Ok ts else Err (i - 1, "`${S.slice source (i - 1) i}` closes nothing")
 
 -- Trees from `i` until the end, or a closing bracket: the trees, the byte
 -- after where it stopped, and the closing bracket's byte (-1 at the end).
@@ -170,18 +173,24 @@ readRun s i acc =
               Ok (t, j) -> readRun s j (V.pushBack acc t)
 
 @terminating
-readGroup : String -> Int -> Int -> Vector TokenTree -> Result (Int, String) (Vector TokenTree, Int, Int)
+readGroup
+   : String
+  -> Int
+  -> Int
+  -> Vector TokenTree
+  -> Result (Int, String) (Vector TokenTree, Int, Int)
 readGroup s i b acc =
   let
     want = if b == 40 then 41 else if b == 91 then 93 else 125
     d = if b == 40 then Paren else if b == 91 then Bracket else Brace
   in case readRun s (i + 1) V.empty of
     Err e -> Err e
-    Ok (inner, j, closer) -> if closer == want
-      then readRun s j (V.pushBack acc (Group d inner (At i j)))
-      else if closer < 0
-        then Err (i, "`${S.slice s i (i + 1)}` is never closed")
-        else Err (j - 1, "`${S.slice s (j - 1) j}` closes `${S.slice s i (i + 1)}`")
+    Ok (inner, j, closer) ->
+      if closer == want
+        then readRun s j (V.pushBack acc (Group d inner (At i j)))
+        else if closer < 0
+          then Err (i, "`${S.slice s i (i + 1)}` is never closed")
+          else Err (j - 1, "`${S.slice s (j - 1) j}` closes `${S.slice s i (i + 1)}`")
 
 @terminating
 lineEnd : String -> Int -> Int
@@ -197,9 +206,7 @@ readOne s i =
   let
     b = byteAt s i
   in if isWordStart b
-    then (let
-      j = whileFrom isWordByte s (i + 1)
-    in Ok (Word (S.slice s i j) (At i j), j))
+    then (let j = whileFrom isWordByte s (i + 1) in Ok (Word (S.slice s i j) (At i j), j))
     else if isDigit b
       then readNumber s i
       else if b == 34
@@ -219,18 +226,24 @@ readNumber s i =
   let
     j = whileFrom isDigit s i
   in if byteAt s j == 46 and isDigit (byteAt s (j + 1))
-    then (let
-      k = whileFrom isDigit s (j + 1)
-    in Ok (Real (S.slice s i k) (At i k), k))
+    then (let k = whileFrom isDigit s (j + 1) in Ok (Real (S.slice s i k) (At i k), k))
     else Ok (Num (Std.Maybe.withDefault 0 (S.toInt (S.slice s i j))) (At i j), j)
 
 -- A string or a character from its opening quote: its text as written
 -- between the quotes, escapes and all.
-quoted : String -> Int -> Int -> (String -> Loc -> TokenTree) -> Result (Int, String) (TokenTree, Int)
+quoted
+   : String
+  -> Int
+  -> Int
+  -> (String -> Loc -> TokenTree)
+  -> Result (Int, String) (TokenTree, Int)
 quoted s i q make =
   case quoteEnd s (i + 1) q of
     Just j -> Ok (make (S.slice s (i + 1) j) (At i (j + 1)), j + 1)
-    Nothing -> Err (i, if q == 34 then "a string with no closing `\"`" else "a character with no closing `'`")
+    Nothing ->
+      Err (i, if q == 34
+        then "a string with no closing `\"`"
+        else "a character with no closing `'`")
 
 @terminating
 quoteEnd : String -> Int -> Int -> Maybe Int
@@ -254,7 +267,8 @@ flatten ts = V.concatMap (\(t : TokenTree) -> flat t) ts
 
 @terminating
 flat : TokenTree -> Vector TokenTree
-flat (Group d inner at) = V.pushBack (V.pushFront (flatten inner) (Punct (opening d) (openAt at))) (Punct (closing d) (closeAt at))
+flat (Group d inner at) =
+  V.pushBack (V.pushFront (flatten inner) (Punct (opening d) (openAt at))) (Punct (closing d) (closeAt at))
 flat other = V.singleton other
 
 openAt : Loc -> Loc

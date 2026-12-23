@@ -176,7 +176,8 @@ lookup env name =
 
 @pub
 apply : String -> Int -> Int -> Int
-apply op a b = if op == "+" then a + b else if op == "-" then a - b else if op == "*" then a * b else a / b
+apply op a b =
+  if op == "+" then a + b else if op == "-" then a - b else if op == "*" then a * b else a / b
 
 @pub
 bindingsOf : CoreProgram -> Vector (String, Int)
@@ -199,7 +200,8 @@ evalCore a env e =
     CoreExprKind.Literal -> M.withDefault 0 (S.toInt (coreExprLiteralNumber a e))
     CoreExprKind.NameRef -> lookup env (coreExprNameRefIdent a e)
     CoreExprKind.Paren -> evalCore a env (coreExprParenExpr a e)
-    CoreExprKind.Prim -> evalPrim (coreExprPrimOp a e) (V.map (evalCore a env) (coreExprPrimArgs a e))
+    CoreExprKind.Prim ->
+      evalPrim (coreExprPrimOp a e) (V.map (evalCore a env) (coreExprPrimArgs a e))
     CoreExprKind.Call -> 0
 
 evalPrim : String -> Vector Int -> Int
@@ -226,7 +228,6 @@ database! {
     | persisted query sum (files : Vector Int) : Int =
         V.foldl (\(acc : Int) (bs : Vector (String, Int)) -> acc + V.foldl (\(a : Int) (b : (String, Int)) -> a + snd b) 0 bs) 0 (queryBindingsEach files)
 }
-
 
 -- --- two sorts, a production of one name each -------------------------------
 --
@@ -294,9 +295,15 @@ aProductionIsNamedByItsSortsModule u =
   let
     p = nested ()
     a = shapesArena p
-    _ = assertEq (names a (shapesRoot p)) (V.fromList #["x", "_", "x"]) "the patterns' and the expressions', each by its own"
+    _ =
+      assertEq (names a (shapesRoot p)) (V.fromList #[
+        "x",
+        "_",
+        "x"
+      ]) "the patterns' and the expressions', each by its own"
   in case viewShapesExpr a (shapesRoot p) of
-    shapesExprLam!{param, _} -> assertEq (shapesPatVarName a param) "x" "a field, read by its flat name"
+    shapesExprLam!{param, _} ->
+      assertEq (shapesPatVarName a param) "x" "a field, read by its flat name"
     _ -> assertEq "a lam" "" "the root"
 
 -- `with reflect`: a program is a `Datum` and back -- its rows and its column
@@ -309,12 +316,19 @@ aProgramSurvivesItsTripThroughADatum : () -> () ! Test
 aProgramSurvivesItsTripThroughADatum u =
   case backOf (D.toDatum (nested ())) of
     Err why -> assertEq why "" "read back"
-    Ok q -> let
-      _ = assertEq (names (shapesArena q) (shapesRoot q)) (V.fromList #["x", "_", "x"]) "the same names"
-      wrong = case backOf (D.Datum.Int 1) of
-        Err e -> True
-        Ok _ -> False
-    in assertEq wrong True "and a number is no program"
+    Ok q ->
+      let
+        _ =
+          assertEq (names (shapesArena q) (shapesRoot q)) (V.fromList #[
+            "x",
+            "_",
+            "x"
+          ]) "the same names"
+        wrong =
+          case backOf (D.Datum.Int 1) of
+            Err e -> True
+            Ok _ -> False
+      in assertEq wrong True "and a number is no program"
 
 @test
 twoSortsEachHaveAProductionOfOneName : () -> () ! Test
@@ -323,11 +337,13 @@ twoSortsEachHaveAProductionOfOneName u =
     p = nested ()
     a = shapesArena p
   in case viewShapesExpr a (shapesRoot p) of
-    shapesExprLam!{param, body} -> let
-      _ = assertEq (kindShapesPat a param) ShapesPatKind.Var "the pattern's"
-    in case viewShapesExpr a body of
-      shapesExprLam!{_, inner} -> assertEq (kindShapesExpr a inner) ShapesExprKind.Var "the expression's"
-      _ -> assertEq "a lam" "" "the inner function"
+    shapesExprLam!{param, body} ->
+      let
+        _ = assertEq (kindShapesPat a param) ShapesPatKind.Var "the pattern's"
+      in case viewShapesExpr a body of
+        shapesExprLam!{_, inner} ->
+          assertEq (kindShapesExpr a inner) ShapesExprKind.Var "the expression's"
+        _ -> assertEq "a lam" "" "the inner function"
     _ -> assertEq "a lam" "" "the root"
 
 @test
@@ -337,13 +353,14 @@ aCaseSaysWhichSortsProductionItIsFor u =
     q = deepen 0 (nested ())
     a = depthsArena q
   in case viewDepthsExpr a (depthsRoot q) of
-    depthsExprLam!{param, body} -> let
-      -- The pattern's `Var` was copied as it was; the expression's, two
+    depthsExprLam!{param, body} ->
+      let -- The pattern's `Var` was copied as it was; the expression's, two
       -- functions down, was written by the case.
-      _ = assertEq (depthsPatVarName a param) "x" "the pattern, copied"
-    in case viewDepthsExpr a body of
-      depthsExprLam!{_, inner} -> assertEq (depthsExprVarName a inner, depthsExprVarDepth a inner) ("x", 2) "the variable, and how deep"
-      _ -> assertEq "a lam" "" "the inner function"
+        _ = assertEq (depthsPatVarName a param) "x" "the pattern, copied"
+      in case viewDepthsExpr a body of
+        depthsExprLam!{_, inner} ->
+          assertEq (depthsExprVarName a inner, depthsExprVarDepth a inner) ("x", 2) "the variable, and how deep"
+        _ -> assertEq "a lam" "" "the inner function"
     _ -> assertEq "a lam" "" "the root"
 
 -- --- a fold of tables ------------------------------------------------------------
@@ -386,5 +403,12 @@ openRoot u =
 aFoldAnswersItsChildrenPutTogetherWhereItHasNoCase : () -> () ! Test
 aFoldAnswersItsChildrenPutTogetherWhereItHasNoCase u =
   let
-    _ = assertEq (namesIn (nested ())) (V.fromList #["x", "_", "x"]) "the same as the `case` by hand, `names`"
-  in assertEq (freeIn V.empty (nested ()), freeIn V.empty (openOne ())) (V.empty, V.fromList #["y"]) "a `fun` binds its name in its body"
+    _ =
+      assertEq (namesIn (nested ())) (V.fromList #[
+        "x",
+        "_",
+        "x"
+      ]) "the same as the `case` by hand, `names`"
+  in assertEq (freeIn V.empty (nested ()), freeIn V.empty (openOne ())) (V.empty, V.fromList #[
+    "y"
+  ]) "a `fun` binds its name in its body"

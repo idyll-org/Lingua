@@ -115,7 +115,8 @@ declare name at kind = enter (Binder name at kind V.empty V.empty)
 
 declareAll : SurfaceArena -> Vector SurfaceParam -> Vector Int ! Table Binder
 declareAll src params =
-  V.foldl (\(acc : Vector Int) (p : SurfaceParam) -> V.pushBack acc (declare (surfaceParamIdent src p) (metaSurfaceParam src p) "parameter")) V.empty params
+  V.foldl (\(acc : Vector Int) (p : SurfaceParam) ->
+    V.pushBack acc (declare (surfaceParamIdent src p) (metaSurfaceParam src p) "parameter")) V.empty params
 
 seenIn : Vector Int -> Vector Meta -> () ! Table Binder
 seenIn ids scopes = V.foldl (\(u : ()) (id : Int) -> amend id (scopedTo scopes)) () ids
@@ -123,12 +124,15 @@ seenIn ids scopes = V.foldl (\(u : ()) (id : Int) -> amend id (scopedTo scopes))
 -- The parameters, each bound to its id, in front of `env`.
 bindAll : SurfaceArena -> Vector SurfaceParam -> Vector Int -> Env -> Env
 bindAll src ps ids env =
-  V.foldl (\(acc : Env) (i : Int) -> (surfaceParamIdent src (V.getOr 0 ps i), V.getOr 0 ids i) :: acc) env (V.range 0 (V.len ps))
+  V.foldl (\(acc : Env) (i : Int) ->
+    (surfaceParamIdent src (V.getOr 0 ps i), V.getOr 0 ids i) :: acc) env (V.range 0 (V.len ps))
 
 -- A `let` binds a function when it takes parameters or its value is one.
 kindOf : SurfaceArena -> Vector Int -> SurfaceExpr -> String
 kindOf src ids value =
-  if not (V.isEmpty ids) or kindSurfaceExpr src value == SurfaceExprKind.Lam then "function" else "variable"
+  if not (V.isEmpty ids) or kindSurfaceExpr src value == SurfaceExprKind.Lam
+    then "function"
+    else "variable"
 
 -- Where a `let`'s name is seen: its body, and its value too when it is `rec`.
 scopesOf : Bool -> ResolvedExpr -> ResolvedExpr -> Vector Meta ! ResolvedWriting
@@ -146,10 +150,7 @@ declareImport acc n = (n, declare n noMeta "import") :: acc
 -- scope. Each import is a binder too, entered first: the `i`th is id `i`.
 @pub
 resolved : Vector String -> SurfaceProgram -> ResolvedProgram ! {Table Binder, Report}
-resolved imports s =
-  let
-    env = V.foldl declareImport Nil imports
-  in resolve env s
+resolved imports s = let env = V.foldl declareImport Nil imports in resolve env s
 
 -- --- tests -------------------------------------------------------------------
 

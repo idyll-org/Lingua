@@ -66,11 +66,15 @@ data Decl = Decl Bool Bool String Loc String (Pair Int Int) (Pair Int Int) (Pair
 use Decl.*
 
 kind : Parser Bool
-kind = alt (map (\(l : Loc) -> True) (keyword "input")) (map (\(l : Loc) -> False) (keyword "query"))
+kind =
+  alt (map (\(l : Loc) -> True) (keyword "input")) (map (\(l : Loc) -> False) (keyword "query"))
 
 -- `(file : Int)`: the parameter, and the key's type.
 param : Parser (String, (Int, Int))
-param = group Paren (keep (runUntil (\(t : TokenTree) -> False)) (skip (punct ":") (keep ident (pure (\(p : (String, Loc)) (ty : (Int, Int)) -> (fst p, ty))))))
+param =
+  group Paren (keep (runUntil (\(t : TokenTree) -> False)) (skip (punct ":") (keep ident (pure (\(p
+     : (String, Loc)) (ty : (Int, Int)) ->
+    (fst p, ty))))))
 
 isEq : TokenTree -> Bool
 isEq t = isPunct "=" t
@@ -85,19 +89,30 @@ decl = bind declRead checked
 
 declRead : Parser (Decl, Bool)
 declRead =
-  keep (optional (bind (punct "=") (\(l : Loc) -> runUntil isBar))) (keep (runUntil isEqOrBar) (skip (punct ":") (keep param (keep named (keep kind (keep (optional (keyword "persisted")) (skip (punct "|") (pure declOf))))))))
+  keep (optional (bind (punct "=") (\(l : Loc) ->
+    runUntil isBar))) (keep (runUntil isEqOrBar) (skip (punct ":") (keep param (keep named (keep kind (keep (optional (keyword "persisted")) (skip (punct "|") (pure declOf))))))))
 
 isEqOrBar : TokenTree -> Bool
 isEqOrBar t = isEq t or isBar t
 
-declOf : (kept : [] Maybe Loc) -> (input : [] Bool) -> (n : [] (String, Loc)) -> (pk : [] (String, (Int, Int))) -> (vt : [] (Int, Int)) -> (body : [] Maybe (Int, Int)) -> (Decl, Bool)
-declOf kept input n pk vt body = (Decl input (M.isJust kept) (fst n) (snd n) (fst pk) (snd pk) vt (M.withDefault (0, 0) body), M.isJust body)
+declOf
+   : (kept : [] Maybe Loc)
+  -> (input : [] Bool)
+  -> (n : [] (String, Loc))
+  -> (pk : [] (String, (Int, Int)))
+  -> (vt : [] (Int, Int))
+  -> (body : [] Maybe (Int, Int))
+  -> (Decl, Bool)
+declOf kept input n pk vt body =
+  (Decl input (M.isJust kept) (fst n) (snd n) (fst pk) (snd pk) vt (M.withDefault (0, 0) body), M.isJust body)
 
 checked : (Decl, Bool) -> Parser Decl
 checked (d, bodied) =
   if isInput d and bodied
     then failWith "an input is set from outside: it has no `= …`"
-    else if not (isInput d) and not bodied then failWith "a query is what it works out: `= …`" else pure d
+    else if not (isInput d) and not bodied
+      then failWith "a query is what it works out: `= …`"
+      else pure d
 
 -- --- writing -----------------------------------------------------------------
 
@@ -109,13 +124,17 @@ database : List MacroP.TokenTree -> List MacroP.TokenTree ! Expand
 database call =
   case parseTokens databaseBody (fromMacro call) of
     Err (at, why) -> failAtByte at why
-    Ok (pub, name, decls) -> case problems decls of
-      Just (at, why) -> failAtByte at why
-      Nothing -> databaseCode call (if pub then "@pub\n" else "") (fst name) decls
+    Ok (pub, name, decls) ->
+      case problems decls of
+        Just (at, why) -> failAtByte at why
+        Nothing -> databaseCode call (if pub then "@pub\n" else "") (fst name) decls
 
 -- What is between the braces: `pub`, the name, the declarations.
 databaseBody : Parser (Bool, (String, Loc), Vector Decl)
-databaseBody = keep (some decl) (keep named (keep (optional (keyword "pub")) (pure (\(pub : Maybe Loc) (name : (String, Loc)) (ds : Vector Decl) -> (M.isJust pub, name, ds)))))
+databaseBody =
+  keep (some decl) (keep named (keep (optional (keyword "pub")) (pure (\(pub : Maybe Loc) (name
+     : (String, Loc)) (ds : Vector Decl) ->
+    (M.isJust pub, name, ds)))))
 
 -- The module a `database { … }` declaration's text stands for -- the macro's
 -- answer, written out -- or the byte of it that is wrong and why. (What
@@ -125,9 +144,11 @@ generate : String -> Result (Int, String) String
 generate whole =
   case readTokens whole of
     Err e -> Err e
-    Ok ts -> case V.toList ts of
-      Lingua.Decl.TokenTree.Word "database" _ :: Lingua.Decl.TokenTree.Group Brace inner _ :: Nil -> expandedText (\(call : List MacroP.TokenTree) -> database call) (toMacro inner)
-      _ -> Err (0, "expected `database { … }`")
+    Ok ts ->
+      case V.toList ts of
+        Lingua.Decl.TokenTree.Word "database" _ :: Lingua.Decl.TokenTree.Group Brace inner _ :: Nil ->
+          expandedText (\(call : List MacroP.TokenTree) -> database call) (toMacro inner)
+        _ -> Err (0, "expected `database { … }`")
 
 -- A name declared twice, at its second place; an input marked `persisted`,
 -- which is set from outside every run and so has nothing to keep.
@@ -141,9 +162,12 @@ problems decls =
 problemAt : Vector String -> Vector Decl -> Int -> Vector (Int, String)
 problemAt names decls i =
   case V.get decls i of
-    Just (Decl input kept n at _ _ _ _) -> if V.any (\(m : String) -> m == n) (V.take names i)
-      then V.singleton (startOf at, "`${n}` is declared twice")
-      else if input and kept then V.singleton (startOf at, "`${n}` is an input: it is set every run, so there is nothing of it to keep") else V.empty
+    Just (Decl input kept n at _ _ _ _) ->
+      if V.any (\(m : String) -> m == n) (V.take names i)
+        then V.singleton (startOf at, "`${n}` is declared twice")
+        else if input and kept
+          then V.singleton (startOf at, "`${n}` is an input: it is set every run, so there is nothing of it to keep")
+          else V.empty
     Nothing -> V.empty
 
 declName : Decl -> String
@@ -162,15 +186,22 @@ declParam (Decl _ _ _ _ p _ _ _) = p
 -- …), answer type (`v0`, …) and body (`b0`, …): the holes the templates
 -- below write them through.
 holesOf : List MacroP.TokenTree -> Vector Decl -> List (String, List MacroP.TokenTree)
-holesOf call decls = L.concat (V.toList (V.map (\(i : Int) -> holesAt call decls i) (V.range 0 (V.len decls))))
+holesOf call decls =
+  L.concat (V.toList (V.map (\(i : Int) -> holesAt call decls i) (V.range 0 (V.len decls))))
 
 holesAt : List MacroP.TokenTree -> Vector Decl -> Int -> List (String, List MacroP.TokenTree)
 holesAt call decls i =
   case V.get decls i of
-    Just (Decl _ _ _ _ _ k v b) -> ("k${i}", cut call k) :: ("v${i}", cut call v) :: ("b${i}", cut call b) :: Nil
+    Just (Decl _ _ _ _ _ k v b) ->
+      ("k${i}", cut call k) :: ("v${i}", cut call v) :: ("b${i}", cut call b) :: Nil
     Nothing -> Nil
 
-databaseCode : List MacroP.TokenTree -> String -> String -> Vector Decl -> List MacroP.TokenTree ! Expand
+databaseCode
+   : List MacroP.TokenTree
+  -> String
+  -> String
+  -> Vector Decl
+  -> List MacroP.TokenTree ! Expand
 databaseCode call pub db decls = templates (holesOf call decls) (databaseTexts pub db decls)
 
 -- The declarations written, as text with holes. (Pure, apart from the
@@ -199,18 +230,21 @@ databaseTexts pub db decls =
   ]))
 
 nameAt : Vector Decl -> Int -> String
-nameAt decls i = case V.get decls i of
-  Just d -> declName d
-  Nothing -> ""
+nameAt decls i =
+  case V.get decls i of
+    Just d -> declName d
+    Nothing -> ""
 
 declAt : Vector Decl -> Int -> Decl
-declAt decls i = V.getOr (Decl False False "" Lingua.Decl.Loc.Nowhere "" (0, 0) (0, 0) (0, 0)) decls i
+declAt decls i =
+  V.getOr (Decl False False "" Lingua.Decl.Loc.Nowhere "" (0, 0) (0, 0) (0, 0)) decls i
 
 -- What a query's answer is, out of the value type: its own case, since a
 -- key's answer is always its own query's. (The other cases are never taken;
 -- they ask again, which keeps the function total without a value to make up.)
 unwrapArms : String -> Bool -> String -> String -> String
-unwrapArms value several n again = "{ ${value}.${upperFirst n}Value x -> x${if several then "; _ -> ${again}" else ""} }"
+unwrapArms value several n again =
+  "{ ${value}.${upperFirst n}Value x -> x${if several then "; _ -> ${again}" else ""} }"
 
 -- The functions a query body calls: `queryTree file` reads the tree, and
 -- `queryTreeEach files` reads several at once.
@@ -242,7 +276,8 @@ outside pub db key value decls i =
     dbTy = "Lingua.Query.Db ${key} ${value}"
     vec = "Std.Collections.Vector"
     asking = "{Thread, Mut, Div, Std.Exn.Exn (Lingua.Query.QueryError ${key})}"
-    ask = "${pub}@terminating\n${asker} : ${dbTy} -> $k${i} -> $v${i} ! ${asking}\n${asker} db key = case Lingua.Query.get db (${key}.${q} key) of { ${value}.${q}Value x -> x; _ -> ${asker} db key }\n${pub}${asker}Each : ${dbTy} -> ${vec}.Vector ($k${i}) -> ${vec}.Vector ($v${i}) ! ${asking}\n${asker}Each db keys = ${vec}.map (\\(k : $k${i}) -> ${asker} db k) (lingua_ready${db}${q} db keys)\nlingua_ready${db}${q} : ${dbTy} -> ${vec}.Vector ($k${i}) -> ${vec}.Vector ($k${i}) ! ${asking}\nlingua_ready${db}${q} db keys = let { _ = Lingua.Query.getAll db (${vec}.map (\\(k : $k${i}) -> ${key}.${q} k) keys) } in keys"
+    ask =
+      "${pub}@terminating\n${asker} : ${dbTy} -> $k${i} -> $v${i} ! ${asking}\n${asker} db key = case Lingua.Query.get db (${key}.${q} key) of { ${value}.${q}Value x -> x; _ -> ${asker} db key }\n${pub}${asker}Each : ${dbTy} -> ${vec}.Vector ($k${i}) -> ${vec}.Vector ($v${i}) ! ${asking}\n${asker}Each db keys = ${vec}.map (\\(k : $k${i}) -> ${asker} db k) (lingua_ready${db}${q} db keys)\nlingua_ready${db}${q} : ${dbTy} -> ${vec}.Vector ($k${i}) -> ${vec}.Vector ($k${i}) ! ${asking}\nlingua_ready${db}${q} db keys = let { _ = Lingua.Query.getAll db (${vec}.map (\\(k : $k${i}) -> ${key}.${q} k) keys) } in keys"
   in if isInput d
     then "${pub}set${db}${q} : ${dbTy} -> $k${i} -> $v${i} -> () ! {Thread, Mut, Div}\nset${db}${q} db key x = Lingua.Query.set db (${key}.${q} key) (${value}.${q}Value x)\n${ask}"
     else ask
@@ -259,10 +294,18 @@ codec pub db key value decls =
     everyValue = V.len kept == V.len decls
     dbTy = "Lingua.Query.Db ${key} ${value}"
     datum = "Lingua.Data.Datum"
-    encodeKey = S.concatAll (V.toList (V.map (\(i : Int) -> "lingua${db}_encodeKey (${key}.${upperFirst (nameAt decls i)} x) = Lingua.Query.tagged \"${nameAt decls i}\" x\n") written))
-    encodeValue = S.concatAll (V.toList (V.map (\(i : Int) -> "lingua${db}_encodeValue (${value}.${upperFirst (nameAt decls i)}Value x) = Lingua.Query.tagged \"${nameAt decls i}\" x\n") kept))
-    decodeKey = S.concatAll (V.toList (V.map (\(i : Int) -> "if q == \"${nameAt decls i}\" then Lingua.Query.readAs (\\(y : $k${i}) -> ${key}.${upperFirst (nameAt decls i)} y) x else ") written))
-    decodeValue = S.concatAll (V.toList (V.map (\(i : Int) -> "lingua${db}_decodeValue (${key}.${upperFirst (nameAt decls i)} _) q x = if q == \"${nameAt decls i}\" then Lingua.Query.readAs (\\(y : $v${i}) -> ${value}.${upperFirst (nameAt decls i)}Value y) x else Nothing\n") kept))
+    encodeKey =
+      S.concatAll (V.toList (V.map (\(i : Int) ->
+        "lingua${db}_encodeKey (${key}.${upperFirst (nameAt decls i)} x) = Lingua.Query.tagged \"${nameAt decls i}\" x\n") written))
+    encodeValue =
+      S.concatAll (V.toList (V.map (\(i : Int) ->
+        "lingua${db}_encodeValue (${value}.${upperFirst (nameAt decls i)}Value x) = Lingua.Query.tagged \"${nameAt decls i}\" x\n") kept))
+    decodeKey =
+      S.concatAll (V.toList (V.map (\(i : Int) ->
+        "if q == \"${nameAt decls i}\" then Lingua.Query.readAs (\\(y : $k${i}) -> ${key}.${upperFirst (nameAt decls i)} y) x else ") written))
+    decodeValue =
+      S.concatAll (V.toList (V.map (\(i : Int) ->
+        "lingua${db}_decodeValue (${key}.${upperFirst (nameAt decls i)} _) q x = if q == \"${nameAt decls i}\" then Lingua.Query.readAs (\\(y : $v${i}) -> ${value}.${upperFirst (nameAt decls i)}Value y) x else Nothing\n") kept))
   in "lingua${db}_encodeKey : ${key} -> Maybe ${datum}\n${encodeKey}${if every then "" else "lingua${db}_encodeKey _ = Lingua.Query.untagged ()\n"}lingua${db}_encodeValue : ${value} -> Maybe ${datum}\n${encodeValue}${if everyValue then "" else "lingua${db}_encodeValue _ = Lingua.Query.untagged ()\n"}lingua${db}_decodeKey : ${datum} -> Maybe ${key}\nlingua${db}_decodeKey d = case Lingua.Query.untag d of { Lingua.Query.Untag.Tagged q x -> ${decodeKey}Nothing; Lingua.Query.Untag.Untagged -> Nothing }\nlingua${db}_decodeValue : ${key} -> String -> ${datum} -> Maybe ${value}\n${decodeValue}${if everyValue then "" else "lingua${db}_decodeValue _ _ _ = Nothing\n"}lingua${db}_decodeTagged : ${key} -> ${datum} -> Maybe ${value}\nlingua${db}_decodeTagged k d = case Lingua.Query.untag d of { Lingua.Query.Untag.Tagged q x -> lingua${db}_decodeValue k q x; Lingua.Query.Untag.Untagged -> Nothing }\nlingua${db}_codec : Lingua.Query.Codec ${key} ${value}\nlingua${db}_codec = Lingua.Query.Codec.Codec lingua${db}_encodeKey lingua${db}_encodeValue lingua${db}_decodeKey lingua${db}_decodeTagged\n${pub}save${db} : ${dbTy} -> String -> Result String () ! {Thread, Div, Fs}\nsave${db} db path = Lingua.Query.saveTo lingua${db}_codec db path\n${pub}load${db} : ${dbTy} -> String -> Result String Int ! {Thread, Div, Fs}\nload${db} db path = Lingua.Query.loadFrom lingua${db}_codec db path"
 
 @pub
@@ -279,4 +322,6 @@ caseFirst letters from to s =
     then s
     else let
       b = M.withDefault 0 (S.byteAt s 0)
-    in (if b >= from and b <= to then S.slice letters (b - from) (b - from + 1) else S.slice s 0 1) ++ S.slice s 1 (S.byteLength s)
+    in (if b >= from and b <= to
+      then S.slice letters (b - from) (b - from + 1)
+      else S.slice s 0 1) ++ S.slice s 1 (S.byteLength s)

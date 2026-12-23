@@ -25,10 +25,11 @@ data Value
 
 @pub
 showValue : Value -> String
-showValue v = case v of
-  Value.Int n -> S.fromInt n
-  Value.Bool b -> if b then "true" else "false"
-  _ -> "<function>"
+showValue v =
+  case v of
+    Value.Int n -> S.fromInt n
+    Value.Bool b -> if b then "true" else "false"
+    _ -> "<function>"
 
 lookupValue : Int -> List (Int, Value) -> Maybe Value
 lookupValue id env = M.map snd (L.find (\(p : (Int, Value)) -> fst p == id) env)
@@ -40,55 +41,67 @@ lookupValue id env = M.map snd (L.find (\(p : (Int, Value)) -> fst p == id) env)
 -- `metaCoreExpr a e`.
 @terminating
 eval : CoreArena -> List (Int, Value) -> CoreExpr -> Value ! Exn Diagnostic
-eval a env e = case viewCoreExpr a e of
-  coreExprInt!{n} -> Value.Int n
-  coreExprBool!{b} -> Value.Bool b
-  coreExprVar!{id} -> (case lookupValue id env of
-    Just v -> v
-    Nothing -> throw (errorAt (metaCoreExpr a e) "binder ${S.fromInt id} has no value"))
-  coreExprLam!{param, body} -> Value.Closure param body env
-  coreExprApp!{func, arg} -> apply a (metaCoreExpr a e) (eval a env func) (eval a env arg)
-  coreExprLet!{id, value, body} -> eval a ((id, eval a env value) :: env) body
-  coreExprLetRec!{id, param, value, body} -> eval a ((id, Value.Rec id param value env) :: env) body
-  coreExprIf!{cond, yes, no} -> (case eval a env cond of
-    Value.Bool True -> eval a env yes
-    _ -> eval a env no)
-  coreExprPrim!{op, args} -> operate a env e op args
+eval a env e =
+  case viewCoreExpr a e of
+    coreExprInt!{n} -> Value.Int n
+    coreExprBool!{b} -> Value.Bool b
+    coreExprVar!{id} ->
+      (case lookupValue id env of
+        Just v -> v
+        Nothing -> throw (errorAt (metaCoreExpr a e) "binder ${S.fromInt id} has no value"))
+    coreExprLam!{param, body} -> Value.Closure param body env
+    coreExprApp!{func, arg} -> apply a (metaCoreExpr a e) (eval a env func) (eval a env arg)
+    coreExprLet!{id, value, body} -> eval a ((id, eval a env value) :: env) body
+    coreExprLetRec!{id, param, value, body} ->
+      eval a ((id, Value.Rec id param value env) :: env) body
+    coreExprIf!{cond, yes, no} ->
+      (case eval a env cond of
+        Value.Bool True -> eval a env yes
+        _ -> eval a env no)
+    coreExprPrim!{op, args} -> operate a env e op args
 
 @terminating
-operate : CoreArena -> List (Int, Value) -> CoreExpr -> String -> Vector CoreExpr -> Value ! Exn Diagnostic
-operate a env e op args = case (V.get args 0, V.get args 1) of
-  (Just x, Just y) -> primitive (metaCoreExpr a e) op (eval a env x) (eval a env y)
-  _ -> throw (errorAt (metaCoreExpr a e) "`${op}` wants two operands")
+operate
+   : CoreArena
+  -> List (Int, Value)
+  -> CoreExpr
+  -> String
+  -> Vector CoreExpr
+  -> Value ! Exn Diagnostic
+operate a env e op args =
+  case (V.get args 0, V.get args 1) of
+    (Just x, Just y) -> primitive (metaCoreExpr a e) op (eval a env x) (eval a env y)
+    _ -> throw (errorAt (metaCoreExpr a e) "`${op}` wants two operands")
 
 @terminating
 apply : CoreArena -> Meta -> Value -> Value -> Value ! Exn Diagnostic
-apply a at f x = case f of
-  Value.Closure p body env -> eval a ((p, x) :: env) body
-  Value.Rec name p body env -> eval a ((p, x) :: (name, f) :: env) body
-  other -> throw (errorAt at "not a function: ${showValue other}")
+apply a at f x =
+  case f of
+    Value.Closure p body env -> eval a ((p, x) :: env) body
+    Value.Rec name p body env -> eval a ((p, x) :: (name, f) :: env) body
+    other -> throw (errorAt at "not a function: ${showValue other}")
 
 @pub
 primitive : Meta -> String -> Value -> Value -> Value ! Exn Diagnostic
-primitive at op l r = case (l, r) of
-  (Value.Int a, Value.Int b) -> if op == "+"
-    then Value.Int (a + b)
-    else if op == "-"
-      then Value.Int (a - b)
-      else if op == "*"
-        then Value.Int (a * b)
-        else if op == "/"
-          then (if b == 0 then throw (errorAt at "division by zero") else Value.Int (a / b))
-          else if op == "=="
-            then Value.Bool (a == b)
-            else if op == "<"
-              then Value.Bool (a < b)
-              else if op == ">"
-                then Value.Bool (a > b)
-                else if op == "<="
-                  then Value.Bool (a <= b)
-                  else Value.Bool (a >= b)
-  _ -> throw (errorAt at "`${op}` wants numbers")
+primitive at op l r =
+  case (l, r) of
+    (Value.Int a, Value.Int b) ->
+      if op == "+"
+        then Value.Int (a + b)
+        else if op == "-"
+          then Value.Int (a - b)
+          else if op == "*"
+            then Value.Int (a * b)
+            else if op == "/"
+              then (if b == 0 then throw (errorAt at "division by zero") else Value.Int (a / b))
+              else if op == "=="
+                then Value.Bool (a == b)
+                else if op == "<"
+                  then Value.Bool (a < b)
+                  else if op == ">"
+                    then Value.Bool (a > b)
+                    else if op == "<=" then Value.Bool (a <= b) else Value.Bool (a >= b)
+    _ -> throw (errorAt at "`${op}` wants numbers")
 
 -- What a program evaluates to, or what went wrong running it, where.
 @pub

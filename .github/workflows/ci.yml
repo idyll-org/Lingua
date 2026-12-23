@@ -1,8 +1,8 @@
 # What `main` has to pass: the package's tests on each of Idyll's runtimes,
 # Glade (the default) and Silo (`--release`), and each example's tests,
 # each example a job of its own so that they run side by side.
-# The formatter is not checked yet: `idyll fmt` breaks strings with holes
-# and the bodies of macro calls, which most of Lingua is written in.
+# And the formatter with nothing to change, the whole repository, examples
+# included: `idyll fmt` keeps strings with holes and macro calls as written.
 
 name: ci
 
@@ -38,6 +38,10 @@ jobs:
 
       - name: Versions
         run: idyll --version
+
+      - name: Format
+        if: matrix.runtime == 'glade'
+        run: idyll fmt --check .
 
       - name: Test
         run: idyll test ${{ matrix.runtime == 'silo' && '--release' || '' }}
