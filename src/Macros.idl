@@ -110,11 +110,11 @@ named (n :: rest) =
 @terminating
 datumOf : D.Datum -> Datum
 datumOf (D.Datum.Sym s) = Datum.Sym s
-datumOf (D.Datum.Str s) = Datum.DStr s
-datumOf (D.Datum.Int n) = Datum.DInt n
-datumOf (D.Datum.Float x) = Datum.Tag "Float" (Datum.DStr (display x) :: Nil)
-datumOf (D.Datum.Bool b) = Datum.DBool b
-datumOf (D.Datum.List ds) = Datum.DList (L.map datumOf (V.toList ds))
+datumOf (D.Datum.Str s) = Datum.Str s
+datumOf (D.Datum.Int n) = Datum.Int n
+datumOf (D.Datum.Float x) = Datum.Tag "Float" (Datum.Str (display x) :: Nil)
+datumOf (D.Datum.Bool b) = Datum.Bool b
+datumOf (D.Datum.List ds) = Datum.List (L.map datumOf (V.toList ds))
 datumOf (D.Datum.Rec fs) = Datum.Rec (L.map fieldOf (V.toList fs))
 datumOf (D.Datum.Tag t ds) = Datum.Tag t (L.map datumOf (V.toList ds))
 
@@ -125,13 +125,13 @@ fieldOf (n, d) = (n, datumOf d)
 @terminating
 dataOf : Datum -> D.Datum
 dataOf (Datum.Sym s) = D.Datum.Sym s
-dataOf (Datum.DStr s) = D.Datum.Str s
-dataOf (Datum.DInt n) = D.Datum.Int n
-dataOf (Datum.DBool b) = D.Datum.Bool b
-dataOf (Datum.DList ds) = D.Datum.List (V.fromList (L.map dataOf ds))
+dataOf (Datum.Str s) = D.Datum.Str s
+dataOf (Datum.Int n) = D.Datum.Int n
+dataOf (Datum.Bool b) = D.Datum.Bool b
+dataOf (Datum.List ds) = D.Datum.List (V.fromList (L.map dataOf ds))
 dataOf (Datum.Rec fs) = D.Datum.Rec (V.fromList (L.map dataField fs))
 dataOf (Datum.Tag t ds) = D.Datum.Tag t (V.fromList (L.map dataOf ds))
-dataOf (Datum.DCode ts) = D.Datum.Str (M.spaced ts)
+dataOf (Datum.Code ts) = D.Datum.Str (M.spaced ts)
 
 @terminating
 dataField : (String, Datum) -> (String, D.Datum)

@@ -262,8 +262,8 @@ expandedText run call = expandedWith Nil run call
 expandedWith : List (String, M.Datum) -> (List M.TokenTree -> List M.TokenTree ! Expand) -> List M.TokenTree -> Result (Int, String) String
 expandedWith scope run call = case M.ran True scope (\(u : ()) -> run call) 0 of
   Std.Macro.Ran.Ran ts ds ws n -> Ok (rendered ts)
-  Std.Macro.Ran.RanWaiting x -> Err (0, "waits on ${x}")
-  Std.Macro.Ran.RanFailed at why -> Err (startOfLoc at, why)
+  Std.Macro.Ran.Waiting x -> Err (0, "waits on ${x}")
+  Std.Macro.Ran.Failed at why -> Err (startOfLoc at, why)
 
 startOfLoc : M.Loc -> Int
 startOfLoc (Std.Macro.Loc.At a b) = a
@@ -283,11 +283,11 @@ rendered ts = S.join "\n" (L.map M.spaced (M.splitOn ";" ts)) ++ "\n"
 @terminating
 macroDatum : LD.Datum -> M.Datum
 macroDatum (Lingua.Data.Datum.Sym s) = Std.Macro.Datum.Sym s
-macroDatum (Lingua.Data.Datum.Str s) = Std.Macro.Datum.DStr s
-macroDatum (Lingua.Data.Datum.Int n) = Std.Macro.Datum.DInt n
-macroDatum (Lingua.Data.Datum.Float x) = Std.Macro.Datum.Tag "Float" (Std.Macro.Datum.DStr (display x) :: Nil)
-macroDatum (Lingua.Data.Datum.Bool b) = Std.Macro.Datum.DBool b
-macroDatum (Lingua.Data.Datum.List ds) = Std.Macro.Datum.DList (L.map macroDatum (V.toList ds))
+macroDatum (Lingua.Data.Datum.Str s) = Std.Macro.Datum.Str s
+macroDatum (Lingua.Data.Datum.Int n) = Std.Macro.Datum.Int n
+macroDatum (Lingua.Data.Datum.Float x) = Std.Macro.Datum.Tag "Float" (Std.Macro.Datum.Str (display x) :: Nil)
+macroDatum (Lingua.Data.Datum.Bool b) = Std.Macro.Datum.Bool b
+macroDatum (Lingua.Data.Datum.List ds) = Std.Macro.Datum.List (L.map macroDatum (V.toList ds))
 macroDatum (Lingua.Data.Datum.Rec fs) = Std.Macro.Datum.Rec (L.map macroField (V.toList fs))
 macroDatum (Lingua.Data.Datum.Tag t ds) = Std.Macro.Datum.Tag t (L.map macroDatum (V.toList ds))
 
@@ -300,13 +300,13 @@ macroField (n, d) = (n, macroDatum d)
 @terminating
 dataDatum : M.Datum -> LD.Datum
 dataDatum (Std.Macro.Datum.Sym s) = Lingua.Data.Datum.Sym s
-dataDatum (Std.Macro.Datum.DStr s) = Lingua.Data.Datum.Str s
-dataDatum (Std.Macro.Datum.DInt n) = Lingua.Data.Datum.Int n
-dataDatum (Std.Macro.Datum.DBool b) = Lingua.Data.Datum.Bool b
-dataDatum (Std.Macro.Datum.DList ds) = Lingua.Data.Datum.List (V.fromList (L.map dataDatum ds))
+dataDatum (Std.Macro.Datum.Str s) = Lingua.Data.Datum.Str s
+dataDatum (Std.Macro.Datum.Int n) = Lingua.Data.Datum.Int n
+dataDatum (Std.Macro.Datum.Bool b) = Lingua.Data.Datum.Bool b
+dataDatum (Std.Macro.Datum.List ds) = Lingua.Data.Datum.List (V.fromList (L.map dataDatum ds))
 dataDatum (Std.Macro.Datum.Rec fs) = Lingua.Data.Datum.Rec (V.fromList (L.map dataField fs))
 dataDatum (Std.Macro.Datum.Tag t ds) = Lingua.Data.Datum.Tag t (V.fromList (L.map dataDatum ds))
-dataDatum (Std.Macro.Datum.DCode ts) = Lingua.Data.Datum.Str (M.spaced ts)
+dataDatum (Std.Macro.Datum.Code ts) = Lingua.Data.Datum.Str (M.spaced ts)
 
 @terminating
 dataField : (String, M.Datum) -> (String, LD.Datum)
