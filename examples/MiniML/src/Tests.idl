@@ -59,7 +59,8 @@ occursCheckFires u =
 
 @test
 mismatchIsReported : () -> () ! Test
-mismatchIsReported u = assertEq (typeOfSource "1 + true") (Err "cannot unify Bool with Int") "adding a bool"
+mismatchIsReported u =
+  assertEq (typeOfSource "1 + true") (Err "cannot unify Bool with Int") "adding a bool"
 
 @test
 unboundIsReported : () -> () ! Test
@@ -111,8 +112,17 @@ aTypeLearnedLaterIsSettledEverywhere u =
     (annotatedSource "let rec f n = if n < 2 then n else f (n - 1) in f")
     (vec #[
       "let rec f n = if n < 2 then n else f (n - 1) in f : (Int -> Int)",
-      "if n < 2 then n else f (n - 1) : Int", "n < 2 : Bool", "n : Int", "2 : Int", "n : Int",
-      "f (n - 1) : Int", "f : (Int -> Int)", "n - 1 : Int", "n : Int", "1 : Int", "f : (Int -> Int)"
+      "if n < 2 then n else f (n - 1) : Int",
+      "n < 2 : Bool",
+      "n : Int",
+      "2 : Int",
+      "n : Int",
+      "f (n - 1) : Int",
+      "f : (Int -> Int)",
+      "n - 1 : Int",
+      "n : Int",
+      "1 : Int",
+      "f : (Int -> Int)"
     ])
     "no variable left"
 
@@ -138,11 +148,13 @@ evaluatesRecursion u =
 
 @test
 shadowingSeesTheOldBinding : () -> () ! Test
-shadowingSeesTheOldBinding u = assertEq (runSource "let x = 1 in let x = x + 1 in x") (Ok "2") "shadowing"
+shadowingSeesTheOldBinding u =
+  assertEq (runSource "let x = 1 in let x = x + 1 in x") (Ok "2") "shadowing"
 
 @test
 divisionByZeroIsCaught : () -> () ! Test
-divisionByZeroIsCaught u = assertEq (runSource "1 / 0") (Err "division by zero") "a run-time error, not a crash"
+divisionByZeroIsCaught u =
+  assertEq (runSource "1 / 0") (Err "division by zero") "a run-time error, not a crash"
 
 -- --- Compiler: the whole compiler, as MiniML's REPL reports it ---------------
 

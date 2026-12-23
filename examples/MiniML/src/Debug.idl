@@ -46,7 +46,8 @@ effect Launching = {Fs}
 -- `debugDebugger`: a top-level value needs a signature, and the macro is not
 -- told the machine's type).
 machineDebugger : Machine Cek Launching
-machineDebugger = machine launched resumed ran placed framesOf scopesOf variablesOf evaluated noOutput
+machineDebugger =
+  machine launched resumed ran placed framesOf scopesOf variablesOf evaluated noOutput
 
 -- --- the machine ---------------------------------------------------------------
 
@@ -91,14 +92,15 @@ record Cek = {
   cDepth : Int,
   cLine : Int,
   cLast : Int
-  }
+}
 
 -- One step.
 step : Cek -> Cek
-step m = case m.cControl of
-  Control.Eval e env -> withEnv (evalStep m e env) env
-  Control.Return v -> returned m v
-  _ -> m
+step m =
+  case m.cControl of
+    Control.Eval e env -> withEnv (evalStep m e env) env
+    Control.Return v -> returned m v
+    _ -> m
 
 withEnv : Cek -> List (Int, Value) -> Cek
 withEnv n env = { n | cEnv = env }
@@ -122,56 +124,68 @@ evalStep m e env =
   in case viewCoreExpr a e of
     coreExprInt!{n} -> toC m (Control.Return (Value.Int n))
     coreExprBool!{b} -> toC m (Control.Return (Value.Bool b))
-    coreExprVar!{id} -> (case lookupValue id env of
-      Just v -> toC m (Control.Return v)
-      Nothing -> toC m (Control.Failed "binder ${S.fromInt id} has no value"))
+    coreExprVar!{id} ->
+      (case lookupValue id env of
+        Just v -> toC m (Control.Return v)
+        Nothing -> toC m (Control.Failed "binder ${S.fromInt id} has no value"))
     coreExprLam!{param, body} -> toC m (Control.Return (Value.Closure param body env))
     coreExprApp!{func, arg} -> pushC m (Kont.Arg arg env (metaCoreExpr a e)) (Control.Eval func env)
     coreExprLet!{id, value, body} -> pushC m (Kont.Bind id body env) (Control.Eval value env)
-    coreExprLetRec!{id, param, value, body} -> toC m (Control.Eval body ((id, Value.Rec id param value env) :: env))
+    coreExprLetRec!{id, param, value, body} ->
+      toC m (Control.Eval body ((id, Value.Rec id param value env) :: env))
     coreExprIf!{cond, yes, no} -> pushC m (Kont.Branch yes no env) (Control.Eval cond env)
-    coreExprPrim!{op, args} -> (case (V.get args 0, V.get args 1) of
-      (Just x, Just y) -> pushC m (Kont.Left op y env (metaCoreExpr a e)) (Control.Eval x env)
-      _ -> toC m (Control.Failed "`${op}` wants two operands"))
+    coreExprPrim!{op, args} ->
+      (case (V.get args 0, V.get args 1) of
+        (Just x, Just y) -> pushC m (Kont.Left op y env (metaCoreExpr a e)) (Control.Eval x env)
+        _ -> toC m (Control.Failed "`${op}` wants two operands"))
 
 returned : Cek -> Value -> Cek
-returned m v = case m.cKont of
-  Nil -> toK m (Control.Done v) Nil
-  k :: rest -> handed m v k rest
+returned m v =
+  case m.cKont of
+    Nil -> toK m (Control.Done v) Nil
+    k :: rest -> handed m v k rest
 
 handed : Cek -> Value -> Kont -> List Kont -> Cek
-handed m v k rest = case k of
-  Kont.Arg arg env at -> toK m (Control.Eval arg env) (Kont.Call v at m.cEnv :: rest)
-  Kont.Call f at caller -> called m v f at caller rest
-  Kont.Body _ _ _ -> toK m (Control.Return v) rest
-  Kont.Bind id body env -> toK m (Control.Eval body ((id, v) :: env)) rest
-  Kont.Branch yes no env -> (case v of
-    Value.Bool True -> toK m (Control.Eval yes env) rest
-    _ -> toK m (Control.Eval no env) rest)
-  Kont.Left op y env at -> toK m (Control.Eval y env) (Kont.Right op v at :: rest)
-  Kont.Right op l at -> (case toResult (\(u : ()) -> primitive at op l v) of
-    Ok r -> toK m (Control.Return r) rest
-    Err d -> toK m (Control.Failed (message d)) rest)
+handed m v k rest =
+  case k of
+    Kont.Arg arg env at -> toK m (Control.Eval arg env) (Kont.Call v at m.cEnv :: rest)
+    Kont.Call f at caller -> called m v f at caller rest
+    Kont.Body _ _ _ -> toK m (Control.Return v) rest
+    Kont.Bind id body env -> toK m (Control.Eval body ((id, v) :: env)) rest
+    Kont.Branch yes no env ->
+      (case v of
+        Value.Bool True -> toK m (Control.Eval yes env) rest
+        _ -> toK m (Control.Eval no env) rest)
+    Kont.Left op y env at -> toK m (Control.Eval y env) (Kont.Right op v at :: rest)
+    Kont.Right op l at ->
+      (case toResult (\(u : ()) -> primitive at op l v) of
+        Ok r -> toK m (Control.Return r) rest
+        Err d -> toK m (Control.Failed (message d)) rest)
 
 called : Cek -> Value -> Value -> Meta -> List (Int, Value) -> List Kont -> Cek
-called m v f at caller rest = case f of
-  Value.Closure p body env -> toK m (Control.Eval body ((p, v) :: env)) (Kont.Body "fun" at caller :: rest)
-  Value.Rec name p body env -> toK m (Control.Eval body ((p, v) :: (name, f) :: env)) (Kont.Body (nameOf m name) at caller :: rest)
-  other -> toK m (Control.Failed "not a function: ${showValue other}") rest
+called m v f at caller rest =
+  case f of
+    Value.Closure p body env ->
+      toK m (Control.Eval body ((p, v) :: env)) (Kont.Body "fun" at caller :: rest)
+    Value.Rec name p body env ->
+      toK m (Control.Eval body ((p, v) :: (name, f) :: env)) (Kont.Body (nameOf m name) at caller :: rest)
+    other -> toK m (Control.Failed "not a function: ${showValue other}") rest
 
 nameOf : Cek -> Int -> String
-nameOf m id = case V.get m.cNames id of
-  Just b -> binderName b
-  Nothing -> "fun"
+nameOf m id =
+  case V.get m.cNames id of
+    Just b -> binderName b
+    Nothing -> "fun"
 
 -- How many function bodies are running.
 depthOf : Cek -> Int
 depthOf m = L.foldl bodyCount 0 m.cKont
 
 bodyCount : Int -> Kont -> Int
-bodyCount n k = case k of
-  Kont.Body _ _ _ -> n + 1
-  _ -> n
+bodyCount n k =
+  case k of
+    Kont.Body _ _ _ -> n + 1
+    _ -> n
 
 -- The line byte `at` is on, from 1, and its column.
 lineAt : String -> Int -> (Int, Int)
@@ -188,27 +202,34 @@ startOf m e = metaStart (metaCoreExpr m.cArena e)
 -- --- what the debugger asks of it ------------------------------------------------
 
 launched : String -> Json -> Result String Cek ! Fs
-launched path args = case readToString path of
-  Err _ -> Err "there is no file ${path} to debug"
-  Ok text -> launchedOf path text (compile V.empty (parseMini text))
+launched path args =
+  case readToString path of
+    Err _ -> Err "there is no file ${path} to debug"
+    Ok text -> launchedOf path text (compile V.empty (parseMini text))
 
-launchedOf : String -> String -> (Maybe CoreProgram, Vector Binder, Vector Diagnostic) -> Result String Cek
-launchedOf path text c = case c of
-  (Just p, binders, _) -> Ok (Cek {
-    cArena = coreArena p,
-    cText = text,
-    cPath = path,
-    cNames = binders,
-    cControl = Control.Eval (programExpr p) Nil,
-    cKont = Nil,
-    cEnv = Nil,
-    cStops = V.empty,
-    cMode = Mode.Continue,
-    cDepth = 0,
-    cLine = 0,
-    cLast = 0
-    })
-  (Nothing, _, ds) -> Err "${path} does not compile: ${S.join "; " (V.toList (V.map message ds))}"
+launchedOf
+   : String
+  -> String
+  -> (Maybe CoreProgram, Vector Binder, Vector Diagnostic)
+  -> Result String Cek
+launchedOf path text c =
+  case c of
+    (Just p, binders, _) ->
+      Ok (Cek {
+        cArena = coreArena p,
+        cText = text,
+        cPath = path,
+        cNames = binders,
+        cControl = Control.Eval (programExpr p) Nil,
+        cKont = Nil,
+        cEnv = Nil,
+        cStops = V.empty,
+        cMode = Mode.Continue,
+        cDepth = 0,
+        cLine = 0,
+        cLast = 0
+      })
+    (Nothing, _, ds) -> Err "${path} does not compile: ${S.join "; " (V.toList (V.map message ds))}"
 
 resumed : Cek -> Mode -> Cek
 resumed m mode = { m | cMode = mode, cDepth = depthOf m, cLine = m.cLast }
@@ -216,21 +237,24 @@ resumed m mode = { m | cMode = mode, cDepth = depthOf m, cLine = m.cLast }
 -- At most `budget` steps, stopping where the way it was set to run says.
 @terminating
 ran : Cek -> Int -> (Cek, Maybe Stop)
-ran m budget = case m.cControl of
-  Control.Done v -> (m, Just (Stop.Exited (showValue v)))
-  Control.Failed why -> (m, Just (Stop.Exception why))
-  _ -> if budget <= 0 then (m, Nothing) else ranOn m (step m) budget
+ran m budget =
+  case m.cControl of
+    Control.Done v -> (m, Just (Stop.Exited (showValue v)))
+    Control.Failed why -> (m, Just (Stop.Exception why))
+    _ -> if budget <= 0 then (m, Nothing) else ranOn m (step m) budget
 
 @terminating
 ranOn : Cek -> Cek -> Int -> (Cek, Maybe Stop)
-ranOn m next budget = case next.cControl of
-  Control.Eval e _ -> (let
-    l = fst (lineAt m.cText (startOf m e))
-    moved = { next | cLast = l }
-  in if stopsAt m next l
-    then (moved, Just (if m.cMode == Mode.Continue then Stop.Breakpoint else Stop.Step))
-    else ran moved (budget - 1))
-  _ -> ran next (budget - 1)
+ranOn m next budget =
+  case next.cControl of
+    Control.Eval e _ ->
+      (let
+        l = fst (lineAt m.cText (startOf m e))
+        moved = { next | cLast = l }
+      in if stopsAt m next l
+        then (moved, Just (if m.cMode == Mode.Continue then Stop.Breakpoint else Stop.Step))
+        else ran moved (budget - 1))
+    _ -> ran next (budget - 1)
 
 -- Whether a step to line `l` stops, the way the machine was set to run.
 stopsAt : Cek -> Cek -> Int -> Bool
@@ -248,7 +272,8 @@ placed : Cek -> String -> Vector Int -> (Cek, Vector (Maybe Int))
 placed m path lines =
   let
     count = L.length (S.split "\n" m.cText)
-  in ({ m | cStops = lines }, V.map (\(l : Int) -> if l >= 1 and l <= count then Just l else Nothing) lines)
+  in ({ m | cStops = lines }, V.map (\(l : Int) ->
+    if l >= 1 and l <= count then Just l else Nothing) lines)
 
 -- Where the machine is, innermost first: the function running, and the place
 -- in it; then each function waiting for one it called, at the call.
@@ -260,42 +285,51 @@ frameOf m (name, at, _) = frameAt m name at
 
 -- A function body waiting on the continuation: its name, where it was
 -- called, and the environment it was called in.
-bodiesOf : Vector (String, Int, List (Int, Value)) -> Kont -> Vector (String, Int, List (Int, Value))
-bodiesOf acc k = case k of
-  Kont.Body n at env -> V.pushBack acc (n, metaStart at, env)
-  _ -> acc
+bodiesOf
+   : Vector (String, Int, List (Int, Value))
+  -> Kont
+  -> Vector (String, Int, List (Int, Value))
+bodiesOf acc k =
+  case k of
+    Kont.Body n at env -> V.pushBack acc (n, metaStart at, env)
+    _ -> acc
 
 -- Each frame: its function's name, where it is, and the names it sees.
 stack : Cek -> Vector (String, Int, List (Int, Value))
 stack m =
   let
     bodies = L.foldl bodiesOf V.empty m.cKont
-    here = case m.cControl of
-      Control.Eval e _ -> startOf m e
-      _ -> 0
-  in V.pushFront (V.map (\(i : Int) -> callerOf bodies i) (V.range 0 (V.len bodies))) (bodyName bodies 0, here, m.cEnv)
+    here =
+      case m.cControl of
+        Control.Eval e _ -> startOf m e
+        _ -> 0
+  in V.pushFront (V.map (\(i : Int) ->
+    callerOf bodies i) (V.range 0 (V.len bodies))) (bodyName bodies 0, here, m.cEnv)
 
 bodyName : Vector (String, Int, List (Int, Value)) -> Int -> String
-bodyName bodies i = case V.get bodies i of
-  Just (n, _, _) -> n
-  Nothing -> "main"
+bodyName bodies i =
+  case V.get bodies i of
+    Just (n, _, _) -> n
+    Nothing -> "main"
 
 callerOf : Vector (String, Int, List (Int, Value)) -> Int -> (String, Int, List (Int, Value))
-callerOf bodies i = case V.getOr ("", 0, Nil) bodies i of
-  (_, at, env) -> (bodyName bodies (i + 1), at, env)
+callerOf bodies i =
+  case V.getOr ("", 0, Nil) bodies i of (_, at, env) -> (bodyName bodies (i + 1), at, env)
 
 frameAt : Cek -> String -> Int -> Frame
-frameAt m name at = case lineAt m.cText at of
-  (line, column) -> Frame.Frame name m.cPath line column
+frameAt m name at = case lineAt m.cText at of (line, column) -> Frame.Frame name m.cPath line column
 
 scopesOf : Cek -> Int -> Vector Scope
 scopesOf m frame = V.singleton (Scope.Scope "Locals" (frame + 1) False)
 
 -- What frame `reference - 1` sees: each name once, the nearest.
 variablesOf : Cek -> Int -> Vector Variable
-variablesOf m reference = case V.get (stack m) (reference - 1) of
-  Nothing -> V.empty
-  Just (_, _, env) -> V.map (\(p : (Int, Value)) -> Variable.Variable (nameOf m (fst p)) (showValue (snd p)) "" 0) (L.foldl nearest V.empty env)
+variablesOf m reference =
+  case V.get (stack m) (reference - 1) of
+    Nothing -> V.empty
+    Just (_, _, env) ->
+      V.map (\(p : (Int, Value)) ->
+        Variable.Variable (nameOf m (fst p)) (showValue (snd p)) "" 0) (L.foldl nearest V.empty env)
 
 nearest : Vector (Int, Value) -> (Int, Value) -> Vector (Int, Value)
 nearest acc p = if V.any (\(q : (Int, Value)) -> fst q == fst p) acc then acc else V.pushBack acc p
@@ -305,7 +339,8 @@ variableName (Variable.Variable n _ _ _) = n
 
 -- A name, in a frame.
 evaluated : Cek -> Int -> String -> Maybe Variable
-evaluated m frame expr = V.find (\(v : Variable) -> variableName v == S.trim expr) (variablesOf m (frame + 1))
+evaluated m frame expr =
+  V.find (\(v : Variable) -> variableName v == S.trim expr) (variablesOf m (frame + 1))
 
 -- --- tests ---------------------------------------------------------------------
 
@@ -316,10 +351,11 @@ runToEnd source =
     path = written "run${S.fromInt (S.byteLength source)}" source
   in case launched path (J.jObject V.empty) of
     Err why -> why
-    Ok m -> (case ran m 1000000 of
-      (_, Just (Stop.Exited v)) -> v
-      (_, Just (Stop.Exception why)) -> why
-      _ -> "did not stop")
+    Ok m ->
+      (case ran m 1000000 of
+        (_, Just (Stop.Exited v)) -> v
+        (_, Just (Stop.Exception why)) -> why
+        _ -> "did not stop")
 
 fact : String
 fact = "let rec fact n =\n  if n < 2 then 1\n  else n * fact (n - 1)\nin\nfact 3\n"
@@ -336,14 +372,25 @@ written name source =
   in path
 
 req : Int -> String -> List (String, Json) -> Json
-req n command args = J.jObject (V.fromList #[("seq", J.jInt n), ("type", J.jString "request"), ("command", J.jString command), ("arguments", J.jObject (V.fromList args))])
+req n command args =
+  J.jObject (V.fromList #[
+    ("seq", J.jInt n),
+    ("type", J.jString "request"),
+    ("command", J.jString command),
+    ("arguments", J.jObject (V.fromList args))
+  ])
 
 launching : String -> Int -> Vector Json
-launching path line = V.fromList #[
-  req 1 "initialize" Nil,
-  req 2 "launch" #[("program", J.jString path)],
-  req 3 "setBreakpoints" #[("source", J.jObject (V.singleton ("path", J.jString path))), ("breakpoints", J.jArray (V.singleton (J.jObject (V.singleton ("line", J.jInt line)))))],
-  req 4 "configurationDone" Nil]
+launching path line =
+  V.fromList #[
+    req 1 "initialize" Nil,
+    req 2 "launch" #[("program", J.jString path)],
+    req 3 "setBreakpoints" #[
+      ("source", J.jObject (V.singleton ("path", J.jString path))),
+      ("breakpoints", J.jArray (V.singleton (J.jObject (V.singleton ("line", J.jInt line)))))
+    ],
+    req 4 "configurationDone" Nil
+  ]
 
 field : Maybe Json -> List String -> Maybe Json
 field j path = M.andThen (J.path (V.fromList path)) j
@@ -361,24 +408,47 @@ isEvent name j = J.get "event" j == Just (J.jString name)
 theMachineComesToWhatTheEvaluatorDoes : () -> () ! {Test, Fs}
 theMachineComesToWhatTheEvaluatorDoes u =
   let
-    programs = V.fromList #["1 + 2 * 3", "let add = fun x y -> x + y in let inc = add 1 in inc 41", fact, "1 / 0"]
-  in assertEq (V.map runToEnd programs) (V.fromList #["7", "42", "6", "division by zero"]) "each program's value, or why it failed, as `Eval` says"
+    programs =
+      V.fromList #[
+        "1 + 2 * 3",
+        "let add = fun x y -> x + y in let inc = add 1 in inc 41",
+        fact,
+        "1 / 0"
+      ]
+  in assertEq (V.map runToEnd programs) (V.fromList #[
+    "7",
+    "42",
+    "6",
+    "division by zero"
+  ]) "each program's value, or why it failed, as `Eval` says"
 
 @test
 aBreakpointInARecursiveFunctionStopsEachTimeItIsReached : () -> () ! {Test, Fs}
 aBreakpointInARecursiveFunctionStopsEachTimeItIsReached u =
   let
     path = written "breakpoint" fact
-    said = debugged (V.append (launching path 3) (V.fromList #[
-      req 5 "stackTrace" Nil,
-      req 6 "variables" #[("variablesReference", J.jInt 1)],
-      req 7 "continue" Nil,
-      req 8 "variables" #[("variablesReference", J.jInt 1)],
-      req 9 "continue" Nil])) 100 machineDebugger
+    said =
+      debugged (V.append (launching path 3) (V.fromList #[
+        req 5 "stackTrace" Nil,
+        req 6 "variables" #[("variablesReference", J.jInt 1)],
+        req 7 "continue" Nil,
+        req 8 "variables" #[("variablesReference", J.jInt 1)],
+        req 9 "continue" Nil
+      ])) 100 machineDebugger
     frames = field (response said 5) #["body", "stackFrames"]
-    a = assertEq (field (item frames 0) #["name"], field (item frames 0) #["line"], field (response said 5) #["body", "totalFrames"]) (Just (J.jString "fact"), Just (J.jInt 3), Just (J.jInt 2)) "in `fact`, on line 3, called from the program"
-    b = assertEq (valueAt said 6, valueAt said 8) (Just (J.jString "3"), Just (J.jString "2")) "`n` is 3, then 2"
-  in assertEq (field (V.find (isEvent "output") said) #["body", "output"]) (Just (J.jString "=> 6\n")) "and then it finishes, with 6"
+    a =
+      assertEq (field (item frames 0) #["name"], field (item frames 0) #[
+        "line"
+      ], field (response said 5) #[
+        "body",
+        "totalFrames"
+      ]) (Just (J.jString "fact"), Just (J.jInt 3), Just (J.jInt 2)) "in `fact`, on line 3, called from the program"
+    b =
+      assertEq (valueAt said 6, valueAt said 8) (Just (J.jString "3"), Just (J.jString "2")) "`n` is 3, then 2"
+  in assertEq (field (V.find (isEvent "output") said) #[
+    "body",
+    "output"
+  ]) (Just (J.jString "=> 6\n")) "and then it finishes, with 6"
 
 valueAt : Vector Json -> Int -> Maybe Json
 valueAt said seq = field (item (field (response said seq) #["body", "variables"]) 0) #["value"]
@@ -388,23 +458,35 @@ aStepIntoACallStopsInsideIt : () -> () ! {Test, Fs}
 aStepIntoACallStopsInsideIt u =
   let
     path = written "step" fact
-    said = debugged (V.append (launching path 3) (V.fromList #[req 5 "stepIn" Nil, req 6 "stackTrace" Nil])) 100 machineDebugger
+    said =
+      debugged (V.append (launching path 3) (V.fromList #[
+        req 5 "stepIn" Nil,
+        req 6 "stackTrace" Nil
+      ])) 100 machineDebugger
     frames = field (response said 6) #["body", "stackFrames"]
-  in assertEq (field (item frames 0) #["line"], field (response said 6) #["body", "totalFrames"]) (Just (J.jInt 2), Just (J.jInt 3)) "on the first line of the call it stepped into, one frame deeper"
+  in assertEq (field (item frames 0) #["line"], field (response said 6) #[
+    "body",
+    "totalFrames"
+  ]) (Just (J.jInt 2), Just (J.jInt 3)) "on the first line of the call it stepped into, one frame deeper"
 
 @test
 aFailureStopsTheProgramForGood : () -> () ! {Test, Fs}
 aFailureStopsTheProgramForGood u =
   let
     path = written "failure" "let x = 1 in\nx / 0\n"
-    said = debugged (V.fromList #[
-      req 1 "initialize" Nil,
-      req 2 "launch" #[("program", J.jString path)],
-      req 3 "configurationDone" Nil,
-      req 4 "evaluate" #[("expression", J.jString "x"), ("frameId", J.jInt 0)],
-      req 5 "continue" Nil]) 100 machineDebugger
+    said =
+      debugged (V.fromList #[
+        req 1 "initialize" Nil,
+        req 2 "launch" #[("program", J.jString path)],
+        req 3 "configurationDone" Nil,
+        req 4 "evaluate" #[("expression", J.jString "x"), ("frameId", J.jInt 0)],
+        req 5 "continue" Nil
+      ]) 100 machineDebugger
     stopped = V.find (isEvent "stopped") said
   in assertEq
-    (field stopped #["body", "reason"], field stopped #["body", "text"], field (response said 4) #["body", "result"], field (response said 5) #["success"])
+    (field stopped #["body", "reason"], field stopped #["body", "text"], field (response said 4) #[
+      "body",
+      "result"
+    ], field (response said 5) #["success"])
     (Just (J.jString "exception"), Just (J.jString "division by zero"), Just (J.jString "1"), Just (J.jBool False))
     "stopped where it failed, still to be looked at, and not to be run on"

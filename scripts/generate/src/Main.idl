@@ -25,7 +25,13 @@ main u =
 -- wrong and why.
 generated : String -> String -> Result (Int, String) String ! Mut
 generated kind source =
-  if kind == "database" then Database.generate source else if kind == "syntax" then Gen.generate source else if kind == "lingua" then Pass.generateFile source else Err (0, "no declaration is called `${kind}`: the kinds are `database`, `syntax`, `lingua`")
+  if kind == "database"
+    then Database.generate source
+    else if kind == "syntax"
+      then Gen.generate source
+      else if kind == "lingua"
+        then Pass.generateFile source
+        else Err (0, "no declaration is called `${kind}`: the kinds are `database`, `syntax`, `lingua`")
 
 arg : Int -> Maybe String ! Eff
 arg i = nth i (args ())

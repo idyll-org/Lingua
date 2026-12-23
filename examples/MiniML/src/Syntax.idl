@@ -101,10 +101,11 @@ drawn input = dump displayMini (fst (parseMini input))
 everyProgramComesBackByteForByte : () -> () ! Test
 everyProgramComesBackByteForByte u =
   let
-    _ = assertEq
-      (text (fst (parseMini "let rec f n = f n in f 1 -- loops\n")))
-      "let rec f n = f n in f 1 -- loops\n"
-      "a comment kept"
+    _ =
+      assertEq
+        (text (fst (parseMini "let rec f n = f n in f 1 -- loops\n")))
+        "let rec f n = f n in f 1 -- loops\n"
+        "a comment kept"
   in assertEq (text (fst (parseMini "let x = in (1"))) "let x = in (1" "and a broken one"
 
 -- `f x + 1` is `(f x) + 1`: the argument is an atom, and application binds
@@ -113,7 +114,8 @@ everyProgramComesBackByteForByte u =
 applicationTakesOneAtom : () -> () ! Test
 applicationTakesOneAtom u =
   assertEq
-    (V.len (V.filter (\(l : String) -> S.trim l == "App") (V.fromList (S.split "\n" (drawn "f x + 1")))))
+    (V.len (V.filter (\(l : String) ->
+      S.trim l == "App") (V.fromList (S.split "\n" (drawn "f x + 1")))))
     1
     "one application, under the `+`"
 
@@ -188,9 +190,10 @@ written src =
   S.concatAll
     (V.toList
       (V.concatMap
-        (\(i : Int) -> let
-          c = S.slice src i (i + 1)
-        in if c == " " or c == "\n" or c == "\t" then V.empty else V.singleton c)
+        (\(i : Int) ->
+          let
+            c = S.slice src i (i + 1)
+          in if c == " " or c == "\n" or c == "\t" then V.empty else V.singleton c)
         (V.range 0 (S.byteLength src))))
 
 @test
@@ -205,10 +208,11 @@ whatFitsGoesOnOneLine u =
 whatDoesNotFitBreaksWhereItsRuleSays : () -> () ! Test
 whatDoesNotFitBreaksWhereItsRuleSays u =
   let
-    _ = assertEq
-      (narrow "let x = 1 + 2 in if x < 3 then (x) else fun y -> y")
-      "let x = 1 + 2 in\nif x < 3\n  then (x)\n  else fun y -> y"
-      "the `if` breaks before each branch, and each branch still fits"
+    _ =
+      assertEq
+        (narrow "let x = 1 + 2 in if x < 3 then (x) else fun y -> y")
+        "let x = 1 + 2 in\nif x < 3\n  then (x)\n  else fun y -> y"
+        "the `if` breaks before each branch, and each branch still fits"
   in assertEq
     (narrow "let total = (first + second + third) in total")
     "let total =\n  (\n    first + second + third\n  )\nin\ntotal"
@@ -278,10 +282,11 @@ layingOutChangesOnlyTheSpace : () -> () ! Test
 layingOutChangesOnlyTheSpace u =
   let
     srcs = layingSources
-    _ = assertEq
-      (V.map (\(s : String) -> written (narrow s)) srcs)
-      (V.map written srcs)
-      "every token still there, in order, broken program or not"
+    _ =
+      assertEq
+        (V.map (\(s : String) -> written (narrow s)) srcs)
+        (V.map written srcs)
+        "every token still there, in order, broken program or not"
   in assertEq
     (V.map (\(s : String) -> narrow (narrow s)) srcs)
     (V.map narrow srcs)
@@ -301,10 +306,11 @@ everyLineIsSetInAsTheRulesSay u =
 twoNodesBegunOnOneLineAreOneLevel : () -> () ! Test
 twoNodesBegunOnOneLineAreOneLevel u =
   let
-    _ = assertEq
-      (formatted "let f = fun y ->\ny + 1\nin f 2")
-      "let f = fun y ->\n  y + 1\nin f 2"
-      "one line, one level"
+    _ =
+      assertEq
+        (formatted "let f = fun y ->\ny + 1\nin f 2")
+        "let f = fun y ->\n  y + 1\nin f 2"
+        "one line, one level"
   in assertEq
     (formatted "let f =\nfun y ->\ny + 1\nin f 2")
     "let f =\n  fun y ->\n    y + 1\nin f 2"
@@ -331,8 +337,17 @@ theNextLineStartsWhereTheFormatterWouldPutIt : () -> () ! Test
 theNextLineStartsWhereTheFormatterWouldPutIt u =
   assertEq
     (V.map opens (V.fromList #[
-      "let x =", "let x = 1 +", "let x = 1 in", "let f = fun y ->", "let f =\n  fun y ->", "if a",
-      "if a then", "(", "(a)", "f x", ""
+      "let x =",
+      "let x = 1 +",
+      "let x = 1 in",
+      "let f = fun y ->",
+      "let f =\n  fun y ->",
+      "if a",
+      "if a then",
+      "(",
+      "(a)",
+      "f x",
+      ""
     ]))
     (V.fromList #["  ", "  ", "", "  ", "    ", "  ", "  ", "  ", "", "", ""])
     "a level for each line a node still open began on"

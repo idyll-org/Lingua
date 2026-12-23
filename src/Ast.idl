@@ -73,7 +73,8 @@ tokenOf ks s = childWhere (\(g : Green k) (c : Int) -> isTokenAt g c and isOneOf
 -- Every child token of one of the kinds `ks`.
 @pub
 tokensOf : {k : Type} -> {auto e : PartialEq k} -> Vector k -> Syntax k -> Vector (Syntax k)
-tokensOf ks s = childrenWhere (\(g : Green k) (c : Int) -> isTokenAt g c and isOneOf ks (kindAt g c)) s
+tokensOf ks s =
+  childrenWhere (\(g : Green k) (c : Int) -> isTokenAt g c and isOneOf ks (kindAt g c)) s
 
 -- The child token of one of the kinds `ks` after the first `n` of them: the
 -- one a slot is, where `n` slots of the same kinds come before it.
@@ -83,7 +84,13 @@ nthTokenOf ks n s = V.get (tokensOf ks s) n
 
 -- Every child token of one of the kinds `ks` but the first `n`.
 @pub
-tokensOfFrom : {k : Type} -> {auto e : PartialEq k} -> Vector k -> Int -> Syntax k -> Vector (Syntax k)
+tokensOfFrom
+   : {k : Type}
+  -> {auto e : PartialEq k}
+  -> Vector k
+  -> Int
+  -> Syntax k
+  -> Vector (Syntax k)
 tokensOfFrom ks n s = V.drop (tokensOf ks s) n
 
 -- Every child `cast` takes but the first `n`.

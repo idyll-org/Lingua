@@ -24,14 +24,30 @@ aVersionIsReadWithOrWithoutItsV : () -> () ! Test
 aVersionIsReadWithOrWithoutItsV u =
   assertEq
     (V.map versionOf (vec #["1.2.3", "v1.2.3", "v1.2.3-rc1", "1.2.3+build7"]))
-    (vec #[Just (Version 1 2 3 ""), Just (Version 1 2 3 ""), Just (Version 1 2 3 "rc1"), Just (Version 1 2 3 "")])
+    (vec #[
+      Just (Version 1 2 3 ""),
+      Just (Version 1 2 3 ""),
+      Just (Version 1 2 3 "rc1"),
+      Just (Version 1 2 3 "")
+    ])
     "as Idyll's driver reads them"
 
 @test
 whatIsNotAReleaseIsNoVersion : () -> () ! Test
 whatIsNotAReleaseIsNoVersion u =
   assertEq
-    (V.filter (\(t : String) -> M.isJust (versionOf t)) (vec #["", "v", "1", "1.2", "1.2.3.4", "1.2.x", "v01.2.3", "1.2.-3", "release-1", "1.2.3-"]))
+    (V.filter (\(t : String) -> M.isJust (versionOf t)) (vec #[
+      "",
+      "v",
+      "1",
+      "1.2",
+      "1.2.3.4",
+      "1.2.x",
+      "v01.2.3",
+      "1.2.-3",
+      "release-1",
+      "1.2.3-"
+    ]))
     V.empty
     "none of them"
 
@@ -57,7 +73,18 @@ aRequirementTakesWhatDoesNotBreakIt u =
     q = M.withDefault (Req (v "9.9.9")) (reqOf "1.2.0")
     z = M.withDefault (Req (v "9.9.9")) (reqOf "0.3.1")
   in assertEq
-    (V.map (\(s : String) -> allows q (v s)) (vec #["1.2.0", "1.9.3", "1.1.9", "2.0.0", "1.3.0-rc1"]), V.map (\(s : String) -> allows z (v s)) (vec #["0.3.1", "0.3.9", "0.4.0", "0.3.0"]), reqOf "^1.2.0" == reqOf "1.2.0")
+    (V.map (\(s : String) -> allows q (v s)) (vec #[
+      "1.2.0",
+      "1.9.3",
+      "1.1.9",
+      "2.0.0",
+      "1.3.0-rc1"
+    ]), V.map (\(s : String) -> allows z (v s)) (vec #[
+      "0.3.1",
+      "0.3.9",
+      "0.4.0",
+      "0.3.0"
+    ]), reqOf "^1.2.0" == reqOf "1.2.0")
     (vec #[True, True, False, False, False], vec #[True, True, False, False], True)
     "below the next breaking release, pre-releases only if asked for"
 
@@ -75,12 +102,17 @@ theBestIsTheNewestThatFits u =
 aLockIsWrittenAsIdyllsDriverWritesItAndReadBack : () -> () ! Test
 aLockIsWrittenAsIdyllsDriverWritesItAndReadBack u =
   let
-    entries = vec #[Locked "text" "git+https://e.com/text?tag=v1" "bbb" "t2" "", Locked "json" "git+https://e.com/json?version=1.2.0" "aaa" "t1" "1.4.0"]
+    entries =
+      vec #[
+        Locked "text" "git+https://e.com/text?tag=v1" "bbb" "t2" "",
+        Locked "json" "git+https://e.com/json?version=1.2.0" "aaa" "t1" "1.4.0"
+      ]
     text = lockText "idyll" entries
-    _ = assertEq
-      text
-      "# Written by idyll. Commit this file: it is what makes a build on\n# another machine the build you tested. Change it with `idyll update`.\n\nversion = 1\n\n[[package]]\nname = \"json\"\nsource = \"git+https://e.com/json?version=1.2.0\"\nversion = \"1.4.0\"\nrev = \"aaa\"\ntree = \"t1\"\n\n[[package]]\nname = \"text\"\nsource = \"git+https://e.com/text?tag=v1\"\nrev = \"bbb\"\ntree = \"t2\"\n"
-      "sorted by name, the version before the commit, as lock.rs renders it"
+    _ =
+      assertEq
+        text
+        "# Written by idyll. Commit this file: it is what makes a build on\n# another machine the build you tested. Change it with `idyll update`.\n\nversion = 1\n\n[[package]]\nname = \"json\"\nsource = \"git+https://e.com/json?version=1.2.0\"\nversion = \"1.4.0\"\nrev = \"aaa\"\ntree = \"t1\"\n\n[[package]]\nname = \"text\"\nsource = \"git+https://e.com/text?tag=v1\"\nrev = \"bbb\"\ntree = \"t2\"\n"
+        "sorted by name, the version before the commit, as lock.rs renders it"
     _ = assertEq (lockOf text) (V.reverse entries) "and read back"
   in assertEq (lockOf "version = 99\n\n[[package]]\nname = \"json\"\nsource = \"s\"\nrev = \"r\"\n") V.empty "a lock from a later format is not guessed at"
 
@@ -100,7 +132,16 @@ isOk (Err _) = False
 aUrlThatWouldRunACommandIsRefused : () -> () ! Test
 aUrlThatWouldRunACommandIsRefused u =
   assertEq
-    (V.map (\(x : String) -> isOk (safeUrl x)) (vec #["https://e.com/r", "git@github.com:me/r.git", "/srv/r", "../r", "C:\\r", "-upload-pack=x", "ext::sh -c x", ""]))
+    (V.map (\(x : String) -> isOk (safeUrl x)) (vec #[
+      "https://e.com/r",
+      "git@github.com:me/r.git",
+      "/srv/r",
+      "../r",
+      "C:\\r",
+      "-upload-pack=x",
+      "ext::sh -c x",
+      ""
+    ]))
     (vec #[True, True, True, True, True, False, False, False])
     "the ordinary transports and paths, and nothing that is an option or a helper"
 
@@ -138,16 +179,15 @@ repoWith dir tags =
 @terminating
 committed : String -> List String -> () ! {Process, Fs}
 committed dir Nil = ()
-committed dir (t :: rest) = let
-  q = repoWithMore dir t
-in committed dir rest
+committed dir (t :: rest) = let q = repoWithMore dir t in committed dir rest
 
 repoWithMore : String -> String -> Result String String ! {Process, Fs}
 repoWithMore dir tag =
   let
     x = writeString (Path.join dir "lib.txt") tag
     y = gitIn dir ("add" :: "-A" :: Nil)
-    z = gitIn dir ("-c" :: "user.email=t@t" :: "-c" :: "user.name=t" :: "commit" :: "--quiet" :: "-m" :: tag :: Nil)
+    z =
+      gitIn dir ("-c" :: "user.email=t@t" :: "-c" :: "user.name=t" :: "commit" :: "--quiet" :: "-m" :: tag :: Nil)
   in gitIn dir ("tag" :: tag :: Nil)
 
 absolute : String -> String ! Process
@@ -173,18 +213,20 @@ aReleaseIsChosenFetchedAndLockedAndTheLockNeedsNoNetwork u =
     dep = Dep.Git "json" url (GitRef.Release (Req (v "1.0.0")))
     first = resolver cache lock False False False V.empty
     dir = resolve first base dep
-    _ = assertEq
-      (case dir of
-        Ok d -> Just (S.trim (readOr (Path.join d "lib.txt")))
-        Err _ -> Nothing)
-      (Just "v1.2.0")
-      "the newest release below 2.0, checked out"
+    _ =
+      assertEq
+        (case dir of
+          Ok d -> Just (S.trim (readOr (Path.join d "lib.txt")))
+          Err _ -> Nothing)
+        (Just "v1.2.0")
+        "the newest release below 2.0, checked out"
     s = settle first "test"
     entries = lockOf (readOr lock)
-    _ = assertEq
-      (V.map lockedTriple entries)
-      (vec #[("json", "git+${url}?version=1.0.0", "1.2.0")])
-      "locked: the requirement as asked, and the release it was"
+    _ =
+      assertEq
+        (V.map lockedTriple entries)
+        (vec #[("json", "git+${url}?version=1.0.0", "1.2.0")])
+        "locked: the requirement as asked, and the release it was"
     -- The repository goes: a build with the lock, offline, still has it.
     gone = removeDirAll repo
     offline = resolver cache lock True False False V.empty
@@ -216,7 +258,8 @@ aTagThatMovedIsRefusedAndALockedBuildChangesNothing u =
     -- empty cache builds from the lock.
     x = writeString (Path.join repo "lib.txt") "different"
     y = gitIn repo ("add" :: "-A" :: Nil)
-    z = gitIn repo ("-c" :: "user.email=t@t" :: "-c" :: "user.name=t" :: "commit" :: "--quiet" :: "-m" :: "moved" :: Nil)
+    z =
+      gitIn repo ("-c" :: "user.email=t@t" :: "-c" :: "user.name=t" :: "commit" :: "--quiet" :: "-m" :: "moved" :: Nil)
     q = gitIn repo ("tag" :: "-f" :: "v1.0.0" :: Nil)
     other = resolver (Path.join base "cache-b") lock False False False V.empty
     moved = resolve other base dep

@@ -43,11 +43,12 @@ done (x, t) = (x, V.fromArray (B.freeze t))
 
 -- `act`, its entries written into the buffer it is given.
 filling : {v a : Type} -> (body : () -> a ! {Table v | e}) -> ((t : Buf v) -> (a, Buf v) ! e) ! e
-filling body = handle body () with
-  return x -> \(t : Buf v) -> (x, t)
-  enter x k -> \(t : Buf v) -> k (B.len t) (B.push t x)
-  entry i k -> \(t : Buf v) -> k (B.get t i) t
-  revise p k -> \(t : Buf v) -> k () (revised t p)
+filling body =
+  handle body () with
+    return x -> \(t : Buf v) -> (x, t)
+    enter x k -> \(t : Buf v) -> k (B.len t) (B.push t x)
+    entry i k -> \(t : Buf v) -> k (B.get t i) t
+    revise p k -> \(t : Buf v) -> k () (revised t p)
 
 revised : {v : Type} -> Buf v -> (Int, v) -> Buf v
 revised t (i, y) = if i >= 0 and i < B.len t then B.put t i y else t

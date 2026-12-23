@@ -21,7 +21,10 @@ theGeneratedDatabaseWorksOutItsQueries u =
     _ = takeLog db
     _ = setSessionSource db 2 "defg"
     _ = assertEq (totalOf db) (Ok 7) "3 + 4"
-  in assertEq (takeLog db) (V.fromList #[SessionKey.Size 2, SessionKey.Total (V.fromList #[1, 2])]) "only what read the changed input"
+  in assertEq (takeLog db) (V.fromList #[
+    SessionKey.Size 2,
+    SessionKey.Total (V.fromList #[1, 2])
+  ]) "only what read the changed input"
 
 @test
 aPersistedAnswerIsReadBackRatherThanWorkedOut : () -> () ! {Test, Thread, Mut, Div, Fs}
@@ -38,7 +41,12 @@ aPersistedAnswerIsReadBackRatherThanWorkedOut u =
     _ = setSessionSource again 2 "de"
     _ = assertEq (loadSession again path) (Ok 1) "one answer kept"
     _ = assertEq (totalOf again) (Ok 5) "the same total"
-    _ = assertEq (takeLog again) V.empty "nothing worked out again: not the total, nor the sizes it read"
+    _ =
+      assertEq (takeLog again) V.empty "nothing worked out again: not the total, nor the sizes it read"
     _ = setSessionSource again 2 "defg"
     _ = assertEq (totalOf again) (Ok 7) "an input changed since"
-  in assertEq (takeLog again) (V.fromList #[SessionKey.Size 1, SessionKey.Size 2, SessionKey.Total (V.fromList #[1, 2])]) "and then what read it is worked out, with what it reads"
+  in assertEq (takeLog again) (V.fromList #[
+    SessionKey.Size 1,
+    SessionKey.Size 2,
+    SessionKey.Total (V.fromList #[1, 2])
+  ]) "and then what read it is worked out, with what it reads"

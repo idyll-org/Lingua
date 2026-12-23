@@ -62,9 +62,10 @@ line i =
 straight : String -> String
 straight src =
   case compile V.empty (parseMini src) of
-    (Just f, _, _) -> (case typed f of
-      Ok t -> typeName (programType t)
-      Err _ -> "?")
+    (Just f, _, _) ->
+      (case typed f of
+        Ok t -> typeName (programType t)
+        Err _ -> "?")
     _ -> "?"
 
 -- Each phase once per sample, three samples: a phase on a big program takes
@@ -91,12 +92,14 @@ shownError : (Int, String) -> String
 shownError (at, why) = "(${at}, ${why})"
 
 shownResult : Result Diagnostic String -> String
-shownResult r = case r of
-  Ok s -> "Ok \"${s}\""
-  Err d -> "Err ${message d}"
+shownResult r =
+  case r of
+    Ok s -> "Ok \"${s}\""
+    Err d -> "Err ${message d}"
 
 desugared : SurfaceProgram -> CoreProgram
-desugared surface = fst (fst (collect (\(u : ()) -> tabled (\(w : ()) -> desugar (resolved V.empty surface)))))
+desugared surface =
+  fst (fst (collect (\(u : ()) -> tabled (\(w : ()) -> desugar (resolved V.empty surface)))))
 
 phases : String -> Int -> SurfaceProgram -> () ! {Console, Time}
 phases src bytes surface =
@@ -108,16 +111,20 @@ phases src bytes surface =
     benchUnitsWith config "surface" bytes (\(u : ()) -> surfaceFromMini (fst (parseMini src))),
     benchUnitsWith config "resolve + desugar" bytes (\(u : ()) -> desugared surface),
     benchUnitsWith config "infer" bytes (\(u : ()) -> typed core),
-    benchUnitsWith config "run" bytes (\(u : ()) -> run core)])
+    benchUnitsWith config "run" bytes (\(u : ()) -> run core)
+  ])
 
 -- Files 1, 2, ... of `db` set to `srcs`.
 @terminating
-filledFrom : Vector String -> Int -> Db SessionKey SessionValue -> Db SessionKey SessionValue ! {Thread, Mut, Div}
-filledFrom srcs i db = case V.get srcs i of
-  Nothing -> db
-  Just s -> (let
-    w = setSessionSource db (i + 1) s
-  in filledFrom srcs (i + 1) db)
+filledFrom
+   : Vector String
+  -> Int
+  -> Db SessionKey SessionValue
+  -> Db SessionKey SessionValue ! {Thread, Mut, Div}
+filledFrom srcs i db =
+  case V.get srcs i of
+    Nothing -> db
+    Just s -> (let w = setSessionSource db (i + 1) s in filledFrom srcs (i + 1) db)
 
 typedAll : Db SessionKey SessionValue -> Vector Int -> Bool ! {Thread, Mut, Div}
 typedAll db ids = isOk (toResult (\(u : ()) -> sessionTypedEach db ids))
@@ -145,14 +152,21 @@ drivers files n =
     first = V.getOr "" srcs 0
   in report (V.fromList #[
     benchUnitsWith config "passes, in turn" bytes (\(v : ()) -> V.map straight srcs),
-    benchUnitsWith config "passes, threads" bytes (\(v : ()) -> Thread.parMap straight (V.toList srcs)),
-    benchUnitsWith config "batch, in turn" bytes (\(v : ()) -> typedAll (filledFrom srcs 0 (batchSession ())) ids),
-    benchUnitsWith config "batch, threads" bytes (\(v : ()) -> typedAll (parallelSession (filledFrom srcs 0 (batchSession ()))) ids),
-    benchUnitsWith config "batch, shared" bytes (\(v : ()) -> typedAll (sharedSession (filledFrom srcs 0 (batchSession ()))) ids),
-    benchUnitsWith config "queries, in turn" bytes (\(v : ()) -> typedAll (filledFrom srcs 0 (newSession ())) ids),
-    benchUnitsWith config "queries, threads" bytes (\(v : ()) -> typedAll (parallelSession (filledFrom srcs 0 (newSession ()))) ids),
+    benchUnitsWith config "passes, threads" bytes (\(v : ()) ->
+      Thread.parMap straight (V.toList srcs)),
+    benchUnitsWith config "batch, in turn" bytes (\(v : ()) ->
+      typedAll (filledFrom srcs 0 (batchSession ())) ids),
+    benchUnitsWith config "batch, threads" bytes (\(v : ()) ->
+      typedAll (parallelSession (filledFrom srcs 0 (batchSession ()))) ids),
+    benchUnitsWith config "batch, shared" bytes (\(v : ()) ->
+      typedAll (sharedSession (filledFrom srcs 0 (batchSession ()))) ids),
+    benchUnitsWith config "queries, in turn" bytes (\(v : ()) ->
+      typedAll (filledFrom srcs 0 (newSession ())) ids),
+    benchUnitsWith config "queries, threads" bytes (\(v : ()) ->
+      typedAll (parallelSession (filledFrom srcs 0 (newSession ()))) ids),
     benchUnitsWith config "queries, unchanged" bytes (\(v : ()) -> typedEach warm ids),
-    benchUnitsWith config "queries, 2 edits" bytes (\(v : ()) -> edited warm first ids)])
+    benchUnitsWith config "queries, 2 edits" bytes (\(v : ()) -> edited warm first ids)
+  ])
 
 edited : Db SessionKey SessionValue -> String -> Vector Int -> Bool ! {Thread, Mut, Div}
 edited warm first ids =

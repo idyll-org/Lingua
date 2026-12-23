@@ -47,20 +47,31 @@ use McpParam.*
 
 -- What a call holds: a setting -- its name and where, and its value -- or a
 -- tool: its name and where, what it does, its parameters and its handler.
-data McpItem = Setting (Pair String Loc) String | Tool (Pair String Loc) String (Vector McpParam) (Pair String Loc)
-
+data McpItem
+  = Setting (Pair String Loc) String
+  | Tool (Pair String Loc) String (Vector McpParam) (Pair String Loc)
 
 comma : {a : Type} -> Parser a -> Parser a
 comma p = thenSkip p (optional (punct ","))
 
 paramP : Parser McpParam
-paramP = comma (keep named (keep (optional (keyword "Maybe")) (skip (punct ":") (keep named (pure (\(n : (String, Loc)) (m : Maybe Loc) (t : (String, Loc)) -> McpParam n (M.isJust m) t))))))
+paramP =
+  comma (keep named (keep (optional (keyword "Maybe")) (skip (punct ":") (keep named (pure (\(n
+     : (String, Loc)) (m : Maybe Loc) (t : (String, Loc)) ->
+    McpParam n (M.isJust m) t))))))
 
 toolP : Parser McpItem
-toolP = keep ident (skip (punct "=") (keep (map (\(o : Maybe (Vector McpParam)) -> M.withDefault V.empty o) (optional (group Paren (many paramP)))) (keep str (keep named (skip (keyword "tool") (skip (punct "|") (pure (\(n : (String, Loc)) (about : String) (ps : Vector McpParam) (f : (String, Loc)) -> McpItem.Tool n about ps f))))))))
+toolP =
+  keep ident (skip (punct "=") (keep (map (\(o : Maybe (Vector McpParam)) ->
+    M.withDefault V.empty o) (optional (group Paren (many paramP)))) (keep str (keep named (skip (keyword "tool") (skip (punct "|") (pure (\(n
+     : (String, Loc)) (about : String) (ps : Vector McpParam) (f : (String, Loc)) ->
+    McpItem.Tool n about ps f))))))))
 
 settingP : Parser McpItem
-settingP = keep str (skip (punct "=") (keep named (skip (punct "|") (pure (\(n : (String, Loc)) (v : String) -> McpItem.Setting n v)))))
+settingP =
+  keep str (skip (punct "=") (keep named (skip (punct "|") (pure (\(n : (String, Loc)) (v
+     : String) ->
+    McpItem.Setting n v)))))
 
 str : Parser String
 str = map (\(s : (String, Loc)) -> fst s) stringLit
@@ -69,9 +80,19 @@ str = map (\(s : (String, Loc)) -> fst s) stringLit
 -- handlers need (the bytes of `{ … }` after a `!`), and the settings and
 -- tools.
 mcpCall : Parser (Bool, String, String, String, Maybe (Int, Int), Vector McpItem)
-mcpCall = keep (many (alt (try toolP) settingP)) (keep (optional (skipThen (punct "!") (group Brace (runUntil (\(t : TokenTree) -> False))))) (keep named (skip (keyword "for") (keep str (keep named (keep (optional (keyword "pub")) (pure callOf)))))))
+mcpCall =
+  keep (many (alt (try toolP) settingP)) (keep (optional (skipThen (punct "!") (group Brace (runUntil (\(t
+     : TokenTree) ->
+    False))))) (keep named (skip (keyword "for") (keep str (keep named (keep (optional (keyword "pub")) (pure callOf)))))))
 
-callOf : (pub : [] Maybe Loc) -> (name : [] (String, Loc)) -> (lang : [] String) -> (db : [] (String, Loc)) -> (more : [] Maybe (Int, Int)) -> (items : [] Vector McpItem) -> (Bool, String, String, String, Maybe (Int, Int), Vector McpItem)
+callOf
+   : (pub : [] Maybe Loc)
+  -> (name : [] (String, Loc))
+  -> (lang : [] String)
+  -> (db : [] (String, Loc))
+  -> (more : [] Maybe (Int, Int))
+  -> (items : [] Vector McpItem)
+  -> (Bool, String, String, String, Maybe (Int, Int), Vector McpItem)
 callOf pub name lang db more items = (M.isJust pub, fst name, lang, fst db, more, items)
 
 -- The settings a server may have.
@@ -90,35 +111,46 @@ mcp : List MacroP.TokenTree -> List MacroP.TokenTree ! Expand
 mcp call =
   case parseTokens mcpCall (fromMacro call) of
     Err (at, why) -> failAtByte at why
-    Ok (pub, name, lang, db, more, items) -> case mcpProblems items of
-      Just (Lingua.Decl.Loc.Nowhere, why) -> MacroP.fail why
-      Just (at, why) -> failAtByte (startOf at) why
-      Nothing -> templates (holesOf call more items) (mcpCode (if pub then "@pub\n" else "") name lang db (M.isJust more) items)
+    Ok (pub, name, lang, db, more, items) ->
+      case mcpProblems items of
+        Just (Lingua.Decl.Loc.Nowhere, why) -> MacroP.fail why
+        Just (at, why) -> failAtByte (startOf at) why
+        Nothing ->
+          templates (holesOf call more items) (mcpCode (if pub
+            then "@pub\n"
+            else "") name lang db (M.isJust more) items)
 
 settingsOf : Vector McpItem -> Vector ((String, Loc), String)
-settingsOf items = V.concatMap (\(i : McpItem) -> case i of
-  McpItem.Setting n v -> V.singleton (n, v)
-  _ -> V.empty) items
+settingsOf items =
+  V.concatMap (\(i : McpItem) ->
+    case i of
+      McpItem.Setting n v -> V.singleton (n, v)
+      _ -> V.empty) items
 
 toolsOf : Vector McpItem -> Vector McpItem
-toolsOf items = V.filter (\(i : McpItem) -> case i of
-  McpItem.Tool _ _ _ _ -> True
-  _ -> False) items
+toolsOf items =
+  V.filter (\(i : McpItem) ->
+    case i of
+      McpItem.Tool _ _ _ _ -> True
+      _ -> False) items
 
 toolNameOf : McpItem -> String
-toolNameOf i = case i of
-  McpItem.Tool n _ _ _ -> fst n
-  McpItem.Setting n _ -> fst n
+toolNameOf i =
+  case i of
+    McpItem.Tool n _ _ _ -> fst n
+    McpItem.Setting n _ -> fst n
 
 toolAt : McpItem -> Loc
-toolAt i = case i of
-  McpItem.Tool n _ _ _ -> snd n
-  McpItem.Setting n _ -> snd n
+toolAt i =
+  case i of
+    McpItem.Tool n _ _ _ -> snd n
+    McpItem.Setting n _ -> snd n
 
 paramsOf : McpItem -> Vector McpParam
-paramsOf i = case i of
-  McpItem.Tool _ _ ps _ -> ps
-  _ -> V.empty
+paramsOf i =
+  case i of
+    McpItem.Tool _ _ ps _ -> ps
+    _ -> V.empty
 
 -- A setting there is none of, a parameter of a type a schema has no name
 -- for, two tools of one name, or no tool at all.
@@ -126,47 +158,76 @@ mcpProblems : Vector McpItem -> Maybe (Loc, String)
 mcpProblems items =
   let
     tools = toolsOf items
-    badSetting = V.find (\(s : ((String, Loc), String)) -> not (V.any (\(n : String) -> n == fst (fst s)) settings)) (settingsOf items)
-    badType = V.concatMap (\(t : McpItem) -> V.concatMap (\(p : McpParam) -> case p of
-      McpParam _ _ ty -> if V.any (\(x : (String, String)) -> fst x == fst ty) types then V.empty else V.singleton ty) (paramsOf t)) tools
-    twice = V.find (\(i : Int) -> V.any (\(j : Int) -> j < i and M.map toolNameOf (V.get tools j) == M.map toolNameOf (V.get tools i)) (V.range 0 (V.len tools))) (V.range 0 (V.len tools))
+    badSetting =
+      V.find (\(s : ((String, Loc), String)) ->
+        not (V.any (\(n : String) -> n == fst (fst s)) settings)) (settingsOf items)
+    badType =
+      V.concatMap (\(t : McpItem) ->
+        V.concatMap (\(p : McpParam) ->
+          case p of
+            McpParam _ _ ty ->
+              if V.any (\(x : (String, String)) -> fst x == fst ty) types
+                then V.empty
+                else V.singleton ty) (paramsOf t)) tools
+    twice =
+      V.find (\(i : Int) ->
+        V.any (\(j : Int) ->
+          j < i and M.map toolNameOf (V.get tools j) == M.map toolNameOf (V.get tools i)) (V.range 0 (V.len tools))) (V.range 0 (V.len tools))
   in case badSetting of
-    Just s -> Just (snd (fst s), "a server has no setting `${fst (fst s)}`: they are `instructions` and `version`, and `tool name \"what it does\" (params) = handler`")
-    Nothing -> case V.get badType 0 of
-      Just ty -> Just (snd ty, "a tool's parameter is a `String`, an `Int` or a `Bool`, or `Maybe` one of them -- not `${fst ty}`")
-      Nothing -> case M.andThen (\(i : Int) -> V.get tools i) twice of
-        Just t -> Just (toolAt t, "two tools are called `${toolNameOf t}`")
-        Nothing -> if V.isEmpty tools then Just (Lingua.Decl.Loc.Nowhere, "a server needs a tool: `| tool name \"what it does\" (params) = handler`") else Nothing
+    Just s ->
+      Just (snd (fst s), "a server has no setting `${fst (fst s)}`: they are `instructions` and `version`, and `tool name \"what it does\" (params) = handler`")
+    Nothing ->
+      case V.get badType 0 of
+        Just ty ->
+          Just (snd ty, "a tool's parameter is a `String`, an `Int` or a `Bool`, or `Maybe` one of them -- not `${fst ty}`")
+        Nothing ->
+          case M.andThen (\(i : Int) -> V.get tools i) twice of
+            Just t -> Just (toolAt t, "two tools are called `${toolNameOf t}`")
+            Nothing ->
+              if V.isEmpty tools
+                then Just (Lingua.Decl.Loc.Nowhere, "a server needs a tool: `| tool name \"what it does\" (params) = handler`")
+                else Nothing
 
 -- --- writing -----------------------------------------------------------------
 
 -- The handlers, each the name the caller wrote, where they wrote it (`h0`,
 -- `h1`, …), and what more they need (`more`).
-holesOf : List MacroP.TokenTree -> Maybe (Int, Int) -> Vector McpItem -> List (String, List MacroP.TokenTree)
+holesOf
+   : List MacroP.TokenTree
+  -> Maybe (Int, Int)
+  -> Vector McpItem
+  -> List (String, List MacroP.TokenTree)
 holesOf call more items =
   let
     tools = toolsOf items
-    handlers = V.toList (V.map (\(i : Int) -> ("h${i}", handlerOf (V.get tools i))) (V.range 0 (V.len tools)))
+    handlers =
+      V.toList (V.map (\(i : Int) ->
+        ("h${i}", handlerOf (V.get tools i))) (V.range 0 (V.len tools)))
   in ("more", case more of
     Just range -> MacroP.punct "," :: cut call range
     Nothing -> Nil) :: handlers
 
 handlerOf : Maybe McpItem -> List MacroP.TokenTree
-handlerOf t = case t of
-  Just (McpItem.Tool _ _ _ f) -> Std.Macro.TokenTree.Word (fst f) (macroLoc (snd f)) :: Nil
-  _ -> Nil
+handlerOf t =
+  case t of
+    Just (McpItem.Tool _ _ _ f) -> Std.Macro.TokenTree.Word (fst f) (macroLoc (snd f)) :: Nil
+    _ -> Nil
 
 quoted : String -> String
 quoted s = "\"${s}\""
 
 readerOf : McpParam -> String
-readerOf (McpParam _ optional ty) = if optional then "maybe${fst ty}Arg" else "${S.toLower (fst ty)}Arg"
+readerOf (McpParam _ optional ty) =
+  if optional then "maybe${fst ty}Arg" else "${S.toLower (fst ty)}Arg"
 
 argType : McpParam -> String
 argType (McpParam _ optional ty) = if optional then "(Maybe ${fst ty})" else fst ty
 
 schemaTy : McpParam -> String
-schemaTy (McpParam _ _ ty) = M.withDefault "string" (M.map (\(x : (String, String)) -> snd x) (V.find (\(x : (String, String)) -> fst x == fst ty) types))
+schemaTy (McpParam _ _ ty) =
+  M.withDefault "string" (M.map (\(x : (String, String)) -> snd x) (V.find (\(x
+     : (String, String)) ->
+    fst x == fst ty) types))
 
 paramName : McpParam -> String
 paramName (McpParam n _ _) = fst n
@@ -174,32 +235,46 @@ paramName (McpParam n _ _) = fst n
 -- A tool's handler given the arguments read in turn.
 @terminating
 chain : Vector McpParam -> Int -> Int -> String
-chain ps t i = case V.get ps i of
-  Nothing -> "Lingua.Mcp.doneBy (\\(lingua_u : ()) -> $h${showInt t} lingua_db${S.concatAll (V.toList (V.map (\(j : Int) -> " lingua_a${showInt j}") (V.range 0 (V.len ps))))})"
-  Just p -> "Lingua.Mcp.andArg (Lingua.Mcp.${readerOf p} lingua_args ${quoted (paramName p)}) (\\(lingua_a${showInt i} : ${argType p}) -> ${chain ps t (i + 1)})"
+chain ps t i =
+  case V.get ps i of
+    Nothing ->
+      "Lingua.Mcp.doneBy (\\(lingua_u : ()) -> $h${showInt t} lingua_db${S.concatAll (V.toList (V.map (\(j : Int) -> " lingua_a${showInt j}") (V.range 0 (V.len ps))))})"
+    Just p ->
+      "Lingua.Mcp.andArg (Lingua.Mcp.${readerOf p} lingua_args ${quoted (paramName p)}) (\\(lingua_a${showInt i} : ${argType p}) -> ${chain ps t (i + 1)})"
 
 paramCode : McpParam -> String
-paramCode p = case p of
-  McpParam n optional _ -> "Lingua.Mcp.param ${quoted (fst n)} ${quoted (schemaTy p)} ${if optional then "False" else "True"}"
+paramCode p =
+  case p of
+    McpParam n optional _ ->
+      "Lingua.Mcp.param ${quoted (fst n)} ${quoted (schemaTy p)} ${if optional then "False" else "True"}"
 
 aboutOf : McpItem -> String
-aboutOf i = case i of
-  McpItem.Tool _ a _ _ -> a
-  _ -> ""
+aboutOf i =
+  case i of
+    McpItem.Tool _ a _ _ -> a
+    _ -> ""
 
 mcpCode : String -> String -> String -> String -> Bool -> Vector McpItem -> List Piece
 mcpCode pub name lang db more items =
   let
     tools = toolsOf items
     ss = settingsOf items
-    get = \(k : String) (d : String) -> M.withDefault d (M.map (\(s : ((String, Loc), String)) -> snd s) (V.find (\(s : ((String, Loc), String)) -> fst (fst s) == k) ss))
+    get =
+      \(k : String) (d : String) ->
+        M.withDefault d (M.map (\(s : ((String, Loc), String)) -> snd s) (V.find (\(s
+           : ((String, Loc), String)) ->
+          fst (fst s) == k) ss))
     about = "${quoted lang} ${quoted (get "version" "0.1.0")} ${quoted (get "instructions" "")}"
     dbTy = "Lingua.Query.Db ${db}Key ${db}Value"
     each = V.range 0 (V.len tools)
-    handlers = V.map (\(i : Int) -> Text "lingua_mcp${name}Tool${showInt i} : ${dbTy} -> Std.Json.Json -> Result String Std.Json.Json ! ${name}Effects\nlingua_mcp${name}Tool${showInt i} lingua_db lingua_args = ${chain (paramsOf (V.getOr (McpItem.Setting ("", Lingua.Decl.Loc.Nowhere) "") tools i)) i 0}") each
-    toolList = S.join ", " (V.toList (V.map (\(i : Int) -> (let
-      t = V.getOr (McpItem.Setting ("", Lingua.Decl.Loc.Nowhere) "") tools i
-    in "Lingua.Mcp.tool ${quoted (toolNameOf t)} ${quoted (aboutOf t)} (Std.Collections.Vector.fromList #[${S.join ", " (V.toList (V.map paramCode (paramsOf t)))}]) lingua_mcp${name}Tool${showInt i}")) each))
+    handlers =
+      V.map (\(i : Int) ->
+        Text "lingua_mcp${name}Tool${showInt i} : ${dbTy} -> Std.Json.Json -> Result String Std.Json.Json ! ${name}Effects\nlingua_mcp${name}Tool${showInt i} lingua_db lingua_args = ${chain (paramsOf (V.getOr (McpItem.Setting ("", Lingua.Decl.Loc.Nowhere) "") tools i)) i 0}") each
+    toolList =
+      S.join ", " (V.toList (V.map (\(i : Int) ->
+        (let
+          t = V.getOr (McpItem.Setting ("", Lingua.Decl.Loc.Nowhere) "") tools i
+        in "Lingua.Mcp.tool ${quoted (toolNameOf t)} ${quoted (aboutOf t)} (Std.Collections.Vector.fromList #[${S.join ", " (V.toList (V.map paramCode (paramsOf t)))}]) lingua_mcp${name}Tool${showInt i}")) each))
   in V.toList (V.concat (V.fromList #[
     V.singleton (Text "${pub}effect ${name}Effects = {Thread, Mut, Div $more}\n${pub}effect ${name}Serving = {Console, Thread, Mut, Div $more}"),
     handlers,

@@ -51,9 +51,10 @@ database! {
 }
 
 okType : Result (Vector Diagnostic) Ty -> Maybe Ty
-okType r = case r of
-  Ok t -> Just t
-  Err _ -> Nothing
+okType r =
+  case r of
+    Ok t -> Just t
+    Err _ -> Nothing
 
 bindersOf : (Maybe CoreProgram, Vector Binder, Vector Diagnostic) -> Vector Binder
 bindersOf (_, bs, _) = bs
@@ -63,7 +64,10 @@ bindersOf (_, bs, _) = bs
 -- errors, each at its token, or what the passes reported. A program with
 -- errors in it goes no further.
 @pub
-compile : Vector String -> (Green Mini, Vector (Int, String)) -> (Maybe CoreProgram, Vector Binder, Vector Diagnostic)
+compile
+   : Vector String
+  -> (Green Mini, Vector (Int, String))
+  -> (Maybe CoreProgram, Vector Binder, Vector Diagnostic)
 compile imports (g, errs) =
   if V.isEmpty errs
     then (case surfaceFromMini g of
@@ -71,52 +75,70 @@ compile imports (g, errs) =
       Nothing -> (Nothing, V.empty, V.empty))
     else (Nothing, V.empty, parseErrors g errs)
 
-compiled : ((CoreProgram, Vector Binder), Vector Diagnostic) -> (Maybe CoreProgram, Vector Binder, Vector Diagnostic)
+compiled
+   : ((CoreProgram, Vector Binder), Vector Diagnostic)
+  -> (Maybe CoreProgram, Vector Binder, Vector Diagnostic)
 compiled ((p, bs), ds) = (if V.isEmpty ds then Just p else Nothing, bs, ds)
 
 -- A file's type, with what the units it depends on export in scope.
-linkedOf : Vector (String, Ty) -> (Green Mini, Vector (Int, String)) -> Result (Vector Diagnostic) Ty
+linkedOf
+   : Vector (String, Ty)
+  -> (Green Mini, Vector (Int, String))
+  -> Result (Vector Diagnostic) Ty
 linkedOf imports parsed =
   case compile (V.map (\(i : (String, Ty)) -> fst i) imports) parsed of
-    (Just f, _, _) -> (case typedIn (V.map (\(i : (String, Ty)) -> snd i) imports) f of
-      Ok t -> Ok (programType t)
-      Err d -> Err (V.singleton d))
+    (Just f, _, _) ->
+      (case typedIn (V.map (\(i : (String, Ty)) -> snd i) imports) f of
+        Ok t -> Ok (programType t)
+        Err d -> Err (V.singleton d))
     (Nothing, _, ds) -> Err ds
 
-elaboratedOf : (Maybe CoreProgram, Vector Binder, Vector Diagnostic) -> Result (Vector Diagnostic) TypedProgram
-elaboratedOf p = case p of
-  (Just f, _, _) -> (case typed f of
-    Ok t -> Ok t
-    Err d -> Err (V.singleton d))
-  (Nothing, _, ds) -> Err ds
+elaboratedOf
+   : (Maybe CoreProgram, Vector Binder, Vector Diagnostic)
+  -> Result (Vector Diagnostic) TypedProgram
+elaboratedOf p =
+  case p of
+    (Just f, _, _) ->
+      (case typed f of
+        Ok t -> Ok t
+        Err d -> Err (V.singleton d))
+    (Nothing, _, ds) -> Err ds
 
 -- The program's type, read off its elaboration: a change that moves nothing
 -- but where things are -- a comment -- stops here.
 typeNameOf : Result (Vector Diagnostic) TypedProgram -> Result (Vector Diagnostic) String
-typeNameOf e = case e of
-  Ok t -> Ok (typeName (programType t))
-  Err ds -> Err ds
+typeNameOf e =
+  case e of
+    Ok t -> Ok (typeName (programType t))
+    Err ds -> Err ds
 
 -- The value and its type, or everything that went wrong on the way.
-resultOf : Result (Vector Diagnostic) String -> (Maybe CoreProgram, Vector Binder, Vector Diagnostic) -> Result (Vector Diagnostic) String
-resultOf typed p = case (typed, p) of
-  (Err ds, _) -> Err ds
-  (Ok ty, (Just f, _, _)) -> (case run f of
-    Ok v -> Ok "${v} : ${ty}"
-    Err d -> Err (V.singleton d))
-  (Ok _, (Nothing, _, ds)) -> Err ds
+resultOf
+   : Result (Vector Diagnostic) String
+  -> (Maybe CoreProgram, Vector Binder, Vector Diagnostic)
+  -> Result (Vector Diagnostic) String
+resultOf typed p =
+  case (typed, p) of
+    (Err ds, _) -> Err ds
+    (Ok ty, (Just f, _, _)) ->
+      (case run f of
+        Ok v -> Ok "${v} : ${ty}"
+        Err d -> Err (V.singleton d))
+    (Ok _, (Nothing, _, ds)) -> Err ds
 
 -- What MiniML's REPL prints for a program: its value and type, or its
 -- diagnostics drawn against its text.
 shownOf : String -> Result (Vector Diagnostic) String -> String
-shownOf text r = case r of
-  Ok out -> out
-  Err ds -> renderAll "input.ml" text ds
+shownOf text r =
+  case r of
+    Ok out -> out
+    Err ds -> renderAll "input.ml" text ds
 
 signature : Result (Vector Diagnostic) String -> String
-signature t = case t of
-  Ok ty -> ty
-  Err _ -> "?"
+signature t =
+  case t of
+    Ok ty -> ty
+    Err _ -> "?"
 
 -- One program through the whole compiler: what MiniML's REPL prints for a line.
 @pub
@@ -139,9 +161,10 @@ messages ds = S.join "; " (V.toList (V.map message ds))
 typeOfSource : String -> Result String String
 typeOfSource src =
   case compile V.empty (parseMini src) of
-    (Just f, _, _) -> (case typeOf f of
-      Ok t -> Ok t
-      Err d -> Err (message d))
+    (Just f, _, _) ->
+      (case typeOf f of
+        Ok t -> Ok t
+        Err d -> Err (message d))
     (Nothing, _, ds) -> Err (messages ds)
 
 -- A program's value, or the message of the first thing wrong with it.
@@ -149,11 +172,13 @@ typeOfSource src =
 runSource : String -> Result String String
 runSource src =
   case compile V.empty (parseMini src) of
-    (Just f, _, _) -> (case typeOf f of
-      Ok _ -> (case run f of
-        Ok v -> Ok v
+    (Just f, _, _) ->
+      (case typeOf f of
+        Ok _ ->
+          (case run f of
+            Ok v -> Ok v
+            Err d -> Err (message d))
         Err d -> Err (message d))
-      Err d -> Err (message d))
     (Nothing, _, ds) -> Err (messages ds)
 
 -- Each expression of a program with its type, outermost first.
@@ -161,9 +186,10 @@ runSource src =
 annotatedSource : String -> Vector String
 annotatedSource src =
   case compile V.empty (parseMini src) of
-    (Just f, _, _) -> (case typed f of
-      Ok t -> annotated src t
-      Err d -> V.singleton (message d))
+    (Just f, _, _) ->
+      (case typed f of
+        Ok t -> annotated src t
+        Err d -> V.singleton (message d))
     (Nothing, _, ds) -> V.map message ds
 
 -- --- tests: the queries ------------------------------------------------------
@@ -171,10 +197,14 @@ annotatedSource src =
 vec : {a : Type} -> List a -> Vector a
 vec xs = V.fromList xs
 
-signaturesOf : Db SessionKey SessionValue -> Result (QueryError SessionKey) (Vector String) ! {Thread, Mut, Div}
+signaturesOf
+   : Db SessionKey SessionValue
+  -> Result (QueryError SessionKey) (Vector String) ! {Thread, Mut, Div}
 signaturesOf db = toResult (\(u : ()) -> sessionSignatures db (vec #[1, 2]))
 
-resultOf2 : Db SessionKey SessionValue -> Result (QueryError SessionKey) (Result (Vector Diagnostic) String) ! {Thread, Mut, Div}
+resultOf2
+   : Db SessionKey SessionValue
+  -> Result (QueryError SessionKey) (Result (Vector Diagnostic) String) ! {Thread, Mut, Div}
 resultOf2 db = toResult (\(u : ()) -> sessionResult db 2)
 
 twoFiles : () -> Db SessionKey SessionValue ! {Thread, Mut, Div}
@@ -206,7 +236,13 @@ anEditReCompilesOnlyItsFile u =
     _ = assertEq (resultOf2 db) (Ok (Ok "720 : Int")) "the new answer"
   in assertEq
     (Q.takeLog db)
-    (vec #[SessionKey.Parsed 2, SessionKey.Program 2, SessionKey.Elaborated 2, SessionKey.Typed 2, SessionKey.Result 2])
+    (vec #[
+      SessionKey.Parsed 2,
+      SessionKey.Program 2,
+      SessionKey.Elaborated 2,
+      SessionKey.Typed 2,
+      SessionKey.Result 2
+    ])
     "file 1 untouched, and its type too"
 
 -- The comment is in the tree and inside the file's `meta`, so both are

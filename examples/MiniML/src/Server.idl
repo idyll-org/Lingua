@@ -42,22 +42,34 @@ lsp! {
 }
 
 -- A query's answer, or `fallback` if it has none: an input never set.
-answered : {a : Type} -> a -> (() -> a ! {Thread, Mut, Div, Exn (QueryError SessionKey)}) -> a ! {Thread, Mut, Div}
-answered fallback act = case toResult act of
-  Ok x -> x
-  Err _ -> fallback
+answered
+   : {a : Type}
+  -> a
+  -> (() -> a ! {Thread, Mut, Div, Exn (QueryError SessionKey)})
+  -> a ! {Thread, Mut, Div}
+answered fallback act =
+  case toResult act of
+    Ok x -> x
+    Err _ -> fallback
 
 -- What MiniML's server answers itself: a request of its own, for what the
 -- program in a file is, and where the file is; and one of the protocol's
 -- that Lingua has no feature for -- a hint after the program, saying the
 -- same.
 serverRequests : Vector (String, Db SessionKey SessionValue -> Asked -> Json ! ServerEffects)
-serverRequests = V.fromList #[("miniml/type", typeAsked), ("miniml/place", placeIn), ("textDocument/inlayHint", hintsOf)]
+serverRequests =
+  V.fromList #[
+    ("miniml/type", typeAsked),
+    ("miniml/place", placeIn),
+    ("textDocument/inlayHint", hintsOf)
+  ]
 
 typeIn : Db SessionKey SessionValue -> Int -> String ! {Thread, Mut, Div}
-typeIn db file = answered "" (\(u : ()) -> case sessionTyped db file of
-  Ok t -> t
-  Err _ -> "")
+typeIn db file =
+  answered "" (\(u : ()) ->
+    case sessionTyped db file of
+      Ok t -> t
+      Err _ -> "")
 
 typeAsked : (db : [] Db SessionKey SessionValue) -> (a : [] Asked) -> Json ! ServerEffects
 typeAsked db a = J.jString (typeIn db (askedFile a))
@@ -71,10 +83,17 @@ hintsOf db a =
     t = typeIn db (askedFile a)
   in if S.isEmpty t
     then J.jArray V.empty
-    else J.jArray (V.singleton (J.jObject (V.fromList #[("position", positionIn a (S.byteLength (S.trimEnd (askedText a)))), ("label", J.jString ": ${t}"), ("paddingLeft", J.jBool True)])))
+    else J.jArray (V.singleton (J.jObject (V.fromList #[
+      ("position", positionIn a (S.byteLength (S.trimEnd (askedText a)))),
+      ("label", J.jString ": ${t}"),
+      ("paddingLeft", J.jBool True)
+    ])))
 
 -- What MiniML's server will not do: make a name what no name can be.
-refusalOf : (db : [] Db SessionKey SessionValue) -> (a : [] Asked) -> Maybe (Int, String) ! ServerEffects
+refusalOf
+   : (db : [] Db SessionKey SessionValue)
+  -> (a : [] Asked)
+  -> Maybe (Int, String) ! ServerEffects
 refusalOf db a =
   if askedMethod a != "textDocument/rename"
     then Nothing
@@ -83,9 +102,10 @@ refusalOf db a =
     in if isName name then Nothing else Just (requestFailed, "`${name}` is not a name"))
 
 isName : String -> Bool
-isName s = case S.chars s of
-  c :: rest -> (C.isLower c or c == '_') and V.all isNameChar (V.fromList rest)
-  Nil -> False
+isName s =
+  case S.chars s of
+    c :: rest -> (C.isLower c or c == '_') and V.all isNameChar (V.fromList rest)
+    Nil -> False
 
 isNameChar : Char -> Bool
 isNameChar c = C.isAlphaNum c or c == '_' or c == '\''
@@ -105,36 +125,65 @@ placed db a =
 
 -- Where a file the editor opened is on the disk: what a language whose
 -- files are checked with their package's would read the rest of it from.
-placeOf : (db : [] Db SessionKey SessionValue) -> (file : [] Int) -> (uri : [] String) -> () ! ServerEffects
+placeOf
+   : (db : [] Db SessionKey SessionValue)
+  -> (file : [] Int)
+  -> (uri : [] String)
+  -> () ! ServerEffects
 placeOf db file uri = setSessionPlace db file (pathOf uri)
 
 -- The binder the editor is on and every use of it (`Editor`).
-referencesAt : (db : [] Db SessionKey SessionValue) -> (file : [] Int) -> (at : [] Int) -> Vector (Int, Meta) ! ServerEffects
+referencesAt
+   : (db : [] Db SessionKey SessionValue)
+  -> (file : [] Int)
+  -> (at : [] Int)
+  -> Vector (Int, Meta) ! ServerEffects
 referencesAt db file at = E.referencesAt db file at
 
 treeOf : (db : [] Db SessionKey SessionValue) -> (file : [] Int) -> Green Mini ! ServerEffects
 treeOf db file = E.treeOf db file
 
 -- The rest of what the server answers is `Editor`'s, over the session.
-diagnosticsOf : (db : [] Db SessionKey SessionValue) -> (file : [] Int) -> Vector Diagnostic ! ServerEffects
+diagnosticsOf
+   : (db : [] Db SessionKey SessionValue)
+  -> (file : [] Int)
+  -> Vector Diagnostic ! ServerEffects
 diagnosticsOf db file = E.diagnosticsOf db file
 
-hoverAt : (db : [] Db SessionKey SessionValue) -> (file : [] Int) -> (at : [] Int) -> Maybe (Meta, String) ! ServerEffects
+hoverAt
+   : (db : [] Db SessionKey SessionValue)
+  -> (file : [] Int)
+  -> (at : [] Int)
+  -> Maybe (Meta, String) ! ServerEffects
 hoverAt db file at = E.hoverAt db file at
 
-definitionAt : (db : [] Db SessionKey SessionValue) -> (file : [] Int) -> (at : [] Int) -> Vector (Int, Meta) ! ServerEffects
+definitionAt
+   : (db : [] Db SessionKey SessionValue)
+  -> (file : [] Int)
+  -> (at : [] Int)
+  -> Vector (Int, Meta) ! ServerEffects
 definitionAt db file at = E.definitionAt db file at
 
-completionAt : (db : [] Db SessionKey SessionValue) -> (file : [] Int) -> (at : [] Int) -> Vector (String, String) ! ServerEffects
+completionAt
+   : (db : [] Db SessionKey SessionValue)
+  -> (file : [] Int)
+  -> (at : [] Int)
+  -> Vector (String, String) ! ServerEffects
 completionAt db file at = E.completionAt db file at
 
-symbolsOf : (db : [] Db SessionKey SessionValue) -> (file : [] Int) -> Vector (String, String, Meta) ! ServerEffects
+symbolsOf
+   : (db : [] Db SessionKey SessionValue)
+  -> (file : [] Int)
+  -> Vector (String, String, Meta) ! ServerEffects
 symbolsOf db file = E.symbolsOf db file
 
 formattedOf : (db : [] Db SessionKey SessionValue) -> (file : [] Int) -> String ! ServerEffects
 formattedOf db file = E.formattedOf db file
 
-resolvedOf : (db : [] Db SessionKey SessionValue) -> (file : [] Int) -> Vector (Int, String) ! ServerEffects
+resolvedOf
+   : (db : [] Db SessionKey SessionValue)
+  -> (file : [] Int)
+  -> Vector (Int, String) ! ServerEffects
 resolvedOf db file = E.resolvedOf db file
 
 -- --- tests: the server, told what an editor would tell it ---------------------
@@ -143,10 +192,17 @@ message : List (String, Json) -> Json
 message fields = J.jObject (V.fromList (("jsonrpc", J.jString "2.0") :: fields))
 
 inFile : String -> Json
-inFile uri = J.jObject (V.fromList #[("textDocument", J.jObject (V.fromList #[("uri", J.jString uri)]))])
+inFile uri =
+  J.jObject (V.fromList #[("textDocument", J.jObject (V.fromList #[("uri", J.jString uri)]))])
 
 opening : String -> String -> Json
-opening uri text = message #[("method", J.jString "textDocument/didOpen"), ("params", J.jObject (V.fromList #[("textDocument", J.jObject (V.fromList #[("uri", J.jString uri), ("text", J.jString text)]))]))]
+opening uri text =
+  message #[
+    ("method", J.jString "textDocument/didOpen"),
+    ("params", J.jObject (V.fromList #[
+      ("textDocument", J.jObject (V.fromList #[("uri", J.jString uri), ("text", J.jString text)]))
+    ]))
+  ]
 
 resultAt : Vector Json -> Int -> Maybe Json
 resultAt said i = M.andThen (J.get "result") (V.get said i)
@@ -155,39 +211,91 @@ resultAt said i = M.andThen (J.get "result") (V.get said i)
 theServerAnswersARequestOfMiniMLsOwn : () -> () ! {Test, Thread, Mut, Div}
 theServerAnswersARequestOfMiniMLsOwn u =
   let
-    said = told (V.fromList #[opening "file:///a.ml" "1 + 2\n", request 1 "miniml/type" (inFile "file:///a.ml")]) serveServerInTurn
+    said =
+      told (V.fromList #[
+        opening "file:///a.ml" "1 + 2\n",
+        request 1 "miniml/type" (inFile "file:///a.ml")
+      ]) serveServerInTurn
   in assertEq (resultAt said 1) (Just (J.jString "Int")) "what the program is, from the session an edit set the text of"
 
 @test
 theServerAnswersAMethodLinguaHasNoFeatureFor : () -> () ! {Test, Thread, Mut, Div}
 theServerAnswersAMethodLinguaHasNoFeatureFor u =
   let
-    said = told (V.fromList #[request 1 "initialize" (J.jObject V.empty), opening "file:///a.ml" "1 + 2\n", request 2 "textDocument/inlayHint" (inFile "file:///a.ml")]) serveServerInTurn
-    a = assertEq (M.andThen (J.path (V.fromList #["result", "capabilities", "inlayHintProvider"])) (V.get said 0)) (Just (J.jBool True)) "it says it gives hints, having been given what answers them"
-  in assertEq (resultAt said 2) (Just (J.jArray (V.singleton (J.jObject (V.fromList #[("position", J.jObject (V.fromList #[("line", J.jInt 0), ("character", J.jInt 5)])), ("label", J.jString ": Int"), ("paddingLeft", J.jBool True)]))))) "a hint where the program ends, saying what it is"
+    said =
+      told (V.fromList #[
+        request 1 "initialize" (J.jObject V.empty),
+        opening "file:///a.ml" "1 + 2\n",
+        request 2 "textDocument/inlayHint" (inFile "file:///a.ml")
+      ]) serveServerInTurn
+    a =
+      assertEq (M.andThen (J.path (V.fromList #[
+        "result",
+        "capabilities",
+        "inlayHintProvider"
+      ])) (V.get said 0)) (Just (J.jBool True)) "it says it gives hints, having been given what answers them"
+  in assertEq (resultAt said 2) (Just (J.jArray (V.singleton (J.jObject (V.fromList #[
+    ("position", J.jObject (V.fromList #[("line", J.jInt 0), ("character", J.jInt 5)])),
+    ("label", J.jString ": Int"),
+    ("paddingLeft", J.jBool True)
+  ]))))) "a hint where the program ends, saying what it is"
 
 @test
 theServerIsToldWhereAnOpenedFileIs : () -> () ! {Test, Thread, Mut, Div}
 theServerIsToldWhereAnOpenedFileIs u =
   let
-    said = told (V.fromList #[opening "file:///c%3A/work/a.ml" "1 + 2\n", request 1 "miniml/place" (inFile "file:///c%3A/work/a.ml")]) serveServerInTurn
+    said =
+      told (V.fromList #[
+        opening "file:///c%3A/work/a.ml" "1 + 2\n",
+        request 1 "miniml/place" (inFile "file:///c%3A/work/a.ml")
+      ]) serveServerInTurn
   in assertEq (resultAt said 1) (Just (J.jString "c:/work/a.ml")) "its path"
 
 @test
 theServerHearsWhereAFileHasMoved : () -> () ! {Test, Thread, Mut, Div}
 theServerHearsWhereAFileHasMoved u =
   let
-    said = told (V.fromList #[opening "file:///a.ml" "1 + 2\n", message #[("method", J.jString "miniml/placed"), ("params", J.jObject (V.fromList #[("textDocument", J.jObject (V.fromList #[("uri", J.jString "file:///a.ml")])), ("place", J.jString "/b.ml")]))], request 1 "miniml/place" (inFile "file:///a.ml")]) serveServerInTurn
+    said =
+      told (V.fromList #[
+        opening "file:///a.ml" "1 + 2\n",
+        message #[
+          ("method", J.jString "miniml/placed"),
+          ("params", J.jObject (V.fromList #[
+            ("textDocument", J.jObject (V.fromList #[("uri", J.jString "file:///a.ml")])),
+            ("place", J.jString "/b.ml")
+          ]))
+        ],
+        request 1 "miniml/place" (inFile "file:///a.ml")
+      ]) serveServerInTurn
     a = assertEq (V.len said) 2 "nothing looked at again, having heard it"
   in assertEq (resultAt said 1) (Just (J.jString "/b.ml")) "and where it is now"
 
 renaming : Int -> String -> Json
-renaming id to = request id "textDocument/rename" (J.jObject (V.fromList #[("textDocument", J.jObject (V.fromList #[("uri", J.jString "file:///a.ml")])), ("position", J.jObject (V.fromList #[("line", J.jInt 0), ("character", J.jInt 4)])), ("newName", J.jString to)]))
+renaming id to =
+  request id "textDocument/rename" (J.jObject (V.fromList #[
+    ("textDocument", J.jObject (V.fromList #[("uri", J.jString "file:///a.ml")])),
+    ("position", J.jObject (V.fromList #[("line", J.jInt 0), ("character", J.jInt 4)])),
+    ("newName", J.jString to)
+  ]))
 
 @test
 theServerRefusesToRenameToWhatIsNoName : () -> () ! {Test, Thread, Mut, Div}
 theServerRefusesToRenameToWhatIsNoName u =
   let
-    said = told (V.fromList #[opening "file:///a.ml" "let x = 1 in x\n", renaming 1 "2x", renaming 2 "y"]) serveServerInTurn
-    a = assertEq (M.andThen (J.get "error") (V.get said 1)) (Just (J.jObject (V.fromList #[("code", J.jInt (0 - 32803)), ("message", J.jString "`2x` is not a name")]))) "why not, as the request's failure"
-  in assertEq (M.map (\(j : Json) -> V.len (M.withDefault V.empty (J.asArray j))) (M.andThen (J.path (V.fromList #["result", "changes", "file:///a.ml"])) (V.get said 2))) (Just 2) "and a name, made of both places"
+    said =
+      told (V.fromList #[
+        opening "file:///a.ml" "let x = 1 in x\n",
+        renaming 1 "2x",
+        renaming 2 "y"
+      ]) serveServerInTurn
+    a =
+      assertEq (M.andThen (J.get "error") (V.get said 1)) (Just (J.jObject (V.fromList #[
+        ("code", J.jInt (0 - 32803)),
+        ("message", J.jString "`2x` is not a name")
+      ]))) "why not, as the request's failure"
+  in assertEq (M.map (\(j : Json) ->
+    V.len (M.withDefault V.empty (J.asArray j))) (M.andThen (J.path (V.fromList #[
+    "result",
+    "changes",
+    "file:///a.ml"
+  ])) (V.get said 2))) (Just 2) "and a name, made of both places"

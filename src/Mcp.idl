@@ -41,12 +41,19 @@ param name ty required = Param name ty required
 -- it -- the database and the call's arguments, to why they are not what the
 -- tool takes, or the call's result.
 @pub
-data Tool (d : Type) (e : Effect) = Tool String String (Vector Param) (d -> Json -> Result String Json ! e)
+data Tool (d : Type) (e : Effect)
+  = Tool String String (Vector Param) (d -> Json -> Result String Json ! e)
 
 use Tool.*
 
 @pub
-tool : {d : Type} -> String -> String -> Vector Param -> (d -> Json -> Result String Json ! e) -> Tool d e
+tool
+   : {d : Type}
+  -> String
+  -> String
+  -> Vector Param
+  -> (d -> Json -> Result String Json ! e)
+  -> Tool d e
 tool name about params run = Tool name about params run
 
 toolName : {d : Type} -> Tool d e -> String
@@ -88,9 +95,10 @@ instance Answer Json where
   answerContent j = (V.singleton (textContent (J.render j)), jsonValue j)
 
 jsonValue : Json -> Maybe Json
-jsonValue j = case J.asObject j of
-  Just _ -> Just j
-  Nothing -> Nothing
+jsonValue j =
+  case J.asObject j of
+    Just _ -> Just j
+    Nothing -> Nothing
 
 textContent : String -> Json
 textContent s = J.jObject (V.fromList #[("type", J.jString "text"), ("text", J.jString s)])
@@ -105,12 +113,19 @@ callResult (Err why) = failed why
 
 contentResult : (Vector Json, Maybe Json) -> Json
 contentResult (content, value) =
-  J.jObject (V.append (V.fromList #[("content", J.jArray content), ("isError", J.jBool False)]) (case value of
+  J.jObject (V.append (V.fromList #[
+    ("content", J.jArray content),
+    ("isError", J.jBool False)
+  ]) (case value of
     Just d -> V.singleton ("structuredContent", d)
     Nothing -> V.empty))
 
 failed : String -> Json
-failed why = J.jObject (V.fromList #[("content", J.jArray (V.singleton (textContent why))), ("isError", J.jBool True)])
+failed why =
+  J.jObject (V.fromList #[
+    ("content", J.jArray (V.singleton (textContent why))),
+    ("isError", J.jBool True)
+  ])
 
 -- A handler's answer, as a call's result.
 @pub
@@ -121,13 +136,19 @@ done r = Ok (callResult r)
 -- raised what the database raises instead -- asked for an input nobody set,
 -- say -- that, as an error of the tool's: so a handler need not catch it.
 @pub
-doneBy : {k a : Type} -> {auto r : Answer a} -> (() -> Result String a ! {Exn (QueryError k) | e}) -> Result String Json ! e
-doneBy act = case toResult act of
-  Ok r -> done r
-  Err e -> Ok (failed "the tool could not finish: ${raisedText e}")
+doneBy
+   : {k a : Type}
+  -> {auto r : Answer a}
+  -> (() -> Result String a ! {Exn (QueryError k) | e})
+  -> Result String Json ! e
+doneBy act =
+  case toResult act of
+    Ok r -> done r
+    Err e -> Ok (failed "the tool could not finish: ${raisedText e}")
 
 raisedText : {k : Type} -> QueryError k -> String
-raisedText (Unset _) = "it asked for something nobody has given yet -- a file not opened or checked, say"
+raisedText (Unset _) =
+  "it asked for something nobody has given yet -- a file not opened or checked, say"
 raisedText (Cycle _) = "what it asked for depends on itself"
 raisedText Interrupted = "it was stopped before it finished"
 
@@ -141,11 +162,12 @@ argOf : {a : Type} -> (Json -> Maybe a) -> String -> Json -> String -> Result St
 argOf read what args name =
   case J.get name args of
     Nothing -> Ok Nothing
-    Just v -> if J.isNull v
-      then Ok Nothing
-      else case read v of
-        Just x -> Ok (Just x)
-        Nothing -> Err "`${name}` is ${what}"
+    Just v ->
+      if J.isNull v
+        then Ok Nothing
+        else case read v of
+          Just x -> Ok (Just x)
+          Nothing -> Err "`${name}` is ${what}"
 
 required : {a : Type} -> Result String (Maybe a) -> String -> Result String a
 required (Err why) name = Err why
@@ -187,13 +209,25 @@ result id r = J.jObject (V.fromList #[("jsonrpc", J.jString "2.0"), ("id", id), 
 
 failure : Json -> Int -> String -> Json
 failure id code message =
-  J.jObject (V.fromList #[("jsonrpc", J.jString "2.0"), ("id", id), ("error", J.jObject (V.fromList #[("code", J.jInt code), ("message", J.jString message)]))])
+  J.jObject (V.fromList #[
+    ("jsonrpc", J.jString "2.0"),
+    ("id", id),
+    ("error", J.jObject (V.fromList #[("code", J.jInt code), ("message", J.jString message)]))
+  ])
 
 -- The reply to one message from an agent: what the server is, the tools, a
 -- call's result, `ping`'s nothing -- or, to a method it does not know, that
 -- it is not one. A notification has no reply.
 @pub
-answer : {d : Type} -> String -> String -> String -> Vector (Tool d e) -> d -> Json -> Maybe Json ! e
+answer
+   : {d : Type}
+  -> String
+  -> String
+  -> String
+  -> Vector (Tool d e)
+  -> d
+  -> Json
+  -> Maybe Json ! e
 answer name version instructions tools db msg =
   let
     method = M.withDefault "" (M.andThen J.asString (J.get "method" msg))
@@ -202,20 +236,36 @@ answer name version instructions tools db msg =
     Nothing -> Nothing
     Just id -> Just (answerTo name version instructions tools db method params id)
 
-answerTo : {d : Type} -> String -> String -> String -> Vector (Tool d e) -> d -> String -> Json -> Json -> Json ! e
+answerTo
+   : {d : Type}
+  -> String
+  -> String
+  -> String
+  -> Vector (Tool d e)
+  -> d
+  -> String
+  -> Json
+  -> Json
+  -> Json ! e
 answerTo name version instructions tools db method params id =
   if method == "initialize"
     then result id (J.jObject (V.append
       (V.fromList #[
         ("protocolVersion", J.jString (M.withDefault protocolVersion (M.andThen J.asString (J.get "protocolVersion" params)))),
         ("capabilities", J.jObject (V.singleton ("tools", J.jObject (V.singleton ("listChanged", J.jBool False))))),
-        ("serverInfo", J.jObject (V.fromList #[("name", J.jString name), ("version", J.jString version)]))
+        ("serverInfo", J.jObject (V.fromList #[
+          ("name", J.jString name),
+          ("version", J.jString version)
+        ]))
       ])
-      (if S.isEmpty instructions then V.empty else V.singleton ("instructions", J.jString instructions))))
+      (if S.isEmpty instructions
+        then V.empty
+        else V.singleton ("instructions", J.jString instructions))))
     else if method == "ping"
       then result id (J.jObject V.empty)
       else if method == "tools/list"
-        then result id (J.jObject (V.singleton ("tools", J.jArray (V.map (\(t : Tool d e) -> toolJson t) tools))))
+        then result id (J.jObject (V.singleton ("tools", J.jArray (V.map (\(t : Tool d e) ->
+          toolJson t) tools))))
         else if method == "tools/call"
           then called tools db params id
           else failure id (0 - 32601) "no method is called `${method}`"
@@ -226,10 +276,12 @@ called tools db params id =
     name = M.withDefault "" (M.andThen J.asString (J.get "name" params))
     args = M.withDefault (J.jObject V.empty) (J.get "arguments" params)
   in case V.find (\(t : Tool d e) -> toolName t == name) tools of
-    Nothing -> failure id (0 - 32602) "no tool is called `${name}`: the tools are ${S.join ", " (V.toList (V.map (\(t : Tool d e) -> "`${toolName t}`") tools))}"
-    Just (Tool _ _ _ run) -> case run db args of
-      Ok r -> result id r
-      Err why -> failure id (0 - 32602) "`${name}`: ${why}"
+    Nothing ->
+      failure id (0 - 32602) "no tool is called `${name}`: the tools are ${S.join ", " (V.toList (V.map (\(t : Tool d e) -> "`${toolName t}`") tools))}"
+    Just (Tool _ _ _ run) ->
+      case run db args of
+        Ok r -> result id r
+        Err why -> failure id (0 - 32602) "`${name}`: ${why}"
 
 -- --- serving ---------------------------------------------------------------------
 
@@ -237,10 +289,7 @@ called tools db params id =
 -- transport. Writing nothing to standard error sends what standard output
 -- holds, so an agent has each reply as it is written.
 write : Json -> () ! Console
-write j =
-  let
-    _ = putStr "${J.render j}\n"
-  in putErr ""
+write j = let _ = putStr "${J.render j}\n" in putErr ""
 
 -- A server, until its input ends: each line a message, each reply a line.
 @pub
@@ -249,15 +298,18 @@ serve : {d : Type} -> String -> String -> String -> Vector (Tool d e) -> d -> ()
 serve name version instructions tools db =
   case readLine () of
     Nothing -> ()
-    Just line -> let
-      _ = if S.isEmpty (S.trim line)
-        then ()
-        else case J.parse line of
-          Err why -> write (failure (J.jNull ()) (0 - 32700) "not JSON: ${why}")
-          Ok msg -> case answer name version instructions tools db msg of
-            Just reply -> write reply
-            Nothing -> ()
-    in serve name version instructions tools db
+    Just line ->
+      let
+        _ =
+          if S.isEmpty (S.trim line)
+            then ()
+            else case J.parse line of
+              Err why -> write (failure (J.jNull ()) (0 - 32700) "not JSON: ${why}")
+              Ok msg ->
+                case answer name version instructions tools db msg of
+                  Just reply -> write reply
+                  Nothing -> ()
+      in serve name version instructions tools db
 
 -- What `server` writes when it is sent `messages` and then no more: each of
 -- its replies, in order.
@@ -265,7 +317,8 @@ serve name version instructions tools db =
 told : {a : Type} -> Vector Json -> (() -> a ! {Console | e}) -> Vector Json ! {Console | e}
 told messages server =
   let
-    out = snd (withInput (V.map (\(m : Json) -> J.render m) messages) (\(u : ()) -> withOutput server))
+    out =
+      snd (withInput (V.map (\(m : Json) -> J.render m) messages) (\(u : ()) -> withOutput server))
   in V.concatMap (\(l : String) -> lineJson l) (V.fromList (S.lines out))
 
 lineJson : String -> Vector Json

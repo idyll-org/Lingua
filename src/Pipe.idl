@@ -91,7 +91,8 @@ orElse q ts i (Failed j why False) = joinFail j why (runAt q ts i)
 orElse q ts i r = r
 
 joinFail : {a : Type} -> Int -> String -> Reply a -> Reply a
-joinFail j why (Failed k why2 False) = if j == k then Failed j "${why} or ${why2}" False else Failed k why2 False
+joinFail j why (Failed k why2 False) =
+  if j == k then Failed j "${why} or ${why2}" False else Failed k why2 False
 joinFail j why r = r
 
 -- `p`, reading nothing if it fails.
@@ -116,7 +117,8 @@ many p = Parser (\(ts : Vector TokenTree) (i : Int) -> manyFrom p ts i V.empty F
 manyFrom : {a : Type} -> Parser a -> Vector TokenTree -> Int -> Vector a -> Bool -> Reply (Vector a)
 manyFrom p ts i acc c =
   case runAt p ts i of
-    Read x j c2 -> if j == i then Read (V.pushBack acc x) j c else manyFrom p ts j (V.pushBack acc x) True
+    Read x j c2 ->
+      if j == i then Read (V.pushBack acc x) j c else manyFrom p ts j (V.pushBack acc x) True
     Failed j why True -> Failed j why True
     Failed _ _ False -> Read acc i c
 
@@ -130,7 +132,8 @@ sepBy p sep = alt (sepBy1 p sep) (pure V.empty)
 
 @pub
 sepBy1 : {a b : Type} -> Parser a -> Parser b -> Parser (Vector a)
-sepBy1 p sep = bind p (\(x : a) -> map (\(xs : Vector a) -> V.pushFront xs x) (many (skipThen sep p)))
+sepBy1 p sep =
+  bind p (\(x : a) -> map (\(xs : Vector a) -> V.pushFront xs x) (many (skipThen sep p)))
 
 -- `p`, said to want `what` where it fails having read nothing.
 @pub
@@ -149,17 +152,20 @@ token what f = Parser (\(ts : Vector TokenTree) (i : Int) -> tokenAt what f ts i
 tokenAt : {a : Type} -> String -> (TokenTree -> Maybe a) -> Vector TokenTree -> Int -> Reply a
 tokenAt what f ts i =
   case V.get ts i of
-    Just t -> case f t of
-      Just x -> Read x (i + 1) True
-      Nothing -> Failed i "expected ${what}, not `${text t}`" False
+    Just t ->
+      case f t of
+        Just x -> Read x (i + 1) True
+        Nothing -> Failed i "expected ${what}, not `${text t}`" False
     Nothing -> Failed i "expected ${what}, not the end" False
 
 -- The end of what is read.
 @pub
 eof : Parser ()
-eof = Parser (\(ts : Vector TokenTree) (i : Int) -> case V.get ts i of
-  Just t -> Failed i "expected nothing more, not `${text t}`" False
-  Nothing -> Read () i False)
+eof =
+  Parser (\(ts : Vector TokenTree) (i : Int) ->
+    case V.get ts i of
+      Just t -> Failed i "expected nothing more, not `${text t}`" False
+      Nothing -> Read () i False)
 
 -- Run `p` over all of `ts`: what it read, or the byte it gave up at and why.
 @pub
@@ -173,11 +179,13 @@ parseTokens p ts =
 
 -- Where the `i`th token laid flat was written: the end of the last, past it.
 byteOf : Vector TokenTree -> Int -> Int
-byteOf flat i = case V.get flat i of
-  Just t -> startOf (spanOf t)
-  Nothing -> case V.get flat (V.len flat - 1) of
-    Just t -> endOf (spanOf t)
-    Nothing -> 0
+byteOf flat i =
+  case V.get flat i of
+    Just t -> startOf (spanOf t)
+    Nothing ->
+      case V.get flat (V.len flat - 1) of
+        Just t -> endOf (spanOf t)
+        Nothing -> 0
 
 -- A word, and where it was.
 @pub
@@ -242,15 +250,21 @@ runFrom : (TokenTree -> Bool) -> Vector TokenTree -> Int -> Int -> Int -> Reply 
 runFrom stop ts start i depth =
   case V.get ts i of
     Nothing -> ranRead ts start i
-    Just t -> if depth == 0 and (stop t or isCloser t)
-      then ranRead ts start i
-      else runFrom stop ts start (i + 1) (if isOpener t then depth + 1 else if isCloser t then depth - 1 else depth)
+    Just t ->
+      if depth == 0 and (stop t or isCloser t)
+        then ranRead ts start i
+        else runFrom stop ts start (i + 1) (if isOpener t
+          then depth + 1
+          else if isCloser t then depth - 1 else depth)
 
 ranRead : Vector TokenTree -> Int -> Int -> Reply (Int, Int)
 ranRead ts start i =
   if i == start
     then Read (byteOf ts i, byteOf ts i) i False
-    else Read (startOf (spanOf (V.getOr (Punct "" Loc.Nowhere) ts start)), endOf (spanOf (V.getOr (Punct "" Loc.Nowhere) ts (i - 1)))) i True
+    else Read
+      (startOf (spanOf (V.getOr (Punct "" Loc.Nowhere) ts start)), endOf (spanOf (V.getOr (Punct "" Loc.Nowhere) ts (i - 1))))
+      i
+      True
 
 isOpener : TokenTree -> Bool
 isOpener t = isPunct "(" t or isPunct "[" t or isPunct "{" t
@@ -282,22 +296,24 @@ termAt : Vector TokenTree -> Int -> Reply (Int, Int)
 termAt ts i =
   case V.get ts i of
     Nothing -> Failed i "expected a term, not the end" False
-    Just t -> if isOpener t
-      then ranRead ts i (groupEnd ts (i + 1) 1)
-      else if isCloser t
-        then Failed i "expected a term" False
-        else ranRead ts i (dottedEnd ts (i + 1))
+    Just t ->
+      if isOpener t
+        then ranRead ts i (groupEnd ts (i + 1) 1)
+        else if isCloser t
+          then Failed i "expected a term" False
+          else ranRead ts i (dottedEnd ts (i + 1))
 
 @terminating
 groupEnd : Vector TokenTree -> Int -> Int -> Int
 groupEnd ts i depth =
   case V.get ts i of
     Nothing -> i
-    Just t -> if isOpener t
-      then groupEnd ts (i + 1) (depth + 1)
-      else if isCloser t
-        then (if depth == 1 then i + 1 else groupEnd ts (i + 1) (depth - 1))
-        else groupEnd ts (i + 1) depth
+    Just t ->
+      if isOpener t
+        then groupEnd ts (i + 1) (depth + 1)
+        else if isCloser t
+          then (if depth == 1 then i + 1 else groupEnd ts (i + 1) (depth - 1))
+          else groupEnd ts (i + 1) depth
 
 @terminating
 dottedEnd : Vector TokenTree -> Int -> Int

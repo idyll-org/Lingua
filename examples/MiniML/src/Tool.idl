@@ -58,9 +58,10 @@ showBool : Bool -> String
 showBool b = if b then "True" else "False"
 
 showMaybe : Maybe Int -> String
-showMaybe m = case m of
-  Just n -> "Just(${n})"
-  Nothing -> "None"
+showMaybe m =
+  case m of
+    Just n -> "Just(${n})"
+    Nothing -> "None"
 
 joined : String -> Vector String -> String
 joined sep xs = S.join sep (V.toList xs)
@@ -68,23 +69,29 @@ joined sep xs = S.join sep (V.toList xs)
 -- What a command line came to, in a line: the options every command takes,
 -- then the command and what it holds.
 built : ToolBuild -> String
-built b = "release=${showBool b.release} O=${showMaybe b.optLevel} runtime=${b.runtime} cfg=${joined "+" b.cfg} emit=${joined "+" b.emit} workspace=${showBool b.workspace} noPrune=${showBool b.noPrune}"
+built b =
+  "release=${showBool b.release} O=${showMaybe b.optLevel} runtime=${b.runtime} cfg=${joined "+" b.cfg} emit=${joined "+" b.emit} workspace=${showBool b.workspace} noPrune=${showBool b.noPrune}"
 
 said : Vector String -> String
-said args = case askTool args of
-  Ok (o, c) -> commandSaid "offline=${showBool o.offline} locked=${showBool o.locked}" c
-  Err (Help h) -> M.withDefault "" (L.head (S.split "\n" h))
-  Err (Complete c) -> "completions"
-  Err (Wrong d line) -> message d
-  Err (Ran _ _) -> "?"
+said args =
+  case askTool args of
+    Ok (o, c) -> commandSaid "offline=${showBool o.offline} locked=${showBool o.locked}" c
+    Err (Help h) -> M.withDefault "" (L.head (S.split "\n" h))
+    Err (Complete c) -> "completions"
+    Err (Wrong d line) -> message d
+    Err (Ran _ _) -> "?"
 
 commandSaid : String -> Tool -> String
-commandSaid every c = case c of
-  Tool.Build r -> "${every} | build ${M.withDefault "." (ToolBuildArgs.path r)} | ${built (ToolBuildArgs.build r)}"
-  Tool.Run r -> "${every} | run ${M.withDefault "." (ToolRunArgs.path r)} [${joined " " r.rest}] | ${built (ToolRunArgs.build r)}"
-  Tool.Fmt r -> "${every} | fmt [${joined " " r.files}] width=${showInt r.width} check=${showBool r.check}"
-  Tool.Lsp r -> "${every} | lsp stdio=${showBool r.stdio} pid=${showMaybe r.clientProcessId}"
-  Tool.Repl -> "${every} | repl"
+commandSaid every c =
+  case c of
+    Tool.Build r ->
+      "${every} | build ${M.withDefault "." (ToolBuildArgs.path r)} | ${built (ToolBuildArgs.build r)}"
+    Tool.Run r ->
+      "${every} | run ${M.withDefault "." (ToolRunArgs.path r)} [${joined " " r.rest}] | ${built (ToolRunArgs.build r)}"
+    Tool.Fmt r ->
+      "${every} | fmt [${joined " " r.files}] width=${showInt r.width} check=${showBool r.check}"
+    Tool.Lsp r -> "${every} | lsp stdio=${showBool r.stdio} pid=${showMaybe r.clientProcessId}"
+    Tool.Repl -> "${every} | repl"
 
 saidAll : List (List String) -> Vector String
 saidAll lines = V.fromList (L.map (\(l : List String) -> said (V.fromList l)) lines)
@@ -95,7 +102,11 @@ plain = "release=False O=None runtime=glade cfg= emit= workspace=False noPrune=F
 @test
 aFlagIsItsFieldsNameWithDashes : () -> () ! Test
 aFlagIsItsFieldsNameWithDashes u =
-  assertEq (saidAll #[#["build", "--no-prune"], #["build", "--opt-level", "2"], #["build", "--noPrune"]]) (V.fromList #[
+  assertEq (saidAll #[
+    #["build", "--no-prune"],
+    #["build", "--opt-level", "2"],
+    #["build", "--noPrune"]
+  ]) (V.fromList #[
     "offline=False locked=False | build . | release=False O=None runtime=glade cfg= emit= workspace=False noPrune=True",
     "offline=False locked=False | build . | release=False O=Just(2) runtime=glade cfg= emit= workspace=False noPrune=False",
     "`build` has no flag `--noPrune`"
@@ -104,7 +115,14 @@ aFlagIsItsFieldsNameWithDashes u =
 @test
 aFlagHasALetterAndOtherNames : () -> () ! Test
 aFlagHasALetterAndOtherNames u =
-  assertEq (saidAll #[#["build", "-O", "2"], #["build", "-O2"], #["build", "-O=2"], #["build", "--all"], #["build", "-x"], #["build", "-O"]]) (V.fromList #[
+  assertEq (saidAll #[
+    #["build", "-O", "2"],
+    #["build", "-O2"],
+    #["build", "-O=2"],
+    #["build", "--all"],
+    #["build", "-x"],
+    #["build", "-O"]
+  ]) (V.fromList #[
     "offline=False locked=False | build . | release=False O=Just(2) runtime=glade cfg= emit= workspace=False noPrune=False",
     "offline=False locked=False | build . | release=False O=Just(2) runtime=glade cfg= emit= workspace=False noPrune=False",
     "offline=False locked=False | build . | release=False O=Just(2) runtime=glade cfg= emit= workspace=False noPrune=False",
@@ -116,7 +134,10 @@ aFlagHasALetterAndOtherNames u =
 @test
 aNameCanBeSaidExactly : () -> () ! Test
 aNameCanBeSaidExactly u =
-  assertEq (saidAll #[#["lsp", "--stdio", "--clientProcessId", "4242"], #["lsp", "--client-process-id", "1"]]) (V.fromList #[
+  assertEq (saidAll #[
+    #["lsp", "--stdio", "--clientProcessId", "4242"],
+    #["lsp", "--client-process-id", "1"]
+  ]) (V.fromList #[
     "offline=False locked=False | lsp stdio=True pid=Just(4242)",
     "`lsp` has no flag `--client-process-id`"
   ]) "as an editor writes it, capitals and all"
@@ -124,7 +145,12 @@ aNameCanBeSaidExactly u =
 @test
 anOptionOfSeveralHoldsEachAndAnyOtherIsGivenOnce : () -> () ! Test
 anOptionOfSeveralHoldsEachAndAnyOtherIsGivenOnce u =
-  assertEq (saidAll #[#["build", "--cfg", "fast", "--cfg=gpu"], #["build", "--emit", "core,cut", "--emit", "expanded"], #["build", "-O", "1", "--opt-level", "2"], #["build", "--release", "--release"]]) (V.fromList #[
+  assertEq (saidAll #[
+    #["build", "--cfg", "fast", "--cfg=gpu"],
+    #["build", "--emit", "core,cut", "--emit", "expanded"],
+    #["build", "-O", "1", "--opt-level", "2"],
+    #["build", "--release", "--release"]
+  ]) (V.fromList #[
     "offline=False locked=False | build . | release=False O=None runtime=glade cfg=fast+gpu emit= workspace=False noPrune=False",
     "offline=False locked=False | build . | release=False O=None runtime=glade cfg= emit=core+cut+expanded workspace=False noPrune=False",
     "`--opt-level` is given twice",
@@ -134,7 +160,12 @@ anOptionOfSeveralHoldsEachAndAnyOtherIsGivenOnce u =
 @test
 anOptionOfAFewValuesTakesNoOther : () -> () ! Test
 anOptionOfAFewValuesTakesNoOther u =
-  assertEq (saidAll #[#["build", "--runtime", "silo"], #["build", "--runtime", "jvm"], #["fmt"], #["fmt", "--width", "80"]]) (V.fromList #[
+  assertEq (saidAll #[
+    #["build", "--runtime", "silo"],
+    #["build", "--runtime", "jvm"],
+    #["fmt"],
+    #["fmt", "--width", "80"]
+  ]) (V.fromList #[
     "offline=False locked=False | build . | release=False O=None runtime=silo cfg= emit= workspace=False noPrune=False",
     "`jvm` is not one of `glade`, `silo`",
     "offline=False locked=False | fmt [] width=100 check=False",
@@ -152,7 +183,12 @@ optionsSeveralCommandsTakeAreOneType u =
 @test
 whatFollowsTheDashesIsKeptApart : () -> () ! Test
 whatFollowsTheDashesIsKeptApart u =
-  assertEq (saidAll #[#["run", "app", "--", "a", "--release"], #["run", "--", "a", "b"], #["run", "app", "a"], #["run", "--release", "--"]]) (V.fromList #[
+  assertEq (saidAll #[
+    #["run", "app", "--", "a", "--release"],
+    #["run", "--", "a", "b"],
+    #["run", "app", "a"],
+    #["run", "--release", "--"]
+  ]) (V.fromList #[
     "offline=False locked=False | run app [a --release] | ${plain}",
     "offline=False locked=False | run . [a b] | ${plain}",
     "`run` takes nothing more",
@@ -162,7 +198,12 @@ whatFollowsTheDashesIsKeptApart u =
 @test
 whatEveryCommandTakesComesBeforeItOrAfter : () -> () ! Test
 whatEveryCommandTakesComesBeforeItOrAfter u =
-  assertEq (saidAll #[#["--offline", "build"], #["build", "--offline", "--locked"], #["--locked", "fmt", "--offline", "a.idl"], #["--offline", "--offline"]]) (V.fromList #[
+  assertEq (saidAll #[
+    #["--offline", "build"],
+    #["build", "--offline", "--locked"],
+    #["--locked", "fmt", "--offline", "a.idl"],
+    #["--offline", "--offline"]
+  ]) (V.fromList #[
     "offline=True locked=False | build . | ${plain}",
     "offline=True locked=True | build . | ${plain}",
     "offline=True locked=True | fmt [a.idl] width=100 check=False",
@@ -172,7 +213,15 @@ whatEveryCommandTakesComesBeforeItOrAfter u =
 @test
 aProgramGivenNoCommandRunsTheOneItSays : () -> () ! Test
 aProgramGivenNoCommandRunsTheOneItSays u =
-  assertEq (saidAll #[Nil, #["--offline"], #["--version"], #["-V"], #["help"], #["bild"], #["repl"]]) (V.fromList #[
+  assertEq (saidAll #[
+    Nil,
+    #["--offline"],
+    #["--version"],
+    #["-V"],
+    #["help"],
+    #["bild"],
+    #["repl"]
+  ]) (V.fromList #[
     "offline=False locked=False | repl",
     "offline=True locked=False | repl",
     "tool 1.2.0",
@@ -183,14 +232,16 @@ aProgramGivenNoCommandRunsTheOneItSays u =
   ]) "none, or only what every command takes; its version; a word that is no command is still a mistake -- and so is the name of the one run when there is none, which has no name"
 
 helpOf : Vector String -> String
-helpOf args = case askTool args of
-  Err (Help h) -> h
-  _ -> ""
+helpOf args =
+  case askTool args of
+    Err (Help h) -> h
+    _ -> ""
 
 scriptOf : Vector String -> String
-scriptOf args = case askTool args of
-  Err (Complete c) -> c
-  _ -> ""
+scriptOf args =
+  case askTool args of
+    Err (Complete c) -> c
+    _ -> ""
 
 @test
 aCommandWithNoNameIsNotListed : () -> () ! Test
@@ -201,16 +252,23 @@ aCommandWithNoNameIsNotListed u =
   in assertEq (S.contains "\n  repl" help, S.contains "With no command: Read entries and evaluate them" help, S.contains "compgen -W \"build run fmt lsp help completions\"" script) (False, True, True) "not among the commands, in help or in what is completed; help says what happens with none"
 
 lineStarting : List String -> String -> String
-lineStarting help start = case L.find (\(l : String) -> S.startsWith start (S.trimStart l)) help of
-  Just l -> S.trimEnd (S.trimStart l)
-  Nothing -> ""
+lineStarting help start =
+  case L.find (\(l : String) -> S.startsWith start (S.trimStart l)) help of
+    Just l -> S.trimEnd (S.trimStart l)
+    Nothing -> ""
 
 @test
 helpSaysHowAFlagIsWritten : () -> () ! Test
 helpSaysHowAFlagIsWritten u =
   let
     help = S.split "\n" (helpOf (V.fromList #["help", "build"]))
-  in assertEq (V.fromList (L.map (\(l : String) -> lineStarting help l) #["-O,", "--runtime", "--workspace", "--cfg", "--offline"])) (V.fromList #[
+  in assertEq (V.fromList (L.map (\(l : String) -> lineStarting help l) #[
+    "-O,",
+    "--runtime",
+    "--workspace",
+    "--cfg",
+    "--offline"
+  ])) (V.fromList #[
     "-O, --opt-level <LEVEL>   How hard to optimise",
     "--runtime <runtime>       The runtime system [possible values: glade, silo] [default: glade]",
     "--workspace               Every member of the workspace [alias: --all]",

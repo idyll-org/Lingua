@@ -38,9 +38,10 @@ syntax ts =
     laid = laidOut "syntax" ts
   in case Gen.generateWith (fst laid) of
     Err (at, why) -> M.failAt (placeOf (snd laid) at) why
-    Ok (code, l) -> let
-      _ = defineAs (langName l) (datumOf (D.toDatum l))
-    in M.code "${trimmed code}\n\nuse Lingua.Rewrite as LinguaW\n\n${Pass.treeReadersCode l}" :: Nil
+    Ok (code, l) ->
+      let
+        _ = defineAs (langName l) (datumOf (D.toDatum l))
+      in M.code "${trimmed code}\n\nuse Lingua.Rewrite as LinguaW\n\n${Pass.treeReadersCode l}" :: Nil
 
 -- `lang! { … }`: a language, from a grammar's or by a change to another's.
 @pub
@@ -51,9 +52,8 @@ lang ts =
     langs = named (langNames (M.unlaid ts))
   in case Pass.langMacro (fst laid) langs of
     Err (at, why) -> M.failAt (placeOf (snd laid) at) why
-    Ok (code, l) -> let
-      _ = defineAs (langName l) (datumOf (D.toDatum l))
-    in M.code (trimmed code) :: Nil
+    Ok (code, l) ->
+      let _ = defineAs (langName l) (datumOf (D.toDatum l)) in M.code (trimmed code) :: Nil
 
 -- `pass! { … }`: a pass from one language to another.
 @pub
@@ -88,7 +88,8 @@ langNames _ = Nil
 -- `[pub] name : From -> To`: both.
 passNames : List TokenTree -> List String
 passNames (Word "pub" _ :: rest) = passNames rest
-passNames (Word n _ :: Punct ":" _ :: Word from _ :: Punct "->" _ :: Word to _ :: rest) = from :: to :: Nil
+passNames (Word n _ :: Punct ":" _ :: Word from _ :: Punct "->" _ :: Word to _ :: rest) =
+  from :: to :: Nil
 passNames _ = Nil
 
 -- Each of `ns` that something defines, as a language: a name nothing defines
@@ -98,11 +99,13 @@ named : List String -> Vector Lang ! Expand
 named Nil = V.empty
 named (n :: rest) =
   let
-    here = case lookupAs {Datum} n of
-      Ok d -> case D.fromDatum (dataOf d) of
-        Ok l -> V.singleton l
+    here =
+      case lookupAs {Datum} n of
+        Ok d ->
+          case D.fromDatum (dataOf d) of
+            Ok l -> V.singleton l
+            Err e -> V.empty
         Err e -> V.empty
-      Err e -> V.empty
   in V.append here (named rest)
 
 -- --- data, as the macro layer keeps it --------------------------------------------
@@ -155,7 +158,8 @@ laidOut kind ts =
 -- Where a byte of the text was written.
 @pub
 placeOf : (Int, Int) -> Int -> Loc
-placeOf (start, from) b = if start < 0 or b < from then Nowhere else At (start + b - from) (start + b - from + 1)
+placeOf (start, from) b =
+  if start < 0 or b < from then Nowhere else At (start + b - from) (start + b - from + 1)
 
 @terminating
 firstStart : List TokenTree -> Int
@@ -172,10 +176,9 @@ lay acc (t :: rest) = lay (layOne acc t) rest
 
 @terminating
 layOne : (List String, Int) -> TokenTree -> (List String, Int)
-layOne acc (Group d inner at) = put (lay (put acc (startAt at) (M.opening d)) inner) (endAt at - 1) (M.closing d)
-layOne acc (Laid items at) =
-  case splitIn items of
-    (block, after) -> lay (laidBlock acc block) after
+layOne acc (Group d inner at) =
+  put (lay (put acc (startAt at) (M.opening d)) inner) (endAt at - 1) (M.closing d)
+layOne acc (Laid items at) = case splitIn items of (block, after) -> lay (laidBlock acc block) after
 layOne acc (Fail why at) = acc
 layOne acc (Code s) = put acc (0 - 1) s
 layOne acc t = put acc (startAt (M.spanOf t)) (M.text t)
@@ -223,8 +226,7 @@ splitIn (item :: rest) =
   case beforeIn item of
     Just (Nil, post) -> (Nil, L.append post (L.concat rest))
     Just (pre, post) -> (pre :: Nil, L.append post (L.concat rest))
-    Nothing -> (case splitIn rest of
-      (block, after) -> (item :: block, after))
+    Nothing -> (case splitIn rest of (block, after) -> (item :: block, after))
 
 @terminating
 beforeIn : List TokenTree -> Maybe (List TokenTree, List TokenTree)
@@ -266,4 +268,3 @@ put (out, cur) at s =
   if at >= cur
     then (s :: S.repeat " " (at - cur) :: out, at + S.byteLength s)
     else (s :: " " :: out, cur + 1 + S.byteLength s)
-
