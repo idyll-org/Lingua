@@ -112,33 +112,30 @@ tokenFrom k text from to =
 @pub
 node : {k : Type} -> k -> Vector (Green k) -> Green k
 node k children =
-  let
-    root = Green k "" #[k; ] #[0; ] #[0; ] #[1; ] #[0 - 1; ] #[; ] #[; ]
+  let root = Green k "" #[k; ] #[0; ] #[0; ] #[1; ] #[0 - 1; ] #[; ] #[; ]
   in nodeOf (V.foldl graft root children)
 
 nodeOf : {k : Type} -> Green k -> Green k
 nodeOf (Green r t ks ss es zs ps os oe) =
-  let
-    whole =
-      Green
-        r
-        t
-        ks
-        (arraySet ss 0 0)
-        (arraySet es 0 (S.byteLength t))
-        (arraySet zs 0 (arrayLen ks))
-        ps
-        os
-        oe
+  let whole =
+        Green
+          r
+          t
+          ks
+          (arraySet ss 0 0)
+          (arraySet es 0 (S.byteLength t))
+          (arraySet zs 0 (arrayLen ks))
+          ps
+          os
+          oe
   in if arrayLen os == 0 then whole else rootSettled whole
 
 -- `c`'s slots after `g`'s, `c`'s root a child of `g`'s.
 graft : {k : Type} -> Green k -> Green k -> Green k
 graft (Green r t ks ss es zs ps os oe) (Green cr ct cks css ces czs cps cos coe) =
-  let
-    off = S.byteLength t
-    base = arrayLen ks
-    placed = arrayLen os > 0 or arrayLen cos > 0
+  let off = S.byteLength t
+      base = arrayLen ks
+      placed = arrayLen os > 0 or arrayLen cos > 0
   in Green
     r
     (t ++ ct)
@@ -173,16 +170,14 @@ mapKinds f (Green r t ks ss es zs ps os oe) =
 -- the last at or before it; and a node's are then two reads.
 settled : {k : Type} -> Green k -> Green k
 settled (Green r t ks ss es zs ps os oe) =
-  let
-    n = arrayLen ks
+  let n = arrayLen ks
   in if arrayLen os == 0 or n == 0
     then Green r t ks ss es zs ps os oe
-    else let
-      first = backFill zs os (n - 1) n (arraySet (V.toArray (V.replicate (n + 1) n)) n n)
-      last = forthFill zs os 0 (0 - 1) n (V.toArray (V.replicate n (0 - 1)))
-      fs =
-        eachFrom zs os oe first last 0 n (V.toArray (V.replicate n (0 - 1))) (V.toArray (V.replicate n (0 - 1)))
-    in Green r t ks ss es zs ps (fst fs) (snd fs)
+    else let first = backFill zs os (n - 1) n (arraySet (V.toArray (V.replicate (n + 1) n)) n n)
+             last = forthFill zs os 0 (0 - 1) n (V.toArray (V.replicate n (0 - 1)))
+             fs =
+               eachFrom zs os oe first last 0 n (V.toArray (V.replicate n (0 - 1))) (V.toArray (V.replicate n (0 - 1)))
+         in Green r t ks ss es zs ps (fst fs) (snd fs)
 
 isPlacedSlot : Array Int -> Array Int -> Int -> Bool
 isPlacedSlot zs os j = ai zs j == 0 and ai os j >= 0
@@ -192,8 +187,7 @@ backFill : Array Int -> Array Int -> Int -> Int -> Array Int -> Array Int
 backFill zs os j next acc
   | j < 0 = acc
   | otherwise =
-    let
-      here = if isPlacedSlot zs os j then j else next
+    let here = if isPlacedSlot zs os j then j else next
     in backFill zs os (j - 1) here (arraySet acc j here)
 
 @terminating
@@ -201,8 +195,7 @@ forthFill : Array Int -> Array Int -> Int -> Int -> Int -> Array Int -> Array In
 forthFill zs os j before n acc
   | j >= n = acc
   | otherwise =
-    let
-      here = if isPlacedSlot zs os j then j else before
+    let here = if isPlacedSlot zs os j then j else before
     in forthFill zs os (j + 1) here n (arraySet acc j here)
 
 @terminating
@@ -220,10 +213,9 @@ eachFrom
 eachFrom zs os oe first last j n froms tos
   | j >= n = (froms, tos)
   | otherwise =
-    let
-      z = ai zs j
-      stop = j + z
-      f = if z == 0 then n else ai first (j + 1)
+    let z = ai zs j
+        stop = j + z
+        f = if z == 0 then n else ai first (j + 1)
     in if z > 0 and f < stop
       then eachFrom zs os oe first last (j + 1) n (arraySet froms j (ai os f)) (arraySet tos j (ai oe (ai last (stop - 1))))
       else eachFrom zs os oe first last (j + 1) n (arraySet froms j (ai os j)) (arraySet tos j (ai oe j))
@@ -232,9 +224,8 @@ eachFrom zs os oe first last j n froms tos
 -- for a placed token, with no list of them made.
 rootSettled : {k : Type} -> Green k -> Green k
 rootSettled (Green r t ks ss es zs ps os oe) =
-  let
-    n = arrayLen ks
-    a = upPlaced zs os 1 n
+  let n = arrayLen ks
+      a = upPlaced zs os 1 n
   in if a >= n
     then Green r t ks ss es zs ps os oe
     else Green
@@ -379,8 +370,7 @@ subtree g i = subtreeOf g i (after g i)
 
 subtreeOf : {k : Type} -> Green k -> Int -> Int -> Green k
 subtreeOf (Green r t ks ss es zs ps os oe) i stop =
-  let
-    from = ai ss i
+  let from = ai ss i
   in Green
     (arrayGetOr r ks i)
     (S.slice t from (ai es i))
@@ -431,8 +421,7 @@ dump show g = S.join "\n" (V.toList (dumpLines show g 0 0))
 @terminating
 dumpLines : {k : Type} -> (k -> String) -> Green k -> Int -> Int -> Vector String
 dumpLines show g i depth =
-  let
-    pad = S.repeat "  " depth
+  let pad = S.repeat "  " depth
   in if isTokenAt g i
     then V.singleton (pad ++ show (kindAt g i) ++ " " ++ "${textAt g i:?}")
     else V.pushFront (V.concatMap (\(c : Int) ->

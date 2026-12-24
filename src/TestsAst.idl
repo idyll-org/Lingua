@@ -31,8 +31,7 @@ textOf s = text s
 @test
 theNthChildCountsOnlyWhatCasts : () -> () ! Test
 theNthChildCountsOnlyWhatCasts u =
-  let
-    _ = assertEq (nthChild num 1 sample) (Just "2") "the second number"
+  let _ = assertEq (nthChild num 1 sample) (Just "2") "the second number"
   in assertEq (childrenOf num sample) (vec #["1", "2"]) "both, in order"
 
 @test
@@ -47,21 +46,19 @@ pair =
 @test
 aSlotAfterOthersOfItsKindSkipsThem : () -> () ! Test
 aSlotAfterOthersOfItsKindSkipsThem u =
-  let
-    _ = assertEq (M.map textOf (nthTokenOf (vec #["name"]) 1 pair)) (Just "b") "the second name"
-    _ =
-      assertEq (V.map textOf (tokensOfFrom (vec #["name"]) 1 pair)) (vec #[
-        "b",
-        "c"
-      ]) "the names after the first"
+  let _ = assertEq (M.map textOf (nthTokenOf (vec #["name"]) 1 pair)) (Just "b") "the second name"
+      _ =
+        assertEq (V.map textOf (tokensOfFrom (vec #["name"]) 1 pair)) (vec #[
+          "b",
+          "c"
+        ]) "the names after the first"
   in assertEq (childrenOfFrom num 1 sample) (vec #["2"]) "the numbers after the first"
 
 entering : () -> (Int, Int, Maybe String, Maybe String) ! Table String
 entering u =
-  let
-    a = enter "a"
-    b = enter "b"
-    _ = amend a (\(s : String) -> s ++ "!")
+  let a = enter "a"
+      b = enter "b"
+      _ = amend a (\(s : String) -> s ++ "!")
   in (a, b, entry {String} b, entry {String} 7)
 
 @test

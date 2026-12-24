@@ -526,9 +526,8 @@ pushSlot v =
 @pub
 list : Vector Int -> Int ! State LangWriting
 list xs =
-  let
-    at = pushSlot (V.len xs)
-    _ = V.forEach (\(x : Int) -> let _ = pushSlot x in ()) xs
+  let at = pushSlot (V.len xs)
+      _ = V.forEach (\(x : Int) -> let _ = pushSlot x in ()) xs
   in at
 
 -- Where the next node's fields will start.
@@ -548,9 +547,8 @@ node : Int -> Int -> Int -> Int -> Int ! State LangWriting
 node k from to first =
   case cur () of
     LangWriting ks ss es fs xs ->
-      let
-        _ =
-          State.put (LangWriting (B.push ks k) (B.push ss from) (B.push es to) (B.push fs first) xs)
+      let _ =
+            State.put (LangWriting (B.push ks k) (B.push ss from) (B.push es to) (B.push fs first) xs)
       in B.len ks
 
 -- A node and its fields at once, for the productions that have few.
@@ -565,28 +563,25 @@ node1 k from to a = let first = pushSlot a in node k from to first
 @pub
 node2 : Int -> Int -> Int -> Int -> Int -> Int ! State LangWriting
 node2 k from to a b =
-  let
-    first = pushSlot a
-    _ = pushSlot b
+  let first = pushSlot a
+      _ = pushSlot b
   in node k from to first
 
 @pub
 node3 : Int -> Int -> Int -> Int -> Int -> Int -> Int ! State LangWriting
 node3 k from to a b c =
-  let
-    first = pushSlot a
-    _ = pushSlot b
-    _ = pushSlot c
+  let first = pushSlot a
+      _ = pushSlot b
+      _ = pushSlot c
   in node k from to first
 
 @pub
 node4 : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ! State LangWriting
 node4 k from to a b c d =
-  let
-    first = pushSlot a
-    _ = pushSlot b
-    _ = pushSlot c
-    _ = pushSlot d
+  let first = pushSlot a
+      _ = pushSlot b
+      _ = pushSlot c
+      _ = pushSlot d
   in node k from to first
 
 -- Field `i` of node `e`, written again.

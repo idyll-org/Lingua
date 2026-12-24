@@ -13,14 +13,13 @@ totalOf db = toResult (\u -> sessionTotal db (V.fromList #[1, 2]))
 @test
 theGeneratedDatabaseWorksOutItsQueries : () -> () ! {Test, Thread, Mut, Div}
 theGeneratedDatabaseWorksOutItsQueries u =
-  let
-    db = newSession ()
-    _ = setSessionSource db 1 "abc"
-    _ = setSessionSource db 2 "de"
-    _ = assertEq (totalOf db) (Ok 5) "3 + 2"
-    _ = takeLog db
-    _ = setSessionSource db 2 "defg"
-    _ = assertEq (totalOf db) (Ok 7) "3 + 4"
+  let db = newSession ()
+      _ = setSessionSource db 1 "abc"
+      _ = setSessionSource db 2 "de"
+      _ = assertEq (totalOf db) (Ok 5) "3 + 2"
+      _ = takeLog db
+      _ = setSessionSource db 2 "defg"
+      _ = assertEq (totalOf db) (Ok 7) "3 + 4"
   in assertEq (takeLog db) (V.fromList #[
     SessionKey.Size 2,
     SessionKey.Total (V.fromList #[1, 2])
@@ -29,22 +28,21 @@ theGeneratedDatabaseWorksOutItsQueries u =
 @test
 aPersistedAnswerIsReadBackRatherThanWorkedOut : () -> () ! {Test, Thread, Mut, Div, Fs}
 aPersistedAnswerIsReadBackRatherThanWorkedOut u =
-  let
-    path = "target/session-check.json"
-    db = newSession ()
-    _ = setSessionSource db 1 "abc"
-    _ = setSessionSource db 2 "de"
-    _ = totalOf db
-    _ = assertEq (saveSession db path) (Ok ()) "saved"
-    again = newSession ()
-    _ = setSessionSource again 1 "abc"
-    _ = setSessionSource again 2 "de"
-    _ = assertEq (loadSession again path) (Ok 1) "one answer kept"
-    _ = assertEq (totalOf again) (Ok 5) "the same total"
-    _ =
-      assertEq (takeLog again) V.empty "nothing worked out again: not the total, nor the sizes it read"
-    _ = setSessionSource again 2 "defg"
-    _ = assertEq (totalOf again) (Ok 7) "an input changed since"
+  let path = "target/session-check.json"
+      db = newSession ()
+      _ = setSessionSource db 1 "abc"
+      _ = setSessionSource db 2 "de"
+      _ = totalOf db
+      _ = assertEq (saveSession db path) (Ok ()) "saved"
+      again = newSession ()
+      _ = setSessionSource again 1 "abc"
+      _ = setSessionSource again 2 "de"
+      _ = assertEq (loadSession again path) (Ok 1) "one answer kept"
+      _ = assertEq (totalOf again) (Ok 5) "the same total"
+      _ =
+        assertEq (takeLog again) V.empty "nothing worked out again: not the total, nor the sizes it read"
+      _ = setSessionSource again 2 "defg"
+      _ = assertEq (totalOf again) (Ok 7) "an input changed since"
   in assertEq (takeLog again) (V.fromList #[
     SessionKey.Size 1,
     SessionKey.Size 2,

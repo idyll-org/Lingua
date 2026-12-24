@@ -35,29 +35,26 @@ twoWays = vec #[Config 0 #[ref "B"] "A", Config 1 #[ref "C"] "A"]
 @test
 aSecondTokenDecidesWhatTheFirstCannot : () -> () ! Test
 aSecondTokenDecidesWhatTheFirstCannot u =
-  let
-    t = decided (twoDeep ()) twoWays 2 False
-    _ = assertEq (clashIn t) Nothing "two tokens tell them apart"
+  let t = decided (twoDeep ()) twoWays 2 False
+      _ = assertEq (clashIn t) Nothing "two tokens tell them apart"
   in assertEq (depthOf t) 2 "and it looks two deep"
 
 @test
 oneTokenIsNotEnoughToLookThatFar : () -> () ! Test
 oneTokenIsNotEnoughToLookThatFar u =
-  let
-    t = decided (twoDeep ()) twoWays 1 False
+  let t = decided (twoDeep ()) twoWays 1 False
   in assertEq (clashIn t) (Just (vec #["x"], vec #[0, 1])) "both start with x"
 
 -- `A = 'x'* 'y'`: another round on `x`, out on `y`.
 @test
 aLoopLooksAtWhatFollowsIt : () -> () ! Test
 aLoopLooksAtWhatFollowsIt u =
-  let
-    g = grammar (vec #[("A", Rule.Seq (vec #[Rule.Rep (tok "x"), tok "y"]))]) V.empty "A"
-    t =
-      decided g (vec #[
-        Config 0 #[tok "x", whole, Rule.Rep (tok "x"), tok "y"] "A",
-        Config 1 #[tok "y"] "A"
-      ]) 1 True
+  let g = grammar (vec #[("A", Rule.Seq (vec #[Rule.Rep (tok "x"), tok "y"]))]) V.empty "A"
+      t =
+        decided g (vec #[
+          Config 0 #[tok "x", whole, Rule.Rep (tok "x"), tok "y"] "A",
+          Config 1 #[tok "y"] "A"
+        ]) 1 True
   in assertEq (clashIn t) Nothing "`x` goes round, `y` leaves"
 
 -- `A = ('x' 'y')? 'x' 'z'`: whether the option is there shows at its second
@@ -65,16 +62,15 @@ aLoopLooksAtWhatFollowsIt u =
 @test
 anOptionIsThereOnceWhatItReadsIsWhole : () -> () ! Test
 anOptionIsThereOnceWhatItReadsIsWhole u =
-  let
-    g =
-      grammar (vec #[
-        ("A", Rule.Seq (vec #[Rule.Opt (Rule.Seq (vec #[tok "x", tok "y"])), tok "x", tok "z"]))
-      ]) V.empty "A"
-    t =
-      decided g (vec #[
-        Config 0 #[Rule.Seq (vec #[tok "x", tok "y"]), whole, tok "x", tok "z"] "A",
-        Config 1 #[tok "x", tok "z"] "A"
-      ]) 3 True
+  let g =
+        grammar (vec #[
+          ("A", Rule.Seq (vec #[Rule.Opt (Rule.Seq (vec #[tok "x", tok "y"])), tok "x", tok "z"]))
+        ]) V.empty "A"
+      t =
+        decided g (vec #[
+          Config 0 #[Rule.Seq (vec #[tok "x", tok "y"]), whole, tok "x", tok "z"] "A",
+          Config 1 #[tok "x", tok "z"] "A"
+        ]) 3 True
   in assertEq t (Branch 0 (vec #[
     (vec #["x"], Branch 1 (vec #[(vec #["y"], Leaf 0), (vec #["z"], Leaf 1)]))
   ])) "`x y` is the option, `x z` is not"
@@ -83,12 +79,12 @@ anOptionIsThereOnceWhatItReadsIsWhole u =
 theEndOfARuleIsWhatFollowsItsUses : () -> () ! Test
 theEndOfARuleIsWhatFollowsItsUses u =
   -- `A = B 'z'`, `B = 'x'?`: at B's `?`, a `z` means it is not there.
-  let
-    g =
-      grammar (vec #[("A", Rule.Seq (vec #[ref "B", tok "z"])), ("B", Rule.Opt (tok "x"))]) (vec #[
-        ("B", vec #[("A", #[tok "z"])])
-      ]) "A"
-    t = decided g (vec #[Config 0 #[tok "x", whole] "B", Config 1 Nil "B"]) 1 True
+  let g =
+        grammar (vec #[
+          ("A", Rule.Seq (vec #[ref "B", tok "z"])),
+          ("B", Rule.Opt (tok "x"))
+        ]) (vec #[("B", vec #[("A", #[tok "z"])])]) "A"
+      t = decided g (vec #[Config 0 #[tok "x", whole] "B", Config 1 Nil "B"]) 1 True
   in assertEq t (Branch 0 (vec #[
     (vec #["z"], Leaf 1),
     (vec #["x"], Leaf 0)

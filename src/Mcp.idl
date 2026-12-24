@@ -231,9 +231,8 @@ answer
   -> Json
   -> Maybe Json ! e
 answer name version instructions tools db msg =
-  let
-    method = M.withDefault "" (M.andThen J.asString (J.get "method" msg))
-    params = M.withDefault (J.jObject V.empty) (J.get "params" msg)
+  let method = M.withDefault "" (M.andThen J.asString (J.get "method" msg))
+      params = M.withDefault (J.jObject V.empty) (J.get "params" msg)
   in case J.get "id" msg of
     Nothing -> Nothing
     Just id -> Just (answerTo name version instructions tools db method params id)
@@ -272,9 +271,8 @@ answerTo name version instructions tools db method params id
 
 called : {d : Type} -> Vector (Tool d e) -> d -> Json -> Json -> Json ! e
 called tools db params id =
-  let
-    name = M.withDefault "" (M.andThen J.asString (J.get "name" params))
-    args = M.withDefault (J.jObject V.empty) (J.get "arguments" params)
+  let name = M.withDefault "" (M.andThen J.asString (J.get "name" params))
+      args = M.withDefault (J.jObject V.empty) (J.get "arguments" params)
   in case V.find (\(t : Tool d e) -> toolName t == name) tools of
     Nothing ->
       failure id (0 - 32602) "no tool is called `${name}`: the tools are ${S.join ", " (V.toList (V.map (\(t : Tool d e) -> "`${toolName t}`") tools))}"
@@ -299,16 +297,15 @@ serve name version instructions tools db =
   case readLine () of
     Nothing -> ()
     Just line ->
-      let
-        _ =
-          if S.isEmpty (S.trim line)
-            then ()
-            else case J.parse line of
-              Err why -> write (failure (J.jNull ()) (0 - 32700) "not JSON: ${why}")
-              Ok msg ->
-                case answer name version instructions tools db msg of
-                  Just reply -> write reply
-                  Nothing -> ()
+      let _ =
+            if S.isEmpty (S.trim line)
+              then ()
+              else case J.parse line of
+                Err why -> write (failure (J.jNull ()) (0 - 32700) "not JSON: ${why}")
+                Ok msg ->
+                  case answer name version instructions tools db msg of
+                    Just reply -> write reply
+                    Nothing -> ()
       in serve name version instructions tools db
 
 -- What `server` writes when it is sent `messages` and then no more: each of
@@ -316,9 +313,9 @@ serve name version instructions tools db =
 @pub
 told : {a : Type} -> Vector Json -> (() -> a ! {Console | e}) -> Vector Json ! {Console | e}
 told messages server =
-  let
-    out =
-      snd (withInput (V.map (\(m : Json) -> J.render m) messages) (\(u : ()) -> withOutput server))
+  let out =
+        snd (withInput (V.map (\(m : Json) -> J.render m) messages) (\(u : ()) ->
+          withOutput server))
   in V.concatMap (\(l : String) -> lineJson l) (V.fromList (S.lines out))
 
 lineJson : String -> Vector Json

@@ -119,8 +119,7 @@ lookupValue id env = M.map snd (L.find (\(p : (Int, Value)) -> fst p == id) env)
 
 evalStep : Cek -> CoreExpr -> List (Int, Value) -> Cek
 evalStep m e env =
-  let
-    a = m.cArena
+  let a = m.cArena
   in case viewCoreExpr a e of
     coreExprInt!{n} -> toC m (Control.Return (Value.Int n))
     coreExprBool!{b} -> toC m (Control.Return (Value.Bool b))
@@ -190,9 +189,8 @@ bodyCount n k =
 -- The line byte `at` is on, from 1, and its column.
 lineAt : String -> Int -> (Int, Int)
 lineAt text at =
-  let
-    end = if at < 0 then 0 else if at > S.byteLength text then S.byteLength text else at
-    lines = V.fromList (S.split "\n" (S.slice text 0 end))
+  let end = if at < 0 then 0 else if at > S.byteLength text then S.byteLength text else at
+      lines = V.fromList (S.split "\n" (S.slice text 0 end))
   in (V.len lines, S.charLength (V.getOr "" lines (V.len lines - 1)) + 1)
 
 -- Where an expression starts.
@@ -248,19 +246,17 @@ ranOn : Cek -> Cek -> Int -> (Cek, Maybe Stop)
 ranOn m next budget =
   case next.cControl of
     Control.Eval e _ ->
-      (let
-        l = fst (lineAt m.cText (startOf m e))
-        moved = { next | cLast = l }
-      in if stopsAt m next l
-        then (moved, Just (if m.cMode == Mode.Continue then Stop.Breakpoint else Stop.Step))
-        else ran moved (budget - 1))
+      (let l = fst (lineAt m.cText (startOf m e))
+           moved = { next | cLast = l }
+       in if stopsAt m next l
+         then (moved, Just (if m.cMode == Mode.Continue then Stop.Breakpoint else Stop.Step))
+         else ran moved (budget - 1))
     _ -> ran next (budget - 1)
 
 -- Whether a step to line `l` stops, the way the machine was set to run.
 stopsAt : Cek -> Cek -> Int -> Bool
 stopsAt m next l =
-  let
-    entered = l != m.cLast
+  let entered = l != m.cLast
   in case m.cMode of
     Mode.Continue -> entered and V.elem l m.cStops
     Mode.StepIn -> entered
@@ -270,8 +266,7 @@ stopsAt m next l =
 -- Breakpoints by line: each on a line the program has.
 placed : Cek -> String -> Vector Int -> (Cek, Vector (Maybe Int))
 placed m path lines =
-  let
-    count = L.length (S.split "\n" m.cText)
+  let count = L.length (S.split "\n" m.cText)
   in ({ m | cStops = lines }, V.map (\(l : Int) ->
     if l >= 1 and l <= count then Just l else Nothing) lines)
 
@@ -297,12 +292,11 @@ bodiesOf acc k =
 -- Each frame: its function's name, where it is, and the names it sees.
 stack : Cek -> Vector (String, Int, List (Int, Value))
 stack m =
-  let
-    bodies = L.foldl bodiesOf V.empty m.cKont
-    here =
-      case m.cControl of
-        Control.Eval e _ -> startOf m e
-        _ -> 0
+  let bodies = L.foldl bodiesOf V.empty m.cKont
+      here =
+        case m.cControl of
+          Control.Eval e _ -> startOf m e
+          _ -> 0
   in V.pushFront (V.map (\(i : Int) ->
     callerOf bodies i) (V.range 0 (V.len bodies))) (bodyName bodies 0, here, m.cEnv)
 
@@ -347,8 +341,7 @@ evaluated m frame expr =
 -- The machine run to its end, as the evaluator runs a program.
 runToEnd : String -> String ! Fs
 runToEnd source =
-  let
-    path = written "run${S.fromInt (S.byteLength source)}" source
+  let path = written "run${S.fromInt (S.byteLength source)}" source
   in case launched path (J.jObject V.empty) of
     Err why -> why
     Ok m ->
@@ -365,10 +358,9 @@ fact = "let rec fact n =\n  if n < 2 then 1\n  else n * fact (n - 1)\nin\nfact 3
 -- (Tests run in a directory of their own, so the file is under `/tmp`.)
 written : String -> String -> String ! Fs
 written name source =
-  let
-    u = createDirAll "/tmp/miniml-debug-tests"
-    path = "/tmp/miniml-debug-tests/${name}.ml"
-    w = writeString path source
+  let u = createDirAll "/tmp/miniml-debug-tests"
+      path = "/tmp/miniml-debug-tests/${name}.ml"
+      w = writeString path source
   in path
 
 req : Int -> String -> List (String, Json) -> Json
@@ -407,14 +399,13 @@ isEvent name j = J.get "event" j == Just (J.jString name)
 @test
 theMachineComesToWhatTheEvaluatorDoes : () -> () ! {Test, Fs}
 theMachineComesToWhatTheEvaluatorDoes u =
-  let
-    programs =
-      V.fromList #[
-        "1 + 2 * 3",
-        "let add = fun x y -> x + y in let inc = add 1 in inc 41",
-        fact,
-        "1 / 0"
-      ]
+  let programs =
+        V.fromList #[
+          "1 + 2 * 3",
+          "let add = fun x y -> x + y in let inc = add 1 in inc 41",
+          fact,
+          "1 / 0"
+        ]
   in assertEq (V.map runToEnd programs) (V.fromList #[
     "7",
     "42",
@@ -425,26 +416,25 @@ theMachineComesToWhatTheEvaluatorDoes u =
 @test
 aBreakpointInARecursiveFunctionStopsEachTimeItIsReached : () -> () ! {Test, Fs}
 aBreakpointInARecursiveFunctionStopsEachTimeItIsReached u =
-  let
-    path = written "breakpoint" fact
-    said =
-      debugged (V.append (launching path 3) (V.fromList #[
-        req 5 "stackTrace" Nil,
-        req 6 "variables" #[("variablesReference", J.jInt 1)],
-        req 7 "continue" Nil,
-        req 8 "variables" #[("variablesReference", J.jInt 1)],
-        req 9 "continue" Nil
-      ])) 100 machineDebugger
-    frames = field (response said 5) #["body", "stackFrames"]
-    a =
-      assertEq (field (item frames 0) #["name"], field (item frames 0) #[
-        "line"
-      ], field (response said 5) #[
-        "body",
-        "totalFrames"
-      ]) (Just (J.jString "fact"), Just (J.jInt 3), Just (J.jInt 2)) "in `fact`, on line 3, called from the program"
-    b =
-      assertEq (valueAt said 6, valueAt said 8) (Just (J.jString "3"), Just (J.jString "2")) "`n` is 3, then 2"
+  let path = written "breakpoint" fact
+      said =
+        debugged (V.append (launching path 3) (V.fromList #[
+          req 5 "stackTrace" Nil,
+          req 6 "variables" #[("variablesReference", J.jInt 1)],
+          req 7 "continue" Nil,
+          req 8 "variables" #[("variablesReference", J.jInt 1)],
+          req 9 "continue" Nil
+        ])) 100 machineDebugger
+      frames = field (response said 5) #["body", "stackFrames"]
+      a =
+        assertEq (field (item frames 0) #["name"], field (item frames 0) #[
+          "line"
+        ], field (response said 5) #[
+          "body",
+          "totalFrames"
+        ]) (Just (J.jString "fact"), Just (J.jInt 3), Just (J.jInt 2)) "in `fact`, on line 3, called from the program"
+      b =
+        assertEq (valueAt said 6, valueAt said 8) (Just (J.jString "3"), Just (J.jString "2")) "`n` is 3, then 2"
   in assertEq (field (V.find (isEvent "output") said) #[
     "body",
     "output"
@@ -456,14 +446,13 @@ valueAt said seq = field (item (field (response said seq) #["body", "variables"]
 @test
 aStepIntoACallStopsInsideIt : () -> () ! {Test, Fs}
 aStepIntoACallStopsInsideIt u =
-  let
-    path = written "step" fact
-    said =
-      debugged (V.append (launching path 3) (V.fromList #[
-        req 5 "stepIn" Nil,
-        req 6 "stackTrace" Nil
-      ])) 100 machineDebugger
-    frames = field (response said 6) #["body", "stackFrames"]
+  let path = written "step" fact
+      said =
+        debugged (V.append (launching path 3) (V.fromList #[
+          req 5 "stepIn" Nil,
+          req 6 "stackTrace" Nil
+        ])) 100 machineDebugger
+      frames = field (response said 6) #["body", "stackFrames"]
   in assertEq (field (item frames 0) #["line"], field (response said 6) #[
     "body",
     "totalFrames"
@@ -472,17 +461,16 @@ aStepIntoACallStopsInsideIt u =
 @test
 aFailureStopsTheProgramForGood : () -> () ! {Test, Fs}
 aFailureStopsTheProgramForGood u =
-  let
-    path = written "failure" "let x = 1 in\nx / 0\n"
-    said =
-      debugged (V.fromList #[
-        req 1 "initialize" Nil,
-        req 2 "launch" #[("program", J.jString path)],
-        req 3 "configurationDone" Nil,
-        req 4 "evaluate" #[("expression", J.jString "x"), ("frameId", J.jInt 0)],
-        req 5 "continue" Nil
-      ]) 100 machineDebugger
-    stopped = V.find (isEvent "stopped") said
+  let path = written "failure" "let x = 1 in\nx / 0\n"
+      said =
+        debugged (V.fromList #[
+          req 1 "initialize" Nil,
+          req 2 "launch" #[("program", J.jString path)],
+          req 3 "configurationDone" Nil,
+          req 4 "evaluate" #[("expression", J.jString "x"), ("frameId", J.jInt 0)],
+          req 5 "continue" Nil
+        ]) 100 machineDebugger
+      stopped = V.find (isEvent "stopped") said
   in assertEq
     (field stopped #["body", "reason"], field stopped #["body", "text"], field (response said 4) #[
       "body",

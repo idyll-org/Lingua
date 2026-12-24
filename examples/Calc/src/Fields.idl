@@ -26,9 +26,8 @@ leaf name tags note weights = newFieldsItem noMeta name tags note weights V.empt
 
 two : () -> Int ! FieldsWriting
 two u =
-  let
-    a = leaf "first" (V.fromList #["a", "b"]) (Just "noted") (V.fromList #[1.5, 2.5])
-    b = leaf "second" (V.fromList #["c"]) Nothing (V.fromList #[3.25, 4.0, 5.0])
+  let a = leaf "first" (V.fromList #["a", "b"]) (Just "noted") (V.fromList #[1.5, 2.5])
+      b = leaf "second" (V.fromList #["c"]) Nothing (V.fromList #[3.25, 4.0, 5.0])
   in newFieldsItem noMeta "root" (V.fromList #["x", "y", "z"]) (Just "top") V.empty (V.fromList #[
     a,
     b
@@ -41,10 +40,9 @@ children p = fieldsItemMore (fieldsArena p) (fieldsRoot p)
 @test
 aListOfStringsReadsBack : () -> () ! Test
 aListOfStringsReadsBack u =
-  let
-    p = writtenFields two
-    a = fieldsArena p
-    cs = children p
+  let p = writtenFields two
+      a = fieldsArena p
+      cs = children p
   in assertEq (V.map (fieldsItemTags a) (V.pushFront cs (fieldsRoot p))) (V.fromList #[
     V.fromList #["x", "y", "z"],
     V.fromList #["a", "b"],
@@ -54,10 +52,9 @@ aListOfStringsReadsBack u =
 @test
 anOptionOfAStringReadsBack : () -> () ! Test
 anOptionOfAStringReadsBack u =
-  let
-    p = writtenFields two
-    a = fieldsArena p
-    cs = children p
+  let p = writtenFields two
+      a = fieldsArena p
+      cs = children p
   in assertEq (V.map (fieldsItemNote a) (V.pushFront cs (fieldsRoot p))) (V.fromList #[
     Just "top",
     Just "noted",
@@ -67,10 +64,9 @@ anOptionOfAStringReadsBack u =
 @test
 aListOfFloatsReadsBack : () -> () ! Test
 aListOfFloatsReadsBack u =
-  let
-    p = writtenFields two
-    a = fieldsArena p
-    cs = children p
+  let p = writtenFields two
+      a = fieldsArena p
+      cs = children p
   in assertEq (V.map (fieldsItemWeights a) (V.pushFront cs (fieldsRoot p))) (V.fromList #[
     V.empty,
     V.fromList #[1.5, 2.5],
@@ -80,10 +76,9 @@ aListOfFloatsReadsBack u =
 @test
 aStringBesideListsOfStringsReadsBack : () -> () ! Test
 aStringBesideListsOfStringsReadsBack u =
-  let
-    p = writtenFields two
-    a = fieldsArena p
-    cs = children p
+  let p = writtenFields two
+      a = fieldsArena p
+      cs = children p
   in assertEq (V.map (fieldsItemName a) (V.pushFront cs (fieldsRoot p))) (V.fromList #[
     "root",
     "first",
@@ -93,8 +88,7 @@ aStringBesideListsOfStringsReadsBack u =
 @test
 aStringFieldNeedsNoUseLinesOfItsOwn : () -> () ! Test
 aStringFieldNeedsNoUseLinesOfItsOwn u =
-  let
-    p = writtenNamed (\(u2 : ()) -> newNamedThing noMeta "it")
+  let p = writtenNamed (\(u2 : ()) -> newNamedThing noMeta "it")
   in assertEq (namedThingName (namedArena p) (namedRoot p)) "it" "the name written"
 
 -- Lists inside lists, truths, and options inside lists.
@@ -118,17 +112,16 @@ nestedRow u =
 @test
 listsInsideListsReadBack : () -> () ! Test
 listsInsideListsReadBack u =
-  let
-    p = writtenNested nestedRow
-    a = nestedArena p
-    r = nestedRoot p
-    _ =
-      assertEq (nestedRowCells a r) (V.fromList #[
-        V.fromList #["a", "b"],
-        V.empty,
-        V.fromList #["c"]
-      ]) "the cells"
-    _ = assertEq (nestedRowFlags a r) (V.fromList #[True, False, True]) "the flags"
-    _ = assertEq (nestedRowGaps a r) (V.fromList #[Just "g", Nothing, Just "h"]) "the gaps"
-    _ = assertEq (nestedRowScale a r) (Just 0.5) "the scale"
+  let p = writtenNested nestedRow
+      a = nestedArena p
+      r = nestedRoot p
+      _ =
+        assertEq (nestedRowCells a r) (V.fromList #[
+          V.fromList #["a", "b"],
+          V.empty,
+          V.fromList #["c"]
+        ]) "the cells"
+      _ = assertEq (nestedRowFlags a r) (V.fromList #[True, False, True]) "the flags"
+      _ = assertEq (nestedRowGaps a r) (V.fromList #[Just "g", Nothing, Just "h"]) "the gaps"
+      _ = assertEq (nestedRowScale a r) (Just 0.5) "the scale"
   in assertEq (nestedRowDeep a r) (V.fromList #[V.fromList #[1, 2], V.fromList #[3]]) "the deep"

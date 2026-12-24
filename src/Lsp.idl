@@ -78,22 +78,20 @@ clamp t offset = max 0 (min offset (S.byteLength t))
 @pub
 position : String -> Vector Int -> Int -> (Int, Int)
 position t starts offset =
-  let
-    o = clamp t offset
-    l = lineOf starts o
+  let o = clamp t offset
+      l = lineOf starts o
   in (l, units (S.slice t (V.getOr 0 starts l) o))
 
 -- A line and a column of `t` as a byte offset.
 @pub
 offsetOf : String -> Vector Int -> Int -> Int -> Int
 offsetOf t starts line col =
-  let
-    len = S.byteLength t
-    st = min len (V.getOr len starts line)
-    stop = V.getOr len starts (line + 1)
-    walked =
-      Std.Collections.List.foldl (\(acc : (Int, Int)) (c : Char) ->
-        walkStep col acc c) (0, 0) (S.chars (S.slice t st stop))
+  let len = S.byteLength t
+      st = min len (V.getOr len starts line)
+      stop = V.getOr len starts (line + 1)
+      walked =
+        Std.Collections.List.foldl (\(acc : (Int, Int)) (c : Char) ->
+          walkStep col acc c) (0, 0) (S.chars (S.slice t st stop))
   in st + snd walked
 
 walkStep : Int -> (Int, Int) -> Char -> (Int, Int)
@@ -123,8 +121,7 @@ rangeJson t starts (Meta a b) =
 @pub
 offsetIn : String -> Json -> Int
 offsetIn t params =
-  let
-    p = J.get "position" params
+  let p = J.get "position" params
   in offsetOf t (lineStarts t) (intAt "line" p) (intAt "character" p)
 
 intAt : String -> Maybe Json -> Int
@@ -191,9 +188,8 @@ pathOf : String -> String
 pathOf uri
   | not (S.startsWith "file://" uri) = uri
   | otherwise =
-    let
-      p = decoded (S.drop uri 7)
-      cs = V.fromList (S.chars p)
+    let p = decoded (S.drop uri 7)
+        cs = V.fromList (S.chars p)
     in if V.len cs >= 3 and V.getOr ' ' cs 0 == '/' and V.getOr ' ' cs 2 == ':'
       then S.drop p 1
       else p
@@ -225,9 +221,8 @@ utf8Go : Vector Int -> Int -> Vector Char -> Vector Char
 utf8Go bytes i out
   | i >= V.len bytes = out
   | otherwise =
-    let
-      x = V.getOr 0 bytes i
-      b = \(j : Int) -> V.getOr 0 bytes j
+    let x = V.getOr 0 bytes i
+        b = \(j : Int) -> V.getOr 0 bytes j
     in if x >= 240 and i + 3 < V.len bytes
       then utf8Go bytes (i + 4) (V.pushBack out (C.fromCode ((x - 240) * 262144 + (b (i + 1) - 128) * 4096 + (b (i + 2) - 128) * 64 + (b (i + 3) - 128))))
       else if x >= 224 and i + 2 < V.len bytes
@@ -242,14 +237,13 @@ utf8Go bytes i out
 @pub
 diagnosticJson : String -> String -> String -> Vector Int -> Diagnostic -> Json
 diagnosticJson name uri t starts (Diagnostic sev msg at labels notes) =
-  let
-    said =
-      V.fromList #[
-        ("range", rangeJson t starts at),
-        ("severity", J.jInt (severityCode sev)),
-        ("source", J.jString name),
-        ("message", J.jString (S.join "\n" (V.toList (V.pushFront notes msg))))
-      ]
+  let said =
+        V.fromList #[
+          ("range", rangeJson t starts at),
+          ("severity", J.jInt (severityCode sev)),
+          ("source", J.jString name),
+          ("message", J.jString (S.join "\n" (V.toList (V.pushFront notes msg))))
+        ]
   in if V.isEmpty labels
     then J.jObject said
     else J.jObject (V.pushBack said ("relatedInformation", J.jArray (V.map (\(l : (Meta, String)) ->
@@ -299,8 +293,7 @@ formatReply t formatted
 @pub
 locationJson : Docs -> (Int, Meta) -> Json
 locationJson docs p =
-  let
-    t = textOf docs (fst p)
+  let t = textOf docs (fst p)
   in J.jObject (V.fromList #[
     ("uri", J.jString (uriOf docs (fst p))),
     ("range", rangeJson t (lineStarts t) (snd p))
@@ -314,8 +307,7 @@ locationsReply docs ps = J.jArray (V.map (\(p : (Int, Meta)) -> locationJson doc
 @pub
 highlightsReply : String -> Int -> Vector (Int, Meta) -> Json
 highlightsReply t file ps =
-  let
-    starts = lineStarts t
+  let starts = lineStarts t
   in J.jArray (V.map (\(p : (Int, Meta)) ->
     J.jObject (V.singleton ("range", rangeJson t starts (snd p)))) (V.filter (\(p : (Int, Meta)) ->
     fst p == file) ps))
@@ -339,18 +331,16 @@ newName params = M.withDefault "" (M.andThen J.asString (J.get "newName" params)
 @pub
 renameReply : Docs -> Vector (Int, Meta) -> String -> Json
 renameReply docs ps name =
-  let
-    files =
-      V.foldl (\(acc : Vector Int) (p : (Int, Meta)) ->
-        if V.elem (fst p) acc then acc else V.pushBack acc (fst p)) V.empty ps
+  let files =
+        V.foldl (\(acc : Vector Int) (p : (Int, Meta)) ->
+          if V.elem (fst p) acc then acc else V.pushBack acc (fst p)) V.empty ps
   in J.jObject (V.singleton ("changes", J.jObject (V.map (\(f : Int) ->
     fileChanges docs ps name f) files)))
 
 fileChanges : Docs -> Vector (Int, Meta) -> String -> Int -> (String, Json)
 fileChanges docs ps name f =
-  let
-    t = textOf docs f
-    starts = lineStarts t
+  let t = textOf docs f
+      starts = lineStarts t
   in (uriOf docs f, J.jArray (V.map (\(p : (Int, Meta)) ->
     J.jObject (V.fromList #[
       ("range", rangeJson t starts (snd p)),
@@ -366,8 +356,7 @@ completionReply items =
 @pub
 symbolsReply : String -> Vector (String, String, Meta) -> Json
 symbolsReply t xs =
-  let
-    starts = lineStarts t
+  let starts = lineStarts t
   in J.jArray (V.map (\(x : (String, String, Meta)) -> symbolJson t starts x) xs)
 
 symbolJson : String -> Vector Int -> (String, String, Meta) -> Json
@@ -470,9 +459,8 @@ classOfToken kindName tok =
 @pub
 refined : Vector (Int, Int, Int) -> Vector (Int, String) -> Vector (Int, Int, Int)
 refined classes resolved =
-  let
-    known =
-      V.foldl (\(m : HashMap Int Int) (r : (Int, String)) -> knownStep m r) HashMap.empty resolved
+  let known =
+        V.foldl (\(m : HashMap Int Int) (r : (Int, String)) -> knownStep m r) HashMap.empty resolved
   in V.map (\(x : (Int, Int, Int)) -> refinedOne known x) classes
 
 knownStep : HashMap Int Int -> (Int, String) -> HashMap Int Int
@@ -486,9 +474,8 @@ refinedOne known (a, b, c) = (a, b, M.withDefault c (HashMap.lookup a known))
 @pub
 tokensReply : String -> Vector (Int, Int, Int) -> Json
 tokensReply t classes =
-  let
-    starts = lineStarts t
-    pieces = V.concatMap (\(x : (Int, Int, Int)) -> segmentsOf t starts x) classes
+  let starts = lineStarts t
+      pieces = V.concatMap (\(x : (Int, Int, Int)) -> segmentsOf t starts x) classes
   in J.jObject (V.singleton ("data", J.jArray (V.map (\(n : Int) -> J.jInt n) (encode pieces))))
 
 segmentsOf : String -> Vector Int -> (Int, Int, Int) -> Vector ((Int, Int), Int, Int)
@@ -512,40 +499,36 @@ encodeStep (out, pl, pc) ((l, col), len, c) =
 -- long it is -- the protocol's tokens do not cross lines.
 lineSegments : String -> Vector Int -> Int -> Int -> Vector ((Int, Int), Int)
 lineSegments t starts a b =
-  let
-    first = lineOf starts a
-    last = lineOf starts (max a (b - 1))
+  let first = lineOf starts a
+      last = lineOf starts (max a (b - 1))
   in V.concatMap (\(l : Int) -> lineSegment t starts a b l) (V.range first (last + 1))
 
 lineSegment : String -> Vector Int -> Int -> Int -> Int -> Vector ((Int, Int), Int)
 lineSegment t starts a b l =
-  let
-    from = max a (V.getOr 0 starts l)
-    lineEnd = V.getOr (S.byteLength t) starts (l + 1)
-    to = min b lineEnd
-    piece = S.trimEnd (S.slice t from to)
+  let from = max a (V.getOr 0 starts l)
+      lineEnd = V.getOr (S.byteLength t) starts (l + 1)
+      to = min b lineEnd
+      piece = S.trimEnd (S.slice t from to)
   in if S.isEmpty piece then V.empty else V.singleton (position t starts from, units piece)
 
 -- A fold for every node that takes more than one line.
 @pub
 foldingReply : {k : Type} -> String -> Green k -> Json
 foldingReply t g =
-  let
-    starts = lineStarts t
-    spans = V.concatMap (\(n : Syntax k) -> foldOf starts (R.range n)) (allNodes (R.root g))
-    kept =
-      V.foldl (\(acc : Vector (Int, Int)) (s : (Int, Int)) ->
-        if V.any (\(k : (Int, Int)) -> fst k == fst s) acc
-          then acc
-          else V.pushBack acc s) V.empty spans
+  let starts = lineStarts t
+      spans = V.concatMap (\(n : Syntax k) -> foldOf starts (R.range n)) (allNodes (R.root g))
+      kept =
+        V.foldl (\(acc : Vector (Int, Int)) (s : (Int, Int)) ->
+          if V.any (\(k : (Int, Int)) -> fst k == fst s) acc
+            then acc
+            else V.pushBack acc s) V.empty spans
   in J.jArray (V.map (\(s : (Int, Int)) ->
     J.jObject (V.fromList #[("startLine", J.jInt (fst s)), ("endLine", J.jInt (snd s))])) kept)
 
 foldOf : Vector Int -> (Int, Int) -> Vector (Int, Int)
 foldOf starts (a, b) =
-  let
-    l1 = lineOf starts a
-    l2 = lineOf starts (max a (b - 1))
+  let l1 = lineOf starts a
+      l2 = lineOf starts (max a (b - 1))
   in if l2 > l1 then V.singleton (l1, l2) else V.empty
 
 -- For each position asked about: the token there, and each node around it,
@@ -553,24 +536,22 @@ foldOf starts (a, b) =
 @pub
 selectionReply : {k : Type} -> String -> Green k -> Json -> Json
 selectionReply t g params =
-  let
-    starts = lineStarts t
-    positions = M.withDefault V.empty (M.andThen J.asArray (J.get "positions" params))
+  let starts = lineStarts t
+      positions = M.withDefault V.empty (M.andThen J.asArray (J.get "positions" params))
   in J.jArray (V.map (\(p : Json) -> selectionAt t starts (R.root g) p) positions)
 
 selectionAt : {k : Type} -> String -> Vector Int -> Syntax k -> Json -> Json
 selectionAt t starts root p =
-  let
-    at = offsetOf t starts (intAt "line" (Just p)) (intAt "character" (Just p))
-    chain =
-      case R.tokenAt at root of
-        Just tok -> V.pushFront (R.ancestors tok) tok
-        Nothing -> V.singleton root
-    ranges =
-      V.foldl (\(acc : Vector (Int, Int)) (s : Syntax k) ->
-        if V.any (\(r : (Int, Int)) -> r == R.range s) acc
-          then acc
-          else V.pushBack acc (R.range s)) V.empty chain
+  let at = offsetOf t starts (intAt "line" (Just p)) (intAt "character" (Just p))
+      chain =
+        case R.tokenAt at root of
+          Just tok -> V.pushFront (R.ancestors tok) tok
+          Nothing -> V.singleton root
+      ranges =
+        V.foldl (\(acc : Vector (Int, Int)) (s : Syntax k) ->
+          if V.any (\(r : (Int, Int)) -> r == R.range s) acc
+            then acc
+            else V.pushBack acc (R.range s)) V.empty chain
   in V.foldr (\(r : (Int, Int)) (parent : Json) ->
     J.jObject (V.append (V.singleton ("range", rangeJson t starts (Meta (fst r) (snd r)))) (if J.isNull parent
       then V.empty
@@ -648,8 +629,7 @@ locationIn a place = locationJson a.aDocs place
 @pub
 byteIn : Asked -> Vector String -> Int
 byteIn a path =
-  let
-    p = J.path path a.aParams
+  let p = J.path path a.aParams
   in offsetOf a.aText (lineStarts a.aText) (intAt "line" p) (intAt "character" p)
 
 -- The methods a language answers itself.
@@ -669,11 +649,13 @@ answered requests db a =
 -- `textDocument` names, if it names one.
 askedOf : Docs -> String -> Json -> Asked
 askedOf docs method params =
-  let
-    uri =
-      M.withDefault "" (M.andThen J.asString (J.path (V.fromList #["textDocument", "uri"]) params))
-    file = M.withDefault (0 - 1) (fileOf docs uri)
-    t = textOf docs file
+  let uri =
+        M.withDefault "" (M.andThen J.asString (J.path (V.fromList #[
+          "textDocument",
+          "uri"
+        ]) params))
+      file = M.withDefault (0 - 1) (fileOf docs uri)
+      t = textOf docs file
   in asked docs method file t (offsetIn t params) params
 
 -- A request's answer: an error, if `refusal` is one, and otherwise what
@@ -753,42 +735,41 @@ owned own =
 -- thing, the later.
 introduced : Vector String -> Vector String -> Vector (String, Json) -> Json
 introduced features own extra =
-  let
-    said = V.append (owned own) extra
-    fields =
-      V.concat (V.fromList #[
-        V.singleton ("textDocumentSync", J.jObject (V.fromList #[
-          ("openClose", J.jBool True),
-          ("change", J.jInt 1)
-        ])),
-        whenFields features "tree" (V.fromList #[
-          ("semanticTokensProvider", J.jObject (V.fromList #[
-            ("legend", J.jObject (V.fromList #[
-              ("tokenTypes", J.jArray (V.map (\(s : String) -> J.jString s) tokenTypes)),
-              ("tokenModifiers", J.jArray V.empty)
-            ])),
-            ("full", J.jBool True)
+  let said = V.append (owned own) extra
+      fields =
+        V.concat (V.fromList #[
+          V.singleton ("textDocumentSync", J.jObject (V.fromList #[
+            ("openClose", J.jBool True),
+            ("change", J.jInt 1)
           ])),
-          ("foldingRangeProvider", J.jBool True),
-          ("selectionRangeProvider", J.jBool True)
-        ]),
-        whenFields features "hover" (V.singleton ("hoverProvider", J.jBool True)),
-        whenFields features "definition" (V.singleton ("definitionProvider", J.jBool True)),
-        whenFields features "references" (V.fromList #[
-          ("referencesProvider", J.jBool True),
-          ("documentHighlightProvider", J.jBool True),
-          ("renameProvider", J.jObject (V.singleton ("prepareProvider", J.jBool True)))
-        ]),
-        if hasName features "completion" or V.any (\(x : String) ->
-          x == "textDocument/completion") own
-          then V.singleton ("completionProvider", J.jObject (if V.any (\(x : String) ->
-            x == "completionItem/resolve") own
-            then V.singleton ("resolveProvider", J.jBool True)
-            else V.empty))
-          else V.empty,
-        whenFields features "symbols" (V.singleton ("documentSymbolProvider", J.jBool True)),
-        whenFields features "format" (V.singleton ("documentFormattingProvider", J.jBool True))
-      ])
+          whenFields features "tree" (V.fromList #[
+            ("semanticTokensProvider", J.jObject (V.fromList #[
+              ("legend", J.jObject (V.fromList #[
+                ("tokenTypes", J.jArray (V.map (\(s : String) -> J.jString s) tokenTypes)),
+                ("tokenModifiers", J.jArray V.empty)
+              ])),
+              ("full", J.jBool True)
+            ])),
+            ("foldingRangeProvider", J.jBool True),
+            ("selectionRangeProvider", J.jBool True)
+          ]),
+          whenFields features "hover" (V.singleton ("hoverProvider", J.jBool True)),
+          whenFields features "definition" (V.singleton ("definitionProvider", J.jBool True)),
+          whenFields features "references" (V.fromList #[
+            ("referencesProvider", J.jBool True),
+            ("documentHighlightProvider", J.jBool True),
+            ("renameProvider", J.jObject (V.singleton ("prepareProvider", J.jBool True)))
+          ]),
+          if hasName features "completion" or V.any (\(x : String) ->
+            x == "textDocument/completion") own
+            then V.singleton ("completionProvider", J.jObject (if V.any (\(x : String) ->
+              x == "completionItem/resolve") own
+              then V.singleton ("resolveProvider", J.jBool True)
+              else V.empty))
+            else V.empty,
+          whenFields features "symbols" (V.singleton ("documentSymbolProvider", J.jBool True)),
+          whenFields features "format" (V.singleton ("documentFormattingProvider", J.jBool True))
+        ])
   in J.jObject (V.singleton ("capabilities", J.jObject (V.append (overSaid said fields) said)))
 
 -- --- messages ----------------------------------------------------------------
@@ -892,15 +873,14 @@ looping name features own extra hears opened closed setText diagnose answer onHe
   case receive () of
     Nothing -> ()
     Just msg ->
-      let
-        method = M.withDefault "" (M.andThen J.asString (J.get "method" msg))
-        id = J.get "id" msg
-        params = M.withDefault (J.jNull ()) (J.get "params" msg)
-        uri =
-          M.withDefault "" (M.andThen J.asString (J.path (V.fromList #[
-            "textDocument",
-            "uri"
-          ]) params))
+      let method = M.withDefault "" (M.andThen J.asString (J.get "method" msg))
+          id = J.get "id" msg
+          params = M.withDefault (J.jNull ()) (J.get "params" msg)
+          uri =
+            M.withDefault "" (M.andThen J.asString (J.path (V.fromList #[
+              "textDocument",
+              "uri"
+            ]) params))
       in if method == "exit"
         then ()
         else if turnedAway stage method id
@@ -908,56 +888,49 @@ looping name features own extra hears opened closed setText diagnose answer onHe
           else if method == "initialized"
             then looping name features own extra hears opened closed setText diagnose answer onHeard docs (begun stage)
             else if method == "initialize"
-              then (let
-                _ = reply (M.withDefault (J.jNull ()) id) (introduced features own extra)
-              in looping name features own extra hears opened closed setText diagnose answer onHeard docs stage)
+              then (let _ = reply (M.withDefault (J.jNull ()) id) (introduced features own extra)
+                    in looping name features own extra hears opened closed setText diagnose answer onHeard docs stage)
               else if method == "shutdown"
-                then (let
-                  _ = reply (M.withDefault (J.jNull ()) id) (J.jNull ())
-                in looping name features own extra hears opened closed setText diagnose answer onHeard docs Ending)
+                then (let _ = reply (M.withDefault (J.jNull ()) id) (J.jNull ())
+                      in looping name features own extra hears opened closed setText diagnose answer onHeard docs Ending)
                 else if method == "textDocument/didOpen" or method == "textDocument/didChange"
-                  then (let
-                    text =
-                      if method == "textDocument/didOpen"
-                        then M.andThen J.asString (J.path (V.fromList #[
-                          "textDocument",
-                          "text"
-                        ]) params)
-                        else lastChange params
-                  in case text of
-                    Nothing ->
-                      looping name features own extra hears opened closed setText diagnose answer onHeard docs stage
-                    Just t ->
-                      let
-                        opened2 = withText docs uri t
-                        d2 = fst opened2
-                        file = snd opened2
-                        _ = if method == "textDocument/didOpen" then opened file uri else ()
-                        _ = setText file t
-                        _ = publishAll name diagnose d2
-                      in looping name features own extra hears opened closed setText diagnose answer onHeard d2 stage)
+                  then (let text =
+                              if method == "textDocument/didOpen"
+                                then M.andThen J.asString (J.path (V.fromList #[
+                                  "textDocument",
+                                  "text"
+                                ]) params)
+                                else lastChange params
+                        in case text of
+                          Nothing ->
+                            looping name features own extra hears opened closed setText diagnose answer onHeard docs stage
+                          Just t ->
+                            let opened2 = withText docs uri t
+                                d2 = fst opened2
+                                file = snd opened2
+                                _ = if method == "textDocument/didOpen" then opened file uri else ()
+                                _ = setText file t
+                                _ = publishAll name diagnose d2
+                            in looping name features own extra hears opened closed setText diagnose answer onHeard d2 stage)
                   else if method == "textDocument/didClose"
-                    then (let
-                      _ = cleared uri
-                      d2 = closing docs uri
-                      _ =
-                        case (closed, fileOf docs uri) of
-                          (Just close, Just file) ->
-                            let _ = close file in publishAll name diagnose d2
-                          _ -> ()
-                    in looping name features own extra hears opened closed setText diagnose answer onHeard d2 stage)
+                    then (let _ = cleared uri
+                              d2 = closing docs uri
+                              _ =
+                                case (closed, fileOf docs uri) of
+                                  (Just close, Just file) ->
+                                    let _ = close file in publishAll name diagnose d2
+                                  _ -> ()
+                          in looping name features own extra hears opened closed setText diagnose answer onHeard d2 stage)
                     else case id of
                       Nothing ->
-                        let
-                          _ =
-                            if V.any (\(h : String) ->
-                              h == method) hears and onHeard (askedOf docs method params)
-                              then publishAll name diagnose docs
-                              else ()
+                        let _ =
+                              if V.any (\(h : String) ->
+                                h == method) hears and onHeard (askedOf docs method params)
+                                then publishAll name diagnose docs
+                                else ()
                         in looping name features own extra hears opened closed setText diagnose answer onHeard docs stage
                       Just i ->
-                        let
-                          _ = answering features answer docs method i params
+                        let _ = answering features answer docs method i params
                         in looping name features own extra hears opened closed setText diagnose answer onHeard docs stage
 
 -- Whether a request was turned away, as one the server is in no state to
@@ -989,8 +962,7 @@ answering
   -> Json
   -> () ! {Wire | e}
 answering features answer docs method i params =
-  let
-    a = askedOf docs method params
+  let a = askedOf docs method params
   in case answer docs method a.aFile a.aText a.aOffset params of
     Just (Ok r) -> reply i r
     Just (Err (code, message)) -> replyError i code message
@@ -1022,9 +994,8 @@ publishOne : String -> Docs -> (Int, Vector Diagnostic) -> () ! Wire
 publishOne name docs (file, wrong)
   | not (isOpen docs file) = ()
   | otherwise =
-    let
-      t = textOf docs file
-      starts = lineStarts t
+    let t = textOf docs file
+        starts = lineStarts t
     in notify "textDocument/publishDiagnostics" (J.jObject (V.fromList #[
       ("uri", J.jString (uriOf docs file)),
       ("diagnostics", J.jArray (V.map (\(d : Diagnostic) ->
@@ -1130,9 +1101,8 @@ serveOnThreads
   -> (() -> () ! e)
   -> () ! {Wire, Thread | e}
 serveOnThreads name features own hears extra opened closed setText diagnose answer heard interrupt allow =
-  let
-    inbox = Thread.newChannel ()
-    reader = Thread.spawn (\(u : ()) -> reading inbox)
+  let inbox = Thread.newChannel ()
+      reader = Thread.spawn (\(u : ()) -> reading inbox)
   in attending (attend name features own hears extra opened closed setText diagnose answer heard interrupt allow inbox) emptyDocs Starting 0 Nothing
 
 -- The answering thread, given `at`, as a server that is already serving:
@@ -1150,9 +1120,8 @@ reading inbox =
   case readMessage () of
     Nothing -> Thread.send inbox Arrived.NoMore
     Just msg ->
-      let
-        u = Thread.send inbox (Arrived.Got msg)
-        w = Thread.yieldNow ()
+      let u = Thread.send inbox (Arrived.Got msg)
+          w = Thread.yieldNow ()
       in -- Nothing is read after `exit`: a thread left waiting on the editor
       -- would keep the server from ending.
       if M.andThen J.asString (J.get "method" msg) == Just "exit" then () else reading inbox
@@ -1175,9 +1144,8 @@ stopping at working =
   case working of
     Nothing -> ()
     Just task ->
-      let
-        a = at.atInterrupt ()
-        b = Thread.await task
+      let a = at.atInterrupt ()
+          b = Thread.await task
       in at.atAllow ()
 
 -- Every open file looked at as `diagnose` says, and word sent that edit
@@ -1189,9 +1157,8 @@ lookingAt
   -> Int
   -> Vector (Int, Vector Diagnostic) ! {Thread, Mut, Div}
 lookingAt diagnose files inbox edit =
-  let
-    found = V.map (\(f : Int) -> (f, diagnose f)) files
-    w = Thread.send inbox (Arrived.Found edit)
+  let found = V.map (\(f : Int) -> (f, diagnose f)) files
+      w = Thread.send inbox (Arrived.Found edit)
   in found
 
 -- Every open file looked at on a thread of its own, as edit `edit` left
@@ -1199,11 +1166,10 @@ lookingAt diagnose files inbox edit =
 @terminating
 looked : {e : Effect} -> Attend e -> Docs -> Stage -> Int -> () ! {Wire, Thread | e}
 looked at docs stage edit =
-  let
-    files = openFiles docs
-    diagnose = at.atDiagnose
-    inbox = at.atInbox
-    task = Thread.spawn (\(u : ()) -> lookingAt diagnose files inbox edit)
+  let files = openFiles docs
+      diagnose = at.atDiagnose
+      inbox = at.atInbox
+      task = Thread.spawn (\(u : ()) -> lookingAt diagnose files inbox edit)
   in attending at docs stage edit (Just task)
 
 -- `edit` counts the edits so far, and `working` is the thread looking at the
@@ -1226,15 +1192,14 @@ attending at docs stage edit working =
         then attending at docs stage edit working
         else (let u = finishing at.atName docs working in attending at docs stage edit Nothing)
     Arrived.Got msg ->
-      let
-        method = M.withDefault "" (M.andThen J.asString (J.get "method" msg))
-        id = J.get "id" msg
-        params = M.withDefault (J.jNull ()) (J.get "params" msg)
-        uri =
-          M.withDefault "" (M.andThen J.asString (J.path (V.fromList #[
-            "textDocument",
-            "uri"
-          ]) params))
+      let method = M.withDefault "" (M.andThen J.asString (J.get "method" msg))
+          id = J.get "id" msg
+          params = M.withDefault (J.jNull ()) (J.get "params" msg)
+          uri =
+            M.withDefault "" (M.andThen J.asString (J.path (V.fromList #[
+              "textDocument",
+              "uri"
+            ]) params))
       in if method == "exit"
         then ()
         else if turnedAway stage method id
@@ -1242,60 +1207,57 @@ attending at docs stage edit working =
           else if method == "initialized"
             then attending at docs (begun stage) edit working
             else if method == "initialize"
-              then (let
-                u =
-                  reply (M.withDefault (J.jNull ()) id) (introduced at.atFeatures at.atOwn at.atExtra)
-              in attending at docs stage edit working)
+              then (let u =
+                          reply (M.withDefault (J.jNull ()) id) (introduced at.atFeatures at.atOwn at.atExtra)
+                    in attending at docs stage edit working)
               else if method == "shutdown"
-                then (let
-                  u = reply (M.withDefault (J.jNull ()) id) (J.jNull ())
-                in attending at docs Ending edit working)
+                then (let u = reply (M.withDefault (J.jNull ()) id) (J.jNull ())
+                      in attending at docs Ending edit working)
                 else if method == "textDocument/didOpen" or method == "textDocument/didChange"
-                  then (let
-                    text =
-                      if method == "textDocument/didOpen"
-                        then M.andThen J.asString (J.path (V.fromList #[
-                          "textDocument",
-                          "text"
-                        ]) params)
-                        else lastChange params
-                  in case text of
-                    Nothing -> attending at docs stage edit working
-                    Just t ->
-                      let
-                        s = stopping at working
-                        opened2 = withText docs uri t
-                        d2 = fst opened2
-                        file = snd opened2
-                        o = if method == "textDocument/didOpen" then at.atOpened file uri else ()
-                        w = at.atSetText file t
-                      in looked at d2 stage (edit + 1))
+                  then (let text =
+                              if method == "textDocument/didOpen"
+                                then M.andThen J.asString (J.path (V.fromList #[
+                                  "textDocument",
+                                  "text"
+                                ]) params)
+                                else lastChange params
+                        in case text of
+                          Nothing -> attending at docs stage edit working
+                          Just t ->
+                            let s = stopping at working
+                                opened2 = withText docs uri t
+                                d2 = fst opened2
+                                file = snd opened2
+                                o =
+                                  if method == "textDocument/didOpen"
+                                    then at.atOpened file uri
+                                    else ()
+                                w = at.atSetText file t
+                            in looked at d2 stage (edit + 1))
                   else if method == "textDocument/didClose"
-                    then (let
-                      u = cleared uri
-                      d2 = closing docs uri
-                    in case (at.atClosed, fileOf docs uri) of
-                      (Just close, Just file) ->
-                        let -- What the language forgets may change what is wrong
-                        -- in the rest, so the looking is stopped first.
-                          s = stopping at working
-                          w = close file
-                        in looked at d2 stage (edit + 1)
-                      _ -> attending at d2 stage edit working)
+                    then (let u = cleared uri
+                              d2 = closing docs uri
+                          in case (at.atClosed, fileOf docs uri) of
+                            (Just close, Just file) ->
+                              let -- What the language forgets may change what is wrong
+                              -- in the rest, so the looking is stopped first.
+                              s = stopping at working
+                              w = close file
+                              in looked at d2 stage (edit + 1)
+                            _ -> attending at d2 stage edit working)
                     else case id of
                       Nothing ->
                         if V.any (\(h : String) -> h == method) at.atHears
                           then (let -- What the language does may set what the files are
-                          -- looked at for, so the looking is stopped first; and
-                          -- what it had not finished, it does again.
-                            s = stopping at working
-                          in if at.atHeard (askedOf docs method params) or M.isJust working
-                            then looked at docs stage (edit + 1)
-                            else attending at docs stage edit Nothing)
+                                -- looked at for, so the looking is stopped first; and
+                                -- what it had not finished, it does again.
+                                s = stopping at working
+                                in if at.atHeard (askedOf docs method params) or M.isJust working
+                                  then looked at docs stage (edit + 1)
+                                  else attending at docs stage edit Nothing)
                           else attending at docs stage edit working
                       Just i ->
-                        let
-                          u = answering at.atFeatures at.atAnswer docs method i params
+                        let u = answering at.atFeatures at.atAnswer docs method i params
                         in attending at docs stage edit working
 
 -- --- messages over standard input and output --------------------------------
@@ -1337,9 +1299,8 @@ readMessage u =
 @pub
 sendMessage : Json -> () ! Console
 sendMessage j =
-  let
-    body = J.render j
-    u = putStr "Content-Length: ${showInt (S.byteLength body)}\r\n\r\n${body}"
+  let body = J.render j
+      u = putStr "Content-Length: ${showInt (S.byteLength body)}\r\n\r\n${body}"
   in putErr ""
 
 -- `server` on standard input and output: each message it receives read, and
@@ -1372,22 +1333,21 @@ writtenOut server =
 @pub
 told : Vector Json -> (() -> () ! {Wire | e}) -> Vector Json ! e
 told messages server =
-  let
-    note =
-      J.jObject (V.fromList #[("jsonrpc", J.jString "2.0"), ("method", J.jString "initialized")])
-    begunWith =
-      if not (sends messages "initialize")
-        then V.append (V.fromList #[
-          request (0 - 1) "initialize" (J.jObject V.empty),
-          note
-        ]) messages
-        else if sends messages "initialized"
-          then messages
-          else V.concatMap (\(x : Json) ->
-            if methodOf x == Just "initialize"
-              then V.fromList #[x, note]
-              else V.singleton x) messages
-    theirs = sends messages "initialize"
+  let note =
+        J.jObject (V.fromList #[("jsonrpc", J.jString "2.0"), ("method", J.jString "initialized")])
+      begunWith =
+        if not (sends messages "initialize")
+          then V.append (V.fromList #[
+            request (0 - 1) "initialize" (J.jObject V.empty),
+            note
+          ]) messages
+          else if sends messages "initialized"
+            then messages
+            else V.concatMap (\(x : Json) ->
+              if methodOf x == Just "initialize"
+                then V.fromList #[x, note]
+                else V.singleton x) messages
+      theirs = sends messages "initialize"
   in V.filter (\(j : Json) ->
     theirs or not (J.get "id" j == Just (J.jInt (0 - 1)))) (toldAsSent begunWith server)
 
