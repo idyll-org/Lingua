@@ -155,22 +155,19 @@ readTokens source =
 -- after where it stopped, and the closing bracket's byte (-1 at the end).
 @terminating
 readRun : String -> Int -> Vector TokenTree -> Result (Int, String) (Vector TokenTree, Int, Int)
-readRun s i acc =
-  let
+readRun s i acc
+  | b < 0 = Ok (acc, i, 0 - 1)
+  | isSpace b = readRun s (i + 1) acc
+  | b == 45 and byteAt s (i + 1) == 45 and not (isOperator (byteAt s (i + 2))) =
+    readRun s (lineEnd s i) acc
+  | b == 41 or b == 93 or b == 125 = Ok (acc, i + 1, b)
+  | b == 40 or b == 91 or b == 123 = readGroup s i b acc
+  | otherwise =
+    case readOne s i of
+      Err e -> Err e
+      Ok (t, j) -> readRun s j (V.pushBack acc t)
+  where
     b = byteAt s i
-  in if b < 0
-    then Ok (acc, i, 0 - 1)
-    else if isSpace b
-      then readRun s (i + 1) acc
-      else if b == 45 and byteAt s (i + 1) == 45 and not (isOperator (byteAt s (i + 2)))
-        then readRun s (lineEnd s i) acc
-        else if b == 41 or b == 93 or b == 125
-          then Ok (acc, i + 1, b)
-          else if b == 40 or b == 91 or b == 123
-            then readGroup s i b acc
-            else case readOne s i of
-              Err e -> Err e
-              Ok (t, j) -> readRun s j (V.pushBack acc t)
 
 @terminating
 readGroup
@@ -204,24 +201,16 @@ whileFrom f s i
 
 -- One token that is not a bracket, and the byte after it.
 readOne : String -> Int -> Result (Int, String) (TokenTree, Int)
-readOne s i =
-  let
+readOne s i
+  | isWordStart b = let j = whileFrom isWordByte s (i + 1) in Ok (Word (S.slice s i j) (At i j), j)
+  | isDigit b = readNumber s i
+  | b == 34 = quoted s i 34 (\(x : String) (l : Loc) -> Str x l)
+  | b == 39 = quoted s i 39 (\(x : String) (l : Loc) -> Chr x l)
+  | b == 44 or b == 59 = Ok (Punct (S.slice s i (i + 1)) (At i (i + 1)), i + 1)
+  | isOperator b = let j = whileFrom isOperator s (i + 1) in Ok (Punct (S.slice s i j) (At i j), j)
+  | otherwise = Err (i, "`${S.slice s i (i + 1)}` cannot be read here")
+  where
     b = byteAt s i
-  in if isWordStart b
-    then (let j = whileFrom isWordByte s (i + 1) in Ok (Word (S.slice s i j) (At i j), j))
-    else if isDigit b
-      then readNumber s i
-      else if b == 34
-        then quoted s i 34 (\(x : String) (l : Loc) -> Str x l)
-        else if b == 39
-          then quoted s i 39 (\(x : String) (l : Loc) -> Chr x l)
-          else if b == 44 or b == 59
-            then Ok (Punct (S.slice s i (i + 1)) (At i (i + 1)), i + 1)
-            else if isOperator b
-              then (let
-                j = whileFrom isOperator s (i + 1)
-              in Ok (Punct (S.slice s i j) (At i j), j))
-              else Err (i, "`${S.slice s i (i + 1)}` cannot be read here")
 
 readNumber : String -> Int -> Result (Int, String) (TokenTree, Int)
 readNumber s i =
@@ -249,12 +238,13 @@ quoted s i q make =
 
 @terminating
 quoteEnd : String -> Int -> Int -> Maybe Int
-quoteEnd s i q =
-  let
+quoteEnd s i q
+  | b < 0 or (b == 10 and q == 39) = Nothing
+  | b == 92 = quoteEnd s (i + 2) q
+  | b == q = Just i
+  | otherwise = quoteEnd s (i + 1) q
+  where
     b = byteAt s i
-  in if b < 0 or (b == 10 and q == 39)
-    then Nothing
-    else if b == 92 then quoteEnd s (i + 2) q else if b == q then Just i else quoteEnd s (i + 1) q
 
 -- --- parsing -----------------------------------------------------------------
 

@@ -340,32 +340,31 @@ twiceAt fs i =
 -- argument; what parts a value, of what holds one; a value it is otherwise,
 -- of what is no option.
 misplaced : Field -> Vector (Loc, String)
-misplaced f =
-  let
+misplaced f
+  | has f "after" and not (isLast k) =
+    wrongAt at "`${n}` cannot be what follows a `--`: only the rest of the arguments, a `[T]`, can"
+  | has f "after" and saidOf f "after" != V.singleton "--" =
+    wrongAt at "`${n}` is after `--`: there is nothing else for it to be after"
+  | not (isFlag k) and V.any (\(w : String) -> has f w) (V.fromList #[
+    "short",
+    "alias",
+    "as",
+    "value",
+    "split",
+    "default"
+  ]) =
+    wrongAt at "`${n}` is an argument, not a flag: it has no other name, and nothing it is otherwise"
+  | has f "split" and not (isOptionOfMany k) =
+    wrongAt at "`${n}` holds one value: only an `Option [T]` has pieces to part"
+  | has f "default" and not (isOptionOfOne k) =
+    wrongAt at "`${n}` cannot be something otherwise: only an `Option T` of one value can"
+  | has f "short" and V.any (\(s : String) -> S.byteLength s != 1) (saidOf f "short") =
+    wrongAt at "`${n}`'s `short` is one letter"
+  | otherwise = V.empty
+  where
     k = fieldKind f
     n = fieldName f
     at = fieldAt f
-  in if has f "after" and not (isLast k)
-    then wrongAt at "`${n}` cannot be what follows a `--`: only the rest of the arguments, a `[T]`, can"
-    else if has f "after" and saidOf f "after" != V.singleton "--"
-      then wrongAt at "`${n}` is after `--`: there is nothing else for it to be after"
-      else if not (isFlag k) and V.any (\(w : String) -> has f w) (V.fromList #[
-        "short",
-        "alias",
-        "as",
-        "value",
-        "split",
-        "default"
-      ])
-        then wrongAt at "`${n}` is an argument, not a flag: it has no other name, and nothing it is otherwise"
-        else if has f "split" and not (isOptionOfMany k)
-          then wrongAt at "`${n}` holds one value: only an `Option [T]` has pieces to part"
-          else if has f "default" and not (isOptionOfOne k)
-            then wrongAt at "`${n}` cannot be something otherwise: only an `Option T` of one value can"
-            else if has f "short" and V.any (\(s : String) ->
-              S.byteLength s != 1) (saidOf f "short")
-              then wrongAt at "`${n}`'s `short` is one letter"
-              else V.empty
 
 longName : Field -> String
 longName f = M.withDefault (dashed (fieldName f)) (V.get (saidOf f "as") 0)

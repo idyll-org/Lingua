@@ -424,24 +424,19 @@ classOf name =
 -- editor does not colour.
 @pub
 tokenClass : String -> String -> Maybe Int
-tokenClass name t =
-  let
+tokenClass name t
+  | S.contains "Whitespace" name or S.contains "Error" name or S.trim t == "" = Nothing
+  | S.contains "Comment" name = Just (classOf "comment")
+  | S.contains "Ident" name or S.contains "Name" name = Just (classOf "variable")
+  | S.contains "String" name or S.contains "Str" name = Just (classOf "string")
+  | S.contains "Number" name or S.contains "Int" name or S.contains "Float" name or Std.Collections.List.all (\(c
+     : Char) ->
+    C.isDigit c) cs =
+    Just (classOf "number")
+  | Std.Collections.List.all (\(c : Char) -> C.isAlpha c or c == '_') cs = Just (classOf "keyword")
+  | otherwise = Just (classOf "operator")
+  where
     cs = S.chars t
-  in if S.contains "Whitespace" name or S.contains "Error" name or S.trim t == ""
-    then Nothing
-    else if S.contains "Comment" name
-      then Just (classOf "comment")
-      else if S.contains "Ident" name or S.contains "Name" name
-        then Just (classOf "variable")
-        else if S.contains "String" name or S.contains "Str" name
-          then Just (classOf "string")
-          else if S.contains "Number" name or S.contains "Int" name or S.contains "Float" name or Std.Collections.List.all (\(c
-             : Char) ->
-            C.isDigit c) cs
-            then Just (classOf "number")
-            else if Std.Collections.List.all (\(c : Char) -> C.isAlpha c or c == '_') cs
-              then Just (classOf "keyword")
-              else Just (classOf "operator")
 
 -- Every token of `s`, where it is.
 @terminating

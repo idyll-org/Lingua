@@ -355,14 +355,12 @@ tokenSlot b kd from to parent =
 -- Close every open node, the root last, with every token still unread in it.
 @terminating
 closeAll : {k : Type} -> Builder k -> Lexemes k -> Builder k
-closeAll b lexemes =
-  let
+closeAll b lexemes
+  | d == 0 = b
+  | d == 1 = let c = closeTop (remaining b lexemes) in { c | bClosed = True }
+  | otherwise = closeAll (closeTop b) lexemes
+  where
     d = b.bDepth
-  in if d == 0
-    then b
-    else if d == 1
-      then let c = closeTop (remaining b lexemes) in { c | bClosed = True }
-      else closeAll (closeTop b) lexemes
 
 @terminating
 remaining : {k : Type} -> Builder k -> Lexemes k -> Builder k

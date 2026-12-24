@@ -657,20 +657,19 @@ decideArm
   -> Vector (Int, Vector Int)
   -> String
   -> (String, Tree) ! State Cells
-decideArm g choices k greedy sets t =
-  let
+decideArm g choices k greedy sets t
+  | V.len alts == 1 = (t, Leaf (V.getOr 0 alts 0))
+  | t == endOfInput or k <= 1 = (t, Clash (V.singleton t) alts)
+  | otherwise =
+    let
+      zero = pastToken g t (V.filter (\(c : Config) -> configAlt c == 0) choices)
+    in if greedy and wholeIn g zero
+      then (t, Leaf 0)
+      else (t, step g greedy (distinctConfigs (V.append zero (pastToken g t (V.filter (\(c
+         : Config) ->
+        configAlt c != 0 and V.elem (configAlt c) alts) choices)))) 1 k (V.singleton t))
+  where
     alts = altsOf g sets t
-  in if V.len alts == 1
-    then (t, Leaf (V.getOr 0 alts 0))
-    else if t == endOfInput or k <= 1
-      then (t, Clash (V.singleton t) alts)
-      else let
-        zero = pastToken g t (V.filter (\(c : Config) -> configAlt c == 0) choices)
-      in if greedy and wholeIn g zero
-        then (t, Leaf 0)
-        else (t, step g greedy (distinctConfigs (V.append zero (pastToken g t (V.filter (\(c
-           : Config) ->
-          configAlt c != 0 and V.elem (configAlt c) alts) choices)))) 1 k (V.singleton t))
 
 -- How many branches a choice is walked for before it is left as it stands.
 budgetDefault : Int
@@ -684,28 +683,27 @@ wholeIn g cs =
 
 @terminating
 step : Grammar -> Bool -> Vector Config -> Int -> Int -> Vector String -> Tree ! State Cells
-step g greedy configs depth k prefix =
-  let
+step g greedy configs depth k prefix
+  | budgetNow () <= 0 = Clash prefix (distinctInts (V.map (\(c : Config) -> configAlt c) configs))
+  | greedy and wholeIn g first = Leaf 0
+  | otherwise =
+    let
+      _ = setBudget (budgetNow () - 1)
+      firstItems = distinctItems (V.concatMap (\(c : Config) -> closure g c) first)
+      others =
+        if greedy
+          then distinctItems (V.concatMap (\(c : Config) ->
+            closureFor g (distinctNames (V.map (\(i : Item) -> itemTok i) firstItems)) c) rest)
+          else distinctItems (V.concatMap (\(c : Config) -> closure g c) rest)
+      reading = V.filter (\(i : Item) -> itemTok i != wholeMark) (V.append firstItems others)
+      arms =
+        V.map (\(t : String) ->
+          stepArm g greedy depth k prefix reading t) (distinctNames (V.map (\(i : Item) ->
+          itemTok i) reading))
+    in Branch depth (grouped arms)
+  where
     first = V.filter (\(c : Config) -> configAlt c == 0) configs
     rest = V.filter (\(c : Config) -> configAlt c != 0) configs
-  in if budgetNow () <= 0
-    then Clash prefix (distinctInts (V.map (\(c : Config) -> configAlt c) configs))
-    else if greedy and wholeIn g first
-      then Leaf 0
-      else let
-        _ = setBudget (budgetNow () - 1)
-        firstItems = distinctItems (V.concatMap (\(c : Config) -> closure g c) first)
-        others =
-          if greedy
-            then distinctItems (V.concatMap (\(c : Config) ->
-              closureFor g (distinctNames (V.map (\(i : Item) -> itemTok i) firstItems)) c) rest)
-            else distinctItems (V.concatMap (\(c : Config) -> closure g c) rest)
-        reading = V.filter (\(i : Item) -> itemTok i != wholeMark) (V.append firstItems others)
-        arms =
-          V.map (\(t : String) ->
-            stepArm g greedy depth k prefix reading t) (distinctNames (V.map (\(i : Item) ->
-            itemTok i) reading))
-      in Branch depth (grouped arms)
 
 @terminating
 stepArm
@@ -717,17 +715,15 @@ stepArm
   -> Vector Item
   -> String
   -> (String, Tree) ! State Cells
-stepArm g greedy depth k prefix reading t =
-  let
+stepArm g greedy depth k prefix reading t
+  | V.len alts == 1 = (t, Leaf (V.getOr 0 alts 0))
+  | t == endOfInput or depth + 1 >= k = (t, Clash seen alts)
+  | otherwise =
+    (t, step g greedy (distinctConfigs (V.map (\(i : Item) -> itemNext i) here)) (depth + 1) k seen)
+  where
     here = V.filter (\(i : Item) -> itemTok i == t) reading
     alts = distinctInts (V.map (\(i : Item) -> itemAlt i) here)
     seen = V.pushBack prefix t
-  in if V.len alts == 1
-    then (t, Leaf (V.getOr 0 alts 0))
-    else if t == endOfInput or depth + 1 >= k
-      then (t, Clash seen alts)
-      else (t, step g greedy (distinctConfigs (V.map (\(i : Item) ->
-        itemNext i) here)) (depth + 1) k seen)
 
 -- Tokens that lead to the same way tested together, in the order they were
 -- first met.
