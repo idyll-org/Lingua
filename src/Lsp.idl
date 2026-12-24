@@ -799,8 +799,8 @@ introduced features own extra =
 -- bytes, so the wire is an effect, which a test answers from a list.)
 @pub
 effect Wire where
-  receive : (u : ()) -> Maybe Json
-  transmit : (j : Json) -> ()
+  receive : () -> Maybe Json
+  transmit : Json -> ()
 
 reply : Json -> Json -> () ! Wire
 reply id result =
@@ -1414,9 +1414,7 @@ request id method params =
 toldAsSent : Vector Json -> (() -> () ! {Wire | e}) -> Vector Json ! e
 toldAsSent messages server = snd (fed server messages 0 V.empty)
 
-fed
-   : (body : () -> () ! {Wire | e})
-  -> ((next : Vector Json) -> (i : Int) -> (out : Vector Json) -> ((), Vector Json) ! e) ! e
+fed : (() -> () ! {Wire | e}) -> (Vector Json -> Int -> Vector Json -> ((), Vector Json) ! e) ! e
 fed body =
   handle body () with
     return x -> \(next : Vector Json) (i : Int) (out : Vector Json) -> (x, out)

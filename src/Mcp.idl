@@ -86,7 +86,7 @@ requiredOf (Param n _ r)
 -- an agent can read as data -- that value.
 @pub
 trait Answer (a : Type) where
-  answerContent : (x : a) -> (Vector Json, Maybe Json)
+  answerContent : a -> (Vector Json, Maybe Json)
 
 instance Answer String where
   answerContent s = (V.singleton (textContent s), Nothing)

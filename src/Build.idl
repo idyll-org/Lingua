@@ -75,17 +75,14 @@ lexingFor filler bytes =
 -- with `lexes`, and the tables flow by themselves (`lexingWith` runs it).
 @pub
 effect Lexes (k : Type) where
-  lexes : (kd : k) -> (stop : Int) -> (trivia : Bool) -> ()
+  lexes : k -> Int -> Bool -> ()
 
 -- `body`, lexing into `l`: what it answers, and the tables it leaves.
 @pub
-lexingWith : {k a : Type} -> Lexing k -> (body : (u : ()) -> a ! {Lexes k | e}) -> (a, Lexing k) ! e
+lexingWith : {k a : Type} -> Lexing k -> (() -> a ! {Lexes k | e}) -> (a, Lexing k) ! e
 lexingWith l body = lexesThreaded body l
 
-lexesThreaded
-   : {k a : Type}
-  -> (body : (u : ()) -> a ! {Lexes k | e})
-  -> ((st : Lexing k) -> (a, Lexing k) ! e) ! e
+lexesThreaded : {k a : Type} -> (() -> a ! {Lexes k | e}) -> (Lexing k -> (a, Lexing k) ! e) ! e
 lexesThreaded body =
   handle body () with
     return x -> \(st : Lexing k) -> (x, st)

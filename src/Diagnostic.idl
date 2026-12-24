@@ -129,7 +129,7 @@ parseError g (at, msg) =
 -- keeps it.
 @pub
 effect Report where
-  report : (d : Diagnostic) -> ()
+  report : Diagnostic -> ()
 
 -- `report`, as a function, for code that reaches this module by a name.
 @pub
@@ -143,8 +143,8 @@ collect act = collecting act V.empty
 
 collecting
    : {a : Type}
-  -> (body : () -> a ! {Report | e})
-  -> ((acc : Vector Diagnostic) -> (a, Vector Diagnostic) ! e) ! e
+  -> (() -> a ! {Report | e})
+  -> (Vector Diagnostic -> (a, Vector Diagnostic) ! e) ! e
 collecting body =
   handle body () with
     return x -> \(acc : Vector Diagnostic) -> (x, acc)
