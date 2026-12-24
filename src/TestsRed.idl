@@ -28,9 +28,8 @@ sample =
 @test
 aChildIsWhereItsElderSiblingsEnd : () -> () ! Test
 aChildIsWhereItsElderSiblingsEnd u =
-  let
-    sum = V.getOr (root sample) (nodes (root sample)) 0
-    _ = assertEq (range sum) (1, 6) "after the `(`"
+  let sum = V.getOr (root sample) (nodes (root sample)) 0
+      _ = assertEq (range sum) (1, 6) "after the `(`"
   in assertEq (V.map (\(s : Syntax String) -> range s) (tokens sum)) (vec #[
     (1, 2),
     (2, 3),
@@ -51,10 +50,9 @@ theTokenAtAnOffsetIsFoundFromTheRoot u =
 @test
 theInnermostNodeAtAnOffset : () -> () ! Test
 theInnermostNodeAtAnOffset u =
-  let
-    _ =
-      assertEq (M.map (\(p : Syntax String) ->
-        kindOf p) (nodeAt 3 (root sample))) (Just "Sum") "inside the sum"
+  let _ =
+        assertEq (M.map (\(p : Syntax String) ->
+          kindOf p) (nodeAt 3 (root sample))) (Just "Sum") "inside the sum"
   in assertEq (M.map (\(p : Syntax String) ->
     kindOf p) (nodeAt 0 (root sample))) (Just "Paren") "the bracket is the paren's"
 

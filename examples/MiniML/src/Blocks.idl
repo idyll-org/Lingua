@@ -65,27 +65,26 @@ rawFrom : String -> Int -> Vector (Token, Int, Int) -> Vector (Token, Int, Int)
 rawFrom input i out =
   if i >= S.byteLength input
     then out
-    else let
-      c = S.slice input i (i + 1)
-    in if isSpace c
-      then (let
-        j = spanWhile isSpace input i
-      in rawFrom input j (V.pushBack out (Token.Space, i, j)))
-      else if S.slice input i (i + 2) == "--"
-        then (let
-          j = spanWhile notNewline input i
-        in rawFrom input j (V.pushBack out (Token.Comment, i, j)))
-        else if c == "="
-          then rawFrom input (i + 1) (V.pushBack out (Token.Equals, i, i + 1))
-          else if c == "|"
-            then rawFrom input (i + 1) (V.pushBack out (Token.Bar, i, i + 1))
-            else if S.slice input i (i + 2) == "->"
-              then rawFrom input (i + 2) (V.pushBack out (Token.Arrow, i, i + 2))
-              else (let
-                j = spanWhile isNameChar input i
-                w = S.slice input i j
-                t = if w == "let" then Token.Let else if w == "in" then Token.In else Token.Name
-              in rawFrom input j (V.pushBack out (t, i, j)))
+    else let c = S.slice input i (i + 1)
+         in if isSpace c
+           then (let j = spanWhile isSpace input i
+                 in rawFrom input j (V.pushBack out (Token.Space, i, j)))
+           else if S.slice input i (i + 2) == "--"
+             then (let j = spanWhile notNewline input i
+                   in rawFrom input j (V.pushBack out (Token.Comment, i, j)))
+             else if c == "="
+               then rawFrom input (i + 1) (V.pushBack out (Token.Equals, i, i + 1))
+               else if c == "|"
+                 then rawFrom input (i + 1) (V.pushBack out (Token.Bar, i, i + 1))
+                 else if S.slice input i (i + 2) == "->"
+                   then rawFrom input (i + 2) (V.pushBack out (Token.Arrow, i, i + 2))
+                   else (let j = spanWhile isNameChar input i
+                             w = S.slice input i j
+                             t =
+                               if w == "let"
+                                 then Token.Let
+                                 else if w == "in" then Token.In else Token.Name
+                         in rawFrom input j (V.pushBack out (t, i, j)))
 
 @terminating
 columnOf : String -> Int -> Int
@@ -126,21 +125,20 @@ textAt input out i =
 -- and a comment on that line after it, if there is one.
 beforeSpace : String -> Vector (Token, Int, Int) -> Vector Token -> Vector (Token, Int, Int)
 beforeSpace input out vs =
-  let
-    solid =
-      V.foldl (\(last : Int) (i : Int) ->
-        if kindAt out i == Token.Space or kindAt out i == Token.Comment
-          then last
-          else i) (0 - 1) (V.range 0 (V.len out))
-    sameLine =
-      \(i : Int) -> kindAt out i == Token.Space and not (S.contains "\n" (textAt input out i))
-    keep =
-      if kindAt out (solid + 1) == Token.Comment
-        then solid + 2
-        else if sameLine (solid + 1) and kindAt out (solid + 2) == Token.Comment
-          then solid + 3
-          else solid + 1
-    at = endAt out (keep - 1)
+  let solid =
+        V.foldl (\(last : Int) (i : Int) ->
+          if kindAt out i == Token.Space or kindAt out i == Token.Comment
+            then last
+            else i) (0 - 1) (V.range 0 (V.len out))
+      sameLine =
+        \(i : Int) -> kindAt out i == Token.Space and not (S.contains "\n" (textAt input out i))
+      keep =
+        if kindAt out (solid + 1) == Token.Comment
+          then solid + 2
+          else if sameLine (solid + 1) and kindAt out (solid + 2) == Token.Comment
+            then solid + 3
+            else solid + 1
+      at = endAt out (keep - 1)
   in V.concat (V.fromList #[
     V.take out keep,
     V.map (\(t : Token) -> (t, at, at)) vs,
@@ -167,8 +165,7 @@ opening
   -> Int
   -> (Vector (Token, Int, Int), Vector (Int, Bool))
 opening input out stack afterLet lineStart from =
-  let
-    col = columnOf input from
+  let col = columnOf input from
   in if afterLet or V.isEmpty stack
     then (V.pushBack out (Token.Open, from, from), V.pushBack stack (if afterLet
       then col
@@ -198,19 +195,17 @@ layStep input (Laying out stack afterLet lineStart) (t, from, to) =
         stack
         afterLet
         (lineStart or S.contains "\n" (S.slice input from to))
-      else (let
-        closed = closing t from (opening input out stack afterLet lineStart from)
-      in Laying (V.pushBack (fst closed) (t, from, to)) (snd closed) (t == Token.Let) False)
+      else (let closed = closing t from (opening input out stack afterLet lineStart from)
+            in Laying (V.pushBack (fst closed) (t, from, to)) (snd closed) (t == Token.Let) False)
 
 -- The tokens laid out.
 @pub
 laid : String -> Vector (Token, Int, Int)
 laid input =
-  let
-    n = S.byteLength input
-    done =
-      V.foldl (\(acc : Laying) (x : (Token, Int, Int)) ->
-        layStep input acc x) (Laying V.empty V.empty False True) (raw input)
+  let n = S.byteLength input
+      done =
+        V.foldl (\(acc : Laying) (x : (Token, Int, Int)) ->
+          layStep input acc x) (Laying V.empty V.empty False True) (raw input)
   in V.foldl (\(o : Vector (Token, Int, Int)) (s : (Int, Bool)) ->
     V.pushBack o (Token.Close, n, n)) (layOut done) (layStack done)
 

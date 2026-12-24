@@ -68,9 +68,8 @@ lambdas at params body =
 @terminating
 atomExpr : ResolvedArena -> ResolvedAtom -> CoreExpr ! {Report, CoreWriting}
 atomExpr src a =
-  let
-    s = resolvedStart src a
-    e = resolvedEnd src a
+  let s = resolvedStart src a
+      e = resolvedEnd src a
   in case kindResolvedAtom src a of
     ResolvedAtomKind.Literal ->
       newCoreExprIntSpan s e (M.withDefault 0 (S.toInt (resolvedAtomLiteralNumber src a)))

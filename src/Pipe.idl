@@ -172,8 +172,7 @@ eof =
 @pub
 parseTokens : {a : Type} -> Parser a -> Vector TokenTree -> Result (Int, String) a
 parseTokens p ts =
-  let
-    flat = flatten ts
+  let flat = flatten ts
   in case runAt (thenSkip p eof) flat 0 of
     Read x _ _ -> Ok x
     Failed i why _ -> Err (byteOf flat i, why)

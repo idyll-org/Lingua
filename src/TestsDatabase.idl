@@ -26,11 +26,10 @@ has piece r =
 @test
 aDatabaseIsWrittenWithACasePerQuery : () -> () ! Test
 aDatabaseIsWrittenWithACasePerQuery u =
-  let
-    out = generate sample
-    _ = assertEq (has "data SessionKey = Source (Int) | Size (Int)" out) True "the keys"
-    _ =
-      assertEq (has "data SessionValue = SourceValue (String) | SizeValue (Int)" out) True "the answers"
+  let out = generate sample
+      _ = assertEq (has "data SessionKey = Source (Int) | Size (Int)" out) True "the keys"
+      _ =
+        assertEq (has "data SessionValue = SourceValue (String) | SizeValue (Int)" out) True "the answers"
   in assertEq (has "setSessionSource" out) True "a setter for the input"
 
 -- What the caller wrote reaches the answer as the tokens they wrote, each
@@ -38,8 +37,7 @@ aDatabaseIsWrittenWithACasePerQuery u =
 @test
 aBodyIsPassedThroughWhereItWasWritten : () -> () ! Test
 aBodyIsPassedThroughWhereItWasWritten u =
-  let
-    at = Std.Maybe.withDefault 0 (S.indexOf "S.byteLength" sample)
+  let at = Std.Maybe.withDefault 0 (S.indexOf "S.byteLength" sample)
   in assertEq (placeIn sample "S.byteLength") (Just (At at (at + 12))) "the body's first word, where it was"
 
 placeIn : String -> String -> Maybe M.Loc

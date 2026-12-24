@@ -50,45 +50,44 @@ nameOf t = M.andThen J.asString (J.get "name" t)
 @test
 aServerSaysWhatItIsAndListsItsTools : () -> () ! {Test, Console}
 aServerSaysWhatItIsAndListsItsTools u =
-  let
-    said =
-      told (vec #[
-        call 1 "initialize" (J.jObject (vec #[("protocolVersion", J.jString "2025-03-26")])),
-        J.jObject (vec #[
-          ("jsonrpc", J.jString "2.0"),
-          ("method", J.jString "notifications/initialized")
-        ]),
-        call 2 "tools/list" (J.jObject V.empty),
-        call 3 "ping" (J.jObject V.empty)
-      ]) greeter
-    _ =
-      assertEq
-        (M.andThen (path #["result", "protocolVersion"]) (V.get said 0), M.andThen (path #[
+  let said =
+        told (vec #[
+          call 1 "initialize" (J.jObject (vec #[("protocolVersion", J.jString "2025-03-26")])),
+          J.jObject (vec #[
+            ("jsonrpc", J.jString "2.0"),
+            ("method", J.jString "notifications/initialized")
+          ]),
+          call 2 "tools/list" (J.jObject V.empty),
+          call 3 "ping" (J.jObject V.empty)
+        ]) greeter
+      _ =
+        assertEq
+          (M.andThen (path #["result", "protocolVersion"]) (V.get said 0), M.andThen (path #[
+            "result",
+            "serverInfo",
+            "name"
+          ]) (V.get said 0), M.andThen (path #["result", "instructions"]) (V.get said 0))
+          (Just (J.jString "2025-03-26"), Just (J.jString "test"), Just (J.jString "for tests"))
+          "the client's version, its name, and what it is for"
+      tools =
+        M.withDefault V.empty (M.andThen J.asArray (M.andThen (path #[
           "result",
-          "serverInfo",
-          "name"
-        ]) (V.get said 0), M.andThen (path #["result", "instructions"]) (V.get said 0))
-        (Just (J.jString "2025-03-26"), Just (J.jString "test"), Just (J.jString "for tests"))
-        "the client's version, its name, and what it is for"
-    tools =
-      M.withDefault V.empty (M.andThen J.asArray (M.andThen (path #[
-        "result",
-        "tools"
-      ]) (V.get said 1)))
-    _ =
-      assertEq
-        (V.len said, V.map nameOf tools, M.map J.render (M.andThen (path #[
-          "inputSchema"
-        ]) (V.get tools 0)))
-        (3, vec #[Just "greet", Just "add"], Just (J.render (J.jObject (vec #[
-          ("type", J.jString "object"),
-          ("properties", J.jObject (vec #[
-            ("who", J.jObject (vec #[("type", J.jString "string")])),
-            ("loud", J.jObject (vec #[("type", J.jString "boolean")]))
-          ])),
-          ("required", J.jArray (vec #[J.jString "who"]))
-        ]))))
-        "no reply to the notification; each tool, with a schema of its parameters"
+          "tools"
+        ]) (V.get said 1)))
+      _ =
+        assertEq
+          (V.len said, V.map nameOf tools, M.map J.render (M.andThen (path #[
+            "inputSchema"
+          ]) (V.get tools 0)))
+          (3, vec #[Just "greet", Just "add"], Just (J.render (J.jObject (vec #[
+            ("type", J.jString "object"),
+            ("properties", J.jObject (vec #[
+              ("who", J.jObject (vec #[("type", J.jString "string")])),
+              ("loud", J.jObject (vec #[("type", J.jString "boolean")]))
+            ])),
+            ("required", J.jArray (vec #[J.jString "who"]))
+          ]))))
+          "no reply to the notification; each tool, with a schema of its parameters"
   in assertEq (M.andThen (J.get "result") (V.get said 2)) (Just (J.jObject V.empty)) "and `ping` answered"
 
 callTool : Int -> String -> Json -> Json
@@ -104,34 +103,36 @@ codeAt said i = M.andThen (path #["error", "code"]) (V.get said i)
 @test
 aToolIsCalledWithItsArguments : () -> () ! {Test, Console}
 aToolIsCalledWithItsArguments u =
-  let
-    said =
-      told (vec #[
-        callTool 1 "greet" (J.jObject (vec #[("who", J.jString "Idyll"), ("loud", J.jBool True)])),
-        callTool 2 "greet" (J.jObject (vec #[("who", J.jString "")])),
-        callTool 3 "add" (J.jObject (vec #[("a", J.jInt 2), ("b", J.jInt 3)])),
-        callTool 4 "add" (J.jObject (vec #[("a", J.jInt 2)])),
-        callTool 5 "fly" (J.jObject V.empty),
-        call 6 "resources/list" (J.jObject V.empty)
-      ]) greeter
-    _ =
-      assertEq
-        (contentOf said 0, M.andThen (path #["result", "isError"]) (V.get said 0))
-        (Just (J.jArray (vec #[
-          J.jObject (vec #[("type", J.jString "text"), ("text", J.jString "HELLO Idyll")])
-        ])), Just (J.jBool False))
-        "what it answered, as text"
-    _ =
-      assertEq (M.andThen (path #[
-        "result",
-        "isError"
-      ]) (V.get said 1)) (Just (J.jBool True)) "what failed, an error of the tool's"
-    _ =
-      assertEq (M.andThen (path #[
-        "result",
-        "structuredContent",
-        "sum"
-      ]) (V.get said 2)) (Just (J.jInt 5)) "a value, as data"
+  let said =
+        told (vec #[
+          callTool 1 "greet" (J.jObject (vec #[
+            ("who", J.jString "Idyll"),
+            ("loud", J.jBool True)
+          ])),
+          callTool 2 "greet" (J.jObject (vec #[("who", J.jString "")])),
+          callTool 3 "add" (J.jObject (vec #[("a", J.jInt 2), ("b", J.jInt 3)])),
+          callTool 4 "add" (J.jObject (vec #[("a", J.jInt 2)])),
+          callTool 5 "fly" (J.jObject V.empty),
+          call 6 "resources/list" (J.jObject V.empty)
+        ]) greeter
+      _ =
+        assertEq
+          (contentOf said 0, M.andThen (path #["result", "isError"]) (V.get said 0))
+          (Just (J.jArray (vec #[
+            J.jObject (vec #[("type", J.jString "text"), ("text", J.jString "HELLO Idyll")])
+          ])), Just (J.jBool False))
+          "what it answered, as text"
+      _ =
+        assertEq (M.andThen (path #[
+          "result",
+          "isError"
+        ]) (V.get said 1)) (Just (J.jBool True)) "what failed, an error of the tool's"
+      _ =
+        assertEq (M.andThen (path #[
+          "result",
+          "structuredContent",
+          "sum"
+        ]) (V.get said 2)) (Just (J.jInt 5)) "a value, as data"
   in assertEq (V.map (\(i : Int) -> codeAt said i) (vec #[3, 4, 5])) (vec #[
     Just (J.jInt (0 - 32602)),
     Just (J.jInt (0 - 32602)),

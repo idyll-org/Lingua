@@ -126,7 +126,6 @@ holeOf (DapFeature n f) = ("f_${fst n}", Std.Macro.TokenTree.Word (fst f) (macro
 
 dapCode : String -> String -> String -> Vector DapFeature -> List Piece
 dapCode pub name lang fs =
-  let
-    evaluate = if has fs "evaluate" then "$f_evaluate" else "Lingua.Dap.noEvaluate"
-    output = if has fs "output" then "$f_output" else "Lingua.Dap.noOutput"
+  let evaluate = if has fs "evaluate" then "$f_evaluate" else "Lingua.Dap.noEvaluate"
+      output = if has fs "output" then "$f_output" else "Lingua.Dap.noOutput"
   in Text "${pub}effect ${name}Running = {Console, Stdin, Thread, Div $more}" :: Text "${pub}debug${name} : () -> () ! ${name}Running\ndebug${name} lingua_u = Lingua.Dap.serve (Lingua.Dap.machine $f_launch $f_resume $f_run $f_breakpoints $f_frames $f_scopes $f_variables ${evaluate} ${output})" :: Nil

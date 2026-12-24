@@ -152,9 +152,8 @@ generate whole =
 -- which is set from outside every run and so has nothing to keep.
 problems : Vector Decl -> Maybe (Int, String)
 problems decls =
-  let
-    names = V.map declName decls
-    wrong = V.concatMap (\(i : Int) -> problemAt names decls i) (V.range 0 (V.len decls))
+  let names = V.map declName decls
+      wrong = V.concatMap (\(i : Int) -> problemAt names decls i) (V.range 0 (V.len decls))
   in V.get wrong 0
 
 problemAt : Vector String -> Vector Decl -> Int -> Vector (Int, String)
@@ -207,13 +206,12 @@ databaseCode call pub db decls = templates (holesOf call decls) (databaseTexts p
 -- against it, and `Expand`'s operations may be resumed more than once.)
 databaseTexts : String -> String -> Vector Decl -> List Piece
 databaseTexts pub db decls =
-  let
-    key = "${db}Key"
-    value = "${db}Value"
-    several = V.len decls > 1
-    keeps = V.any isKept decls
-    dbTy = "Lingua.Query.Db ${key} ${value}"
-    each = V.range 0 (V.len decls)
+  let key = "${db}Key"
+      value = "${db}Value"
+      several = V.len decls > 1
+      keeps = V.any isKept decls
+      dbTy = "Lingua.Query.Db ${key} ${value}"
+      each = V.range 0 (V.len decls)
   in V.toList (V.concat (V.fromList #[
     V.singleton (Text "${pub}@derive(Debug, PartialEq)\ndata ${key} = ${S.join " | " (V.toList (V.map (\(i : Int) -> "${upperFirst (nameAt decls i)} ($k${i})") each))}"),
     V.singleton (Raw "instance Std.Hash.Hash ${key} where\n  hash k = Std.Hash.hash (debug k)"),
@@ -248,17 +246,15 @@ unwrapArms value several n again =
 -- `queryTreeEach files` reads several at once.
 accessor : String -> String -> String -> Bool -> String -> Int -> String
 accessor pub key value several n i =
-  let
-    q = upperFirst n
-    vec = "Std.Collections.Vector"
-    fetch = "Lingua.Query.Fetch ${key} ${value}"
+  let q = upperFirst n
+      vec = "Std.Collections.Vector"
+      fetch = "Lingua.Query.Fetch ${key} ${value}"
   in "${pub}@terminating\nquery${q} : $k${i} -> $v${i} ! ${fetch}\nquery${q} key = case Lingua.Query.ask {${key}} {${value}} (${key}.${q} key) of ${unwrapArms value several n "query${q} key"}\nlingua_unwrap${q} : $k${i} -> ${value} -> $v${i} ! ${fetch}\nlingua_unwrap${q} key v = case v of ${unwrapArms value several n "query${q} key"}\n${pub}query${q}Each : ${vec}.Vector ($k${i}) -> ${vec}.Vector ($v${i}) ! ${fetch}\nquery${q}Each keys = lingua_zip${q} keys (Lingua.Query.askAll {${key}} {${value}} (${vec}.map (\\(k : $k${i}) -> ${key}.${q} k) keys)) 0 ${vec}.empty\n@terminating\nlingua_zip${q} : ${vec}.Vector ($k${i}) -> ${vec}.Vector ${value} -> Int -> ${vec}.Vector ($v${i}) -> ${vec}.Vector ($v${i}) ! ${fetch}\nlingua_zip${q} keys vs i acc = case (${vec}.get keys i, ${vec}.get vs i) of { (Just k, Just v) -> lingua_zip${q} keys vs (i + 1) (${vec}.pushBack acc (lingua_unwrap${q} k v)); _ -> acc }"
 
 computeArm : String -> String -> String -> Vector Decl -> Int -> String
 computeArm db key value decls i =
-  let
-    d = declAt decls i
-    q = upperFirst (declName d)
+  let d = declAt decls i
+      q = upperFirst (declName d)
   in if isInput d
     then "lingua${db}_compute (${key}.${q} ${declParam d}) = Lingua.Query.notComputed ()"
     else "lingua${db}_compute (${key}.${q} ${declParam d}) = Lingua.Query.computedAs (\\(x : $v${i}) -> ${value}.${q}Value x) ($b${i})"
@@ -266,16 +262,15 @@ computeArm db key value decls i =
 -- Setting an input and asking a query, from outside.
 outside : String -> String -> String -> String -> Vector Decl -> Int -> String
 outside pub db key value decls i =
-  let
-    d = declAt decls i
-    n = declName d
-    q = upperFirst n
-    asker = "${lowerFirst db}${q}"
-    dbTy = "Lingua.Query.Db ${key} ${value}"
-    vec = "Std.Collections.Vector"
-    asking = "{Thread, Mut, Div, Std.Exn.Exn (Lingua.Query.QueryError ${key})}"
-    ask =
-      "${pub}@terminating\n${asker} : ${dbTy} -> $k${i} -> $v${i} ! ${asking}\n${asker} db key = case Lingua.Query.get db (${key}.${q} key) of { ${value}.${q}Value x -> x; _ -> ${asker} db key }\n${pub}${asker}Each : ${dbTy} -> ${vec}.Vector ($k${i}) -> ${vec}.Vector ($v${i}) ! ${asking}\n${asker}Each db keys = ${vec}.map (\\(k : $k${i}) -> ${asker} db k) (lingua_ready${db}${q} db keys)\nlingua_ready${db}${q} : ${dbTy} -> ${vec}.Vector ($k${i}) -> ${vec}.Vector ($k${i}) ! ${asking}\nlingua_ready${db}${q} db keys = let { _ = Lingua.Query.getAll db (${vec}.map (\\(k : $k${i}) -> ${key}.${q} k) keys) } in keys"
+  let d = declAt decls i
+      n = declName d
+      q = upperFirst n
+      asker = "${lowerFirst db}${q}"
+      dbTy = "Lingua.Query.Db ${key} ${value}"
+      vec = "Std.Collections.Vector"
+      asking = "{Thread, Mut, Div, Std.Exn.Exn (Lingua.Query.QueryError ${key})}"
+      ask =
+        "${pub}@terminating\n${asker} : ${dbTy} -> $k${i} -> $v${i} ! ${asking}\n${asker} db key = case Lingua.Query.get db (${key}.${q} key) of { ${value}.${q}Value x -> x; _ -> ${asker} db key }\n${pub}${asker}Each : ${dbTy} -> ${vec}.Vector ($k${i}) -> ${vec}.Vector ($v${i}) ! ${asking}\n${asker}Each db keys = ${vec}.map (\\(k : $k${i}) -> ${asker} db k) (lingua_ready${db}${q} db keys)\nlingua_ready${db}${q} : ${dbTy} -> ${vec}.Vector ($k${i}) -> ${vec}.Vector ($k${i}) ! ${asking}\nlingua_ready${db}${q} db keys = let { _ = Lingua.Query.getAll db (${vec}.map (\\(k : $k${i}) -> ${key}.${q} k) keys) } in keys"
   in if isInput d
     then "${pub}set${db}${q} : ${dbTy} -> $k${i} -> $v${i} -> () ! {Thread, Mut, Div}\nset${db}${q} db key x = Lingua.Query.set db (${key}.${q} key) (${value}.${q}Value x)\n${ask}"
     else ask
@@ -284,26 +279,25 @@ outside pub db key value decls i =
 -- written down and read back; and saving and loading with it.
 codec : String -> String -> String -> String -> Vector Decl -> String
 codec pub db key value decls =
-  let
-    each = V.range 0 (V.len decls)
-    written = V.filter (\(i : Int) -> isInput (declAt decls i) or isKept (declAt decls i)) each
-    kept = V.filter (\(i : Int) -> isKept (declAt decls i)) each
-    every = V.len written == V.len decls
-    everyValue = V.len kept == V.len decls
-    dbTy = "Lingua.Query.Db ${key} ${value}"
-    datum = "Lingua.Data.Datum"
-    encodeKey =
-      S.concatAll (V.toList (V.map (\(i : Int) ->
-        "lingua${db}_encodeKey (${key}.${upperFirst (nameAt decls i)} x) = Lingua.Query.tagged \"${nameAt decls i}\" x\n") written))
-    encodeValue =
-      S.concatAll (V.toList (V.map (\(i : Int) ->
-        "lingua${db}_encodeValue (${value}.${upperFirst (nameAt decls i)}Value x) = Lingua.Query.tagged \"${nameAt decls i}\" x\n") kept))
-    decodeKey =
-      S.concatAll (V.toList (V.map (\(i : Int) ->
-        "if q == \"${nameAt decls i}\" then Lingua.Query.readAs (\\(y : $k${i}) -> ${key}.${upperFirst (nameAt decls i)} y) x else ") written))
-    decodeValue =
-      S.concatAll (V.toList (V.map (\(i : Int) ->
-        "lingua${db}_decodeValue (${key}.${upperFirst (nameAt decls i)} _) q x = if q == \"${nameAt decls i}\" then Lingua.Query.readAs (\\(y : $v${i}) -> ${value}.${upperFirst (nameAt decls i)}Value y) x else Nothing\n") kept))
+  let each = V.range 0 (V.len decls)
+      written = V.filter (\(i : Int) -> isInput (declAt decls i) or isKept (declAt decls i)) each
+      kept = V.filter (\(i : Int) -> isKept (declAt decls i)) each
+      every = V.len written == V.len decls
+      everyValue = V.len kept == V.len decls
+      dbTy = "Lingua.Query.Db ${key} ${value}"
+      datum = "Lingua.Data.Datum"
+      encodeKey =
+        S.concatAll (V.toList (V.map (\(i : Int) ->
+          "lingua${db}_encodeKey (${key}.${upperFirst (nameAt decls i)} x) = Lingua.Query.tagged \"${nameAt decls i}\" x\n") written))
+      encodeValue =
+        S.concatAll (V.toList (V.map (\(i : Int) ->
+          "lingua${db}_encodeValue (${value}.${upperFirst (nameAt decls i)}Value x) = Lingua.Query.tagged \"${nameAt decls i}\" x\n") kept))
+      decodeKey =
+        S.concatAll (V.toList (V.map (\(i : Int) ->
+          "if q == \"${nameAt decls i}\" then Lingua.Query.readAs (\\(y : $k${i}) -> ${key}.${upperFirst (nameAt decls i)} y) x else ") written))
+      decodeValue =
+        S.concatAll (V.toList (V.map (\(i : Int) ->
+          "lingua${db}_decodeValue (${key}.${upperFirst (nameAt decls i)} _) q x = if q == \"${nameAt decls i}\" then Lingua.Query.readAs (\\(y : $v${i}) -> ${value}.${upperFirst (nameAt decls i)}Value y) x else Nothing\n") kept))
   in "lingua${db}_encodeKey : ${key} -> Maybe ${datum}\n${encodeKey}${if every then "" else "lingua${db}_encodeKey _ = Lingua.Query.untagged ()\n"}lingua${db}_encodeValue : ${value} -> Maybe ${datum}\n${encodeValue}${if everyValue then "" else "lingua${db}_encodeValue _ = Lingua.Query.untagged ()\n"}lingua${db}_decodeKey : ${datum} -> Maybe ${key}\nlingua${db}_decodeKey d = case Lingua.Query.untag d of { Lingua.Query.Untag.Tagged q x -> ${decodeKey}Nothing; Lingua.Query.Untag.Untagged -> Nothing }\nlingua${db}_decodeValue : ${key} -> String -> ${datum} -> Maybe ${value}\n${decodeValue}${if everyValue then "" else "lingua${db}_decodeValue _ _ _ = Nothing\n"}lingua${db}_decodeTagged : ${key} -> ${datum} -> Maybe ${value}\nlingua${db}_decodeTagged k d = case Lingua.Query.untag d of { Lingua.Query.Untag.Tagged q x -> lingua${db}_decodeValue k q x; Lingua.Query.Untag.Untagged -> Nothing }\nlingua${db}_codec : Lingua.Query.Codec ${key} ${value}\nlingua${db}_codec = Lingua.Query.Codec.Codec lingua${db}_encodeKey lingua${db}_encodeValue lingua${db}_decodeKey lingua${db}_decodeTagged\n${pub}save${db} : ${dbTy} -> String -> Result String () ! {Thread, Div, Fs}\nsave${db} db path = Lingua.Query.saveTo lingua${db}_codec db path\n${pub}load${db} : ${dbTy} -> String -> Result String Int ! {Thread, Div, Fs}\nload${db} db path = Lingua.Query.loadFrom lingua${db}_codec db path"
 
 @pub
@@ -318,8 +312,7 @@ caseFirst : String -> Int -> Int -> String -> String
 caseFirst letters from to s
   | S.byteLength s == 0 = s
   | otherwise =
-    let
-      b = M.withDefault 0 (S.byteAt s 0)
+    let b = M.withDefault 0 (S.byteAt s 0)
     in (if b >= from and b <= to
       then S.slice letters (b - from) (b - from + 1)
       else S.slice s 0 1) ++ S.slice s 1 (S.byteLength s)

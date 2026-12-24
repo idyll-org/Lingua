@@ -116,11 +116,10 @@ parseErrors g errs = V.map (\(e : (Int, String)) -> parseError g e) errs
 
 parseError : {k : Type} -> Green k -> (Int, String) -> Diagnostic
 parseError g (at, msg) =
-  let
-    span =
-      case R.tokenAt at (R.root g) of
-        Just t -> R.range t
-        Nothing -> (at, at)
+  let span =
+        case R.tokenAt at (R.root g) of
+          Just t -> R.range t
+          Nothing -> (at, at)
   in errorAt (Meta (fst span) (snd span)) msg
 
 -- --- from a pass -------------------------------------------------------------
@@ -192,13 +191,13 @@ spanOf path (Meta a b) = NS.spanIn path a b
 -- are.
 nettle : Bool -> String -> Diagnostic -> N.Report String
 nettle color path (Diagnostic s msg at labels notes) =
-  let
-    primary =
-      if V.isEmpty labels
-        then N.labelMessage msg (N.label (spanOf path at))
-        else N.label (spanOf path at)
-    others =
-      V.map (\(l : (Meta, String)) -> N.labelMessage (snd l) (N.label (spanOf path (fst l)))) labels
+  let primary =
+        if V.isEmpty labels
+          then N.labelMessage msg (N.label (spanOf path at))
+          else N.label (spanOf path at)
+      others =
+        V.map (\(l : (Meta, String)) ->
+          N.labelMessage (snd l) (N.label (spanOf path (fst l)))) labels
   in N.withNotes (V.toList notes) (N.withLabels (V.toList others) (N.withLabel primary (N.withMessage msg (N.withConfig (N.withIndexType IndexType.Byte (N.withColor color N.config)) (N.build (kindOf s) (spanOf path at))))))
 
 kindOf : Severity -> ReportKind

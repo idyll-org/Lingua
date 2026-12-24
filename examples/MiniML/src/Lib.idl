@@ -142,9 +142,8 @@ command cli =
 -- fails; the harness itself is in `Bench.idl`, as the original's.
 benched : Int -> Bool ! Console
 benched n =
-  let
-    u =
-      putStrLn "miniml bench: the timing harness (${n} lets) cannot be run from this command line yet"
+  let u =
+        putStrLn "miniml bench: the timing harness (${n} lets) cannot be run from this command line yet"
   in False
 
 -- End with status 1 when something went wrong.
@@ -166,10 +165,9 @@ load db paths done =
       (case readToString p of
         Err why -> Err "cannot read ${p}: ${why}"
         Ok text ->
-          (let
-            i = V.len done + 1
-            w = setSessionSource db i text
-          in load db paths (V.pushBack done (i, p, text))))
+          (let i = V.len done + 1
+               w = setSessionSource db i text
+           in load db paths (V.pushBack done (i, p, text))))
 
 -- Each file's type, or its diagnostics drawn against it. The files are read
 -- once, so the session is a batch -- the passes run straight through, with
@@ -179,8 +177,7 @@ checkFiles
    : Vector String
   -> Bool ! {Console, Fs, Process, Thread, Mut, Div, Exn (QueryError SessionKey)}
 checkFiles paths =
-  let
-    db = parallelSession (batchSession ())
+  let db = parallelSession (batchSession ())
   in case load db paths V.empty of
     Err why -> (let w = putStrLn why in False)
     Ok files -> saidAll files (sessionTypedEach db (V.map fileId files)) 0 True
@@ -206,8 +203,7 @@ saidAll files typed i ok =
 -- A program's value and type, or its diagnostics: one file, read once.
 runFile : String -> Bool ! {Console, Fs, Process, Thread, Mut, Div, Exn (QueryError SessionKey)}
 runFile path =
-  let
-    db = batchSession ()
+  let db = batchSession ()
   in case load db (V.singleton path) V.empty of
     Err why -> (let w = putStrLn why in False)
     Ok files ->
@@ -219,9 +215,8 @@ runFile path =
 -- colour where `renderToOutput` says so.
 shownEntry : String -> String ! {Process, Thread, Mut, Div}
 shownEntry src =
-  let
-    db = batchSession ()
-    w = setSessionSource db 0 src
+  let db = batchSession ()
+      w = setSessionSource db 0 src
   in case toResult (\(u : ()) -> sessionResult db 0) of
     Ok (Ok out) -> out
     Ok (Err ds) -> renderToOutput "input.ml" src ds
@@ -296,24 +291,23 @@ helpIsAskedForAndGiven u =
 @test
 aMistakeIsSaidWhereItIs : () -> () ! Test
 aMistakeIsSaidWhereItIs u =
-  let
-    _ =
-      assertEq
-        (askedAll #[
-          #["chek", "a.ml"],
-          #["run"],
-          #["run", "a.ml", "b.ml"],
-          #["run", "--fast", "a.ml"],
-          #["completions", "fish"]
-        ])
-        (V.fromList #[
-          "there is no command `chek`",
-          "`run` needs <file>",
-          "`run` takes nothing more",
-          "`run` has no flag `--fast`",
-          "there are no completions for `fish`"
-        ])
-        "each mistake"
+  let _ =
+        assertEq
+          (askedAll #[
+            #["chek", "a.ml"],
+            #["run"],
+            #["run", "a.ml", "b.ml"],
+            #["run", "--fast", "a.ml"],
+            #["completions", "fish"]
+          ])
+          (V.fromList #[
+            "there is no command `chek`",
+            "`run` needs <file>",
+            "`run` takes nothing more",
+            "`run` has no flag `--fast`",
+            "there are no completions for `fish`"
+          ])
+          "each mistake"
   in case askCli (V.fromList #["run", "--fast", "a.ml"]) of
     Err (Wrong d line) ->
       assertEq

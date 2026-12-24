@@ -165,8 +165,7 @@ lsp call =
         Nothing ->
           -- A server that has the tree says so, for a prompt over the same
           -- database to colour what is typed as the editor would.
-          let
-            u = if has fs "tree" then MacroP.defineAs (serverOf db) name else ()
+          let u = if has fs "tree" then MacroP.defineAs (serverOf db) name else ()
           in templates (holesOf call more fs) (lspCode (if pub
             then "@pub\n"
             else "") name lang db threaded fs)
@@ -196,67 +195,66 @@ arm fs f method reply
 
 lspCode : String -> String -> String -> String -> Bool -> Vector LspFeature -> List Piece
 lspCode pub name lang db threaded fs =
-  let
-    dbTy = "Lingua.Query.Db ${db}Key ${db}Value"
-    vec = "Std.Collections.Vector"
-    requests = if has fs "requests" then "$f_requests" else "${vec}.empty"
-    notifications = if has fs "notifications" then "$f_notifications" else "${vec}.empty"
-    asked =
-      "(Lingua.Lsp.asked lingua_docs lingua_method lingua_file lingua_t lingua_offset lingua_params)"
-    -- A language's own answer comes first, so that it may answer in
-    -- Lingua's place; and nothing of Lingua's is asked of no file.
-    own =
-      if has fs "requests"
-        then " else if Lingua.Lsp.isOneOf lingua_method (Lingua.Lsp.methodsOf $f_requests) then Lingua.Lsp.answered $f_requests lingua_db ${asked}"
-        else ""
-    -- Before either, whether the language refuses it.
-    refusal = if has fs "refuse" then "($f_refuse lingua_db ${asked})" else "Nothing"
-    tree = "($f_tree lingua_db lingua_file)"
-    refs = "($f_references lingua_db lingua_file lingua_offset)"
-    arms =
-      S.concatAll (V.toList (V.fromList #[
-        arm fs "hover" "textDocument/hover" "Lingua.Lsp.hoverReply lingua_t ($f_hover lingua_db lingua_file lingua_offset)",
-        arm fs "tree" "textDocument/semanticTokens/full" "Lingua.Lsp.tokensReply lingua_t (tokens${name} lingua_db lingua_file)",
-        arm fs "tree" "textDocument/foldingRange" "Lingua.Lsp.foldingReply lingua_t ${tree}",
-        arm fs "tree" "textDocument/selectionRange" "Lingua.Lsp.selectionReply lingua_t ${tree} lingua_params",
-        arm fs "definition" "textDocument/definition" "Lingua.Lsp.locationsReply lingua_docs ($f_definition lingua_db lingua_file lingua_offset)",
-        arm fs "references" "textDocument/references" "Lingua.Lsp.locationsReply lingua_docs ${refs}",
-        arm fs "references" "textDocument/documentHighlight" "Lingua.Lsp.highlightsReply lingua_t lingua_file ${refs}",
-        arm fs "references" "textDocument/prepareRename" "Lingua.Lsp.prepareRenameReply lingua_t lingua_file lingua_offset ${refs}",
-        arm fs "references" "textDocument/rename" "Lingua.Lsp.renameReply lingua_docs ${refs} (Lingua.Lsp.newName lingua_params)",
-        arm fs "completion" "textDocument/completion" "Lingua.Lsp.completionReply ($f_completion lingua_db lingua_file lingua_offset)",
-        arm fs "symbols" "textDocument/documentSymbol" "Lingua.Lsp.symbolsReply lingua_t ($f_symbols lingua_db lingua_file)",
-        arm fs "format" "textDocument/formatting" "Lingua.Lsp.formatReply lingua_t ($f_format lingua_db lingua_file)"
-      ]))
-    featureList =
-      "(${vec}.fromList #[${S.join ", " (V.toList (V.map (\(f : LspFeature) -> "\"${featureName f}\"") fs))}])"
-    opened = if has fs "opened" then "($f_opened lingua_db)" else "Lingua.Lsp.noOpened"
-    closed = if has fs "closed" then "(Just ($f_closed lingua_db))" else "Nothing"
-    diagnose =
-      if has fs "diagnostics" then "($f_diagnostics lingua_db)" else "Lingua.Lsp.noDiagnostics"
-    heard =
-      if has fs "notifications"
-        then "(Lingua.Lsp.heard $f_notifications lingua_db)"
-        else "Lingua.Lsp.hearsNothing"
-    capabilities = if has fs "capabilities" then "$f_capabilities" else "${vec}.empty"
-    tokens =
-      if has fs "tree"
-        then V.singleton (Text "${pub}tokens${name} : (lingua_db : [] ${dbTy}) -> (lingua_file : [] Int) -> ${vec}.Vector (Int, Int, Int) ! ${name}Effects\ntokens${name} lingua_db lingua_file = ${if has fs "resolved" then "Lingua.Lsp.refined (Lingua.Lsp.classified display ${tree}) ($f_resolved lingua_db lingua_file)" else "Lingua.Lsp.classified display ${tree}"}")
-        else V.empty
-    answer =
-      Text "lingua_lsp${name}Answer : (lingua_db : [] ${dbTy}) -> (lingua_docs : [] Lingua.Lsp.Docs) -> (lingua_method : [] String) -> (lingua_file : [] Int) -> (lingua_t : [] String) -> (lingua_offset : [] Int) -> (lingua_params : [] Std.Json.Json) -> Maybe (Result (Int, String) Std.Json.Json) ! ${name}Effects\nlingua_lsp${name}Answer lingua_db lingua_docs lingua_method lingua_file lingua_t lingua_offset lingua_params = Lingua.Lsp.answerOr ${refusal} (\\(lingua_u : ()) -> if False then Nothing${own} else if lingua_file < 0 then Nothing${arms} else Nothing)"
-    args =
-      "\"${lang}\" ${featureList} (Lingua.Lsp.methodsOf ${requests}) (Lingua.Lsp.methodsOf ${notifications}) ${capabilities} ${opened} ${closed} ($f_text lingua_db) ${diagnose} (lingua_lsp${name}Answer lingua_db) ${heard}"
-    served =
-      Text "lingua_lsp${name}Serve : (lingua_db : [] ${dbTy}) -> () ! ${name}Serving\nlingua_lsp${name}Serve lingua_db = Lingua.Lsp.serve ${args}"
-    inTurn =
-      Text "${pub}serve${name}InTurn : () -> () ! ${name}Serving\nserve${name}InTurn lingua_u = lingua_lsp${name}Serve (new${db} ())"
-    console =
-      if threaded
-        then Text "${pub}serve${name} : () -> () ! ${name}Running\nserve${name} lingua_u = let { lingua_db = new${db} () } in Lingua.Lsp.writtenOut (\\(lingua_v : ()) -> Lingua.Lsp.serveOnThreads ${args} (\\(lingua_w : ()) -> interrupt${db} lingua_db) (\\(lingua_w : ()) -> allow${db} lingua_db))"
-        else Text "${pub}serve${name} : () -> () ! ${name}Running\nserve${name} lingua_u = Lingua.Lsp.overConsole (\\(lingua_v : ()) -> lingua_lsp${name}Serve (new${db} ()))"
-    effects =
-      Text "${pub}effect ${name}Effects = {Thread, Mut, Div $more}\n${pub}effect ${name}Serving = {Lingua.Lsp.Wire, Thread, Mut, Div $more}\n${pub}effect ${name}Running = {Console, Stdin, Thread, Mut, Div $more}"
+  let dbTy = "Lingua.Query.Db ${db}Key ${db}Value"
+      vec = "Std.Collections.Vector"
+      requests = if has fs "requests" then "$f_requests" else "${vec}.empty"
+      notifications = if has fs "notifications" then "$f_notifications" else "${vec}.empty"
+      asked =
+        "(Lingua.Lsp.asked lingua_docs lingua_method lingua_file lingua_t lingua_offset lingua_params)"
+      -- A language's own answer comes first, so that it may answer in
+      -- Lingua's place; and nothing of Lingua's is asked of no file.
+      own =
+        if has fs "requests"
+          then " else if Lingua.Lsp.isOneOf lingua_method (Lingua.Lsp.methodsOf $f_requests) then Lingua.Lsp.answered $f_requests lingua_db ${asked}"
+          else ""
+      -- Before either, whether the language refuses it.
+      refusal = if has fs "refuse" then "($f_refuse lingua_db ${asked})" else "Nothing"
+      tree = "($f_tree lingua_db lingua_file)"
+      refs = "($f_references lingua_db lingua_file lingua_offset)"
+      arms =
+        S.concatAll (V.toList (V.fromList #[
+          arm fs "hover" "textDocument/hover" "Lingua.Lsp.hoverReply lingua_t ($f_hover lingua_db lingua_file lingua_offset)",
+          arm fs "tree" "textDocument/semanticTokens/full" "Lingua.Lsp.tokensReply lingua_t (tokens${name} lingua_db lingua_file)",
+          arm fs "tree" "textDocument/foldingRange" "Lingua.Lsp.foldingReply lingua_t ${tree}",
+          arm fs "tree" "textDocument/selectionRange" "Lingua.Lsp.selectionReply lingua_t ${tree} lingua_params",
+          arm fs "definition" "textDocument/definition" "Lingua.Lsp.locationsReply lingua_docs ($f_definition lingua_db lingua_file lingua_offset)",
+          arm fs "references" "textDocument/references" "Lingua.Lsp.locationsReply lingua_docs ${refs}",
+          arm fs "references" "textDocument/documentHighlight" "Lingua.Lsp.highlightsReply lingua_t lingua_file ${refs}",
+          arm fs "references" "textDocument/prepareRename" "Lingua.Lsp.prepareRenameReply lingua_t lingua_file lingua_offset ${refs}",
+          arm fs "references" "textDocument/rename" "Lingua.Lsp.renameReply lingua_docs ${refs} (Lingua.Lsp.newName lingua_params)",
+          arm fs "completion" "textDocument/completion" "Lingua.Lsp.completionReply ($f_completion lingua_db lingua_file lingua_offset)",
+          arm fs "symbols" "textDocument/documentSymbol" "Lingua.Lsp.symbolsReply lingua_t ($f_symbols lingua_db lingua_file)",
+          arm fs "format" "textDocument/formatting" "Lingua.Lsp.formatReply lingua_t ($f_format lingua_db lingua_file)"
+        ]))
+      featureList =
+        "(${vec}.fromList #[${S.join ", " (V.toList (V.map (\(f : LspFeature) -> "\"${featureName f}\"") fs))}])"
+      opened = if has fs "opened" then "($f_opened lingua_db)" else "Lingua.Lsp.noOpened"
+      closed = if has fs "closed" then "(Just ($f_closed lingua_db))" else "Nothing"
+      diagnose =
+        if has fs "diagnostics" then "($f_diagnostics lingua_db)" else "Lingua.Lsp.noDiagnostics"
+      heard =
+        if has fs "notifications"
+          then "(Lingua.Lsp.heard $f_notifications lingua_db)"
+          else "Lingua.Lsp.hearsNothing"
+      capabilities = if has fs "capabilities" then "$f_capabilities" else "${vec}.empty"
+      tokens =
+        if has fs "tree"
+          then V.singleton (Text "${pub}tokens${name} : (lingua_db : [] ${dbTy}) -> (lingua_file : [] Int) -> ${vec}.Vector (Int, Int, Int) ! ${name}Effects\ntokens${name} lingua_db lingua_file = ${if has fs "resolved" then "Lingua.Lsp.refined (Lingua.Lsp.classified display ${tree}) ($f_resolved lingua_db lingua_file)" else "Lingua.Lsp.classified display ${tree}"}")
+          else V.empty
+      answer =
+        Text "lingua_lsp${name}Answer : (lingua_db : [] ${dbTy}) -> (lingua_docs : [] Lingua.Lsp.Docs) -> (lingua_method : [] String) -> (lingua_file : [] Int) -> (lingua_t : [] String) -> (lingua_offset : [] Int) -> (lingua_params : [] Std.Json.Json) -> Maybe (Result (Int, String) Std.Json.Json) ! ${name}Effects\nlingua_lsp${name}Answer lingua_db lingua_docs lingua_method lingua_file lingua_t lingua_offset lingua_params = Lingua.Lsp.answerOr ${refusal} (\\(lingua_u : ()) -> if False then Nothing${own} else if lingua_file < 0 then Nothing${arms} else Nothing)"
+      args =
+        "\"${lang}\" ${featureList} (Lingua.Lsp.methodsOf ${requests}) (Lingua.Lsp.methodsOf ${notifications}) ${capabilities} ${opened} ${closed} ($f_text lingua_db) ${diagnose} (lingua_lsp${name}Answer lingua_db) ${heard}"
+      served =
+        Text "lingua_lsp${name}Serve : (lingua_db : [] ${dbTy}) -> () ! ${name}Serving\nlingua_lsp${name}Serve lingua_db = Lingua.Lsp.serve ${args}"
+      inTurn =
+        Text "${pub}serve${name}InTurn : () -> () ! ${name}Serving\nserve${name}InTurn lingua_u = lingua_lsp${name}Serve (new${db} ())"
+      console =
+        if threaded
+          then Text "${pub}serve${name} : () -> () ! ${name}Running\nserve${name} lingua_u = let { lingua_db = new${db} () } in Lingua.Lsp.writtenOut (\\(lingua_v : ()) -> Lingua.Lsp.serveOnThreads ${args} (\\(lingua_w : ()) -> interrupt${db} lingua_db) (\\(lingua_w : ()) -> allow${db} lingua_db))"
+          else Text "${pub}serve${name} : () -> () ! ${name}Running\nserve${name} lingua_u = Lingua.Lsp.overConsole (\\(lingua_v : ()) -> lingua_lsp${name}Serve (new${db} ()))"
+      effects =
+        Text "${pub}effect ${name}Effects = {Thread, Mut, Div $more}\n${pub}effect ${name}Serving = {Lingua.Lsp.Wire, Thread, Mut, Div $more}\n${pub}effect ${name}Running = {Console, Stdin, Thread, Mut, Div $more}"
   in V.toList (V.concat (V.fromList #[
     V.singleton effects,
     tokens,

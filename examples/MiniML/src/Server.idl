@@ -79,8 +79,7 @@ placeIn db a = J.jString (answered "" (\(u : ()) -> sessionPlace db (askedFile a
 
 hintsOf : (db : [] Db SessionKey SessionValue) -> (a : [] Asked) -> Json ! ServerEffects
 hintsOf db a =
-  let
-    t = typeIn db (askedFile a)
+  let t = typeIn db (askedFile a)
   in if S.isEmpty t
     then J.jArray V.empty
     else J.jArray (V.singleton (J.jObject (V.fromList #[
@@ -97,9 +96,8 @@ refusalOf
 refusalOf db a =
   if askedMethod a != "textDocument/rename"
     then Nothing
-    else (let
-      name = newName (askedParams a)
-    in if isName name then Nothing else Just (requestFailed, "`${name}` is not a name"))
+    else (let name = newName (askedParams a)
+          in if isName name then Nothing else Just (requestFailed, "`${name}` is not a name"))
 
 isName : String -> Bool
 isName s =
@@ -118,9 +116,8 @@ serverNotifications = V.fromList #[("miniml/placed", placed)]
 
 placed : (db : [] Db SessionKey SessionValue) -> (a : [] Asked) -> Bool ! ServerEffects
 placed db a =
-  let
-    p = M.withDefault "" (M.andThen J.asString (J.get "place" (askedParams a)))
-    u = setSessionPlace db (askedFile a) p
+  let p = M.withDefault "" (M.andThen J.asString (J.get "place" (askedParams a)))
+      u = setSessionPlace db (askedFile a) p
   in False
 
 -- Where a file the editor opened is on the disk: what a language whose
@@ -210,30 +207,28 @@ resultAt said i = M.andThen (J.get "result") (V.get said i)
 @test
 theServerAnswersARequestOfMiniMLsOwn : () -> () ! {Test, Thread, Mut, Div}
 theServerAnswersARequestOfMiniMLsOwn u =
-  let
-    said =
-      told (V.fromList #[
-        opening "file:///a.ml" "1 + 2\n",
-        request 1 "miniml/type" (inFile "file:///a.ml")
-      ]) serveServerInTurn
+  let said =
+        told (V.fromList #[
+          opening "file:///a.ml" "1 + 2\n",
+          request 1 "miniml/type" (inFile "file:///a.ml")
+        ]) serveServerInTurn
   in assertEq (resultAt said 1) (Just (J.jString "Int")) "what the program is, from the session an edit set the text of"
 
 @test
 theServerAnswersAMethodLinguaHasNoFeatureFor : () -> () ! {Test, Thread, Mut, Div}
 theServerAnswersAMethodLinguaHasNoFeatureFor u =
-  let
-    said =
-      told (V.fromList #[
-        request 1 "initialize" (J.jObject V.empty),
-        opening "file:///a.ml" "1 + 2\n",
-        request 2 "textDocument/inlayHint" (inFile "file:///a.ml")
-      ]) serveServerInTurn
-    a =
-      assertEq (M.andThen (J.path (V.fromList #[
-        "result",
-        "capabilities",
-        "inlayHintProvider"
-      ])) (V.get said 0)) (Just (J.jBool True)) "it says it gives hints, having been given what answers them"
+  let said =
+        told (V.fromList #[
+          request 1 "initialize" (J.jObject V.empty),
+          opening "file:///a.ml" "1 + 2\n",
+          request 2 "textDocument/inlayHint" (inFile "file:///a.ml")
+        ]) serveServerInTurn
+      a =
+        assertEq (M.andThen (J.path (V.fromList #[
+          "result",
+          "capabilities",
+          "inlayHintProvider"
+        ])) (V.get said 0)) (Just (J.jBool True)) "it says it gives hints, having been given what answers them"
   in assertEq (resultAt said 2) (Just (J.jArray (V.singleton (J.jObject (V.fromList #[
     ("position", J.jObject (V.fromList #[("line", J.jInt 0), ("character", J.jInt 5)])),
     ("label", J.jString ": Int"),
@@ -243,31 +238,29 @@ theServerAnswersAMethodLinguaHasNoFeatureFor u =
 @test
 theServerIsToldWhereAnOpenedFileIs : () -> () ! {Test, Thread, Mut, Div}
 theServerIsToldWhereAnOpenedFileIs u =
-  let
-    said =
-      told (V.fromList #[
-        opening "file:///c%3A/work/a.ml" "1 + 2\n",
-        request 1 "miniml/place" (inFile "file:///c%3A/work/a.ml")
-      ]) serveServerInTurn
+  let said =
+        told (V.fromList #[
+          opening "file:///c%3A/work/a.ml" "1 + 2\n",
+          request 1 "miniml/place" (inFile "file:///c%3A/work/a.ml")
+        ]) serveServerInTurn
   in assertEq (resultAt said 1) (Just (J.jString "c:/work/a.ml")) "its path"
 
 @test
 theServerHearsWhereAFileHasMoved : () -> () ! {Test, Thread, Mut, Div}
 theServerHearsWhereAFileHasMoved u =
-  let
-    said =
-      told (V.fromList #[
-        opening "file:///a.ml" "1 + 2\n",
-        message #[
-          ("method", J.jString "miniml/placed"),
-          ("params", J.jObject (V.fromList #[
-            ("textDocument", J.jObject (V.fromList #[("uri", J.jString "file:///a.ml")])),
-            ("place", J.jString "/b.ml")
-          ]))
-        ],
-        request 1 "miniml/place" (inFile "file:///a.ml")
-      ]) serveServerInTurn
-    a = assertEq (V.len said) 2 "nothing looked at again, having heard it"
+  let said =
+        told (V.fromList #[
+          opening "file:///a.ml" "1 + 2\n",
+          message #[
+            ("method", J.jString "miniml/placed"),
+            ("params", J.jObject (V.fromList #[
+              ("textDocument", J.jObject (V.fromList #[("uri", J.jString "file:///a.ml")])),
+              ("place", J.jString "/b.ml")
+            ]))
+          ],
+          request 1 "miniml/place" (inFile "file:///a.ml")
+        ]) serveServerInTurn
+      a = assertEq (V.len said) 2 "nothing looked at again, having heard it"
   in assertEq (resultAt said 1) (Just (J.jString "/b.ml")) "and where it is now"
 
 renaming : Int -> String -> Json
@@ -281,18 +274,17 @@ renaming id to =
 @test
 theServerRefusesToRenameToWhatIsNoName : () -> () ! {Test, Thread, Mut, Div}
 theServerRefusesToRenameToWhatIsNoName u =
-  let
-    said =
-      told (V.fromList #[
-        opening "file:///a.ml" "let x = 1 in x\n",
-        renaming 1 "2x",
-        renaming 2 "y"
-      ]) serveServerInTurn
-    a =
-      assertEq (M.andThen (J.get "error") (V.get said 1)) (Just (J.jObject (V.fromList #[
-        ("code", J.jInt (0 - 32803)),
-        ("message", J.jString "`2x` is not a name")
-      ]))) "why not, as the request's failure"
+  let said =
+        told (V.fromList #[
+          opening "file:///a.ml" "let x = 1 in x\n",
+          renaming 1 "2x",
+          renaming 2 "y"
+        ]) serveServerInTurn
+      a =
+        assertEq (M.andThen (J.get "error") (V.get said 1)) (Just (J.jObject (V.fromList #[
+          ("code", J.jInt (0 - 32803)),
+          ("message", J.jString "`2x` is not a name")
+        ]))) "why not, as the request's failure"
   in assertEq (M.map (\(j : Json) ->
     V.len (M.withDefault V.empty (J.asArray j))) (M.andThen (J.path (V.fromList #[
     "result",
