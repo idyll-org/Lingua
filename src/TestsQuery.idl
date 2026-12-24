@@ -370,10 +370,10 @@ encodeValue _ = untagged ()
 decodeKey : Datum -> Maybe K
 decodeKey d =
   case untag d of
-    Tagged q x ->
-      if q == "cell"
-        then readAs (\(i : Int) -> K.Cell i) x
-        else if q == "len" then readAs (\(i : Int) -> K.Len i) x else Nothing
+    Tagged q x
+      | q == "cell" -> readAs (\(i : Int) -> K.Cell i) x
+      | q == "len" -> readAs (\(i : Int) -> K.Len i) x
+      | otherwise -> Nothing
     Untagged -> Nothing
 
 decodeValue : K -> Datum -> Maybe Val

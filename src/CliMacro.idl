@@ -299,17 +299,17 @@ commandProblems
   -> Vector (Loc, String)
 commandProblems parts names groups cs i =
   case V.get cs i of
-    Just (Declared n at about fs sets) ->
-      if V.any (\(m : String) -> m == n) (V.take names i)
-        then wrongAt at "`${n}` is declared twice"
-        else if n == "help" or n == "completions"
-          then wrongAt at "`${n}` is a command every program has already"
-          else V.take (V.concat (V.fromList #[
-            unreachable fs,
-            V.concatMap (\(s : (String, Loc)) -> unknownGroup groups s) sets,
-            twice (V.append (fieldsOf parts (Declared n at about fs sets)) (everywhereFields parts)),
-            V.concatMap misplaced (fieldsOf parts (Declared n at about fs sets))
-          ])) 1
+    Just (Declared n at about fs sets)
+      | V.any (\(m : String) -> m == n) (V.take names i) -> wrongAt at "`${n}` is declared twice"
+      | n == "help" or n == "completions" ->
+        wrongAt at "`${n}` is a command every program has already"
+      | otherwise ->
+        V.take (V.concat (V.fromList #[
+          unreachable fs,
+          V.concatMap (\(s : (String, Loc)) -> unknownGroup groups s) sets,
+          twice (V.append (fieldsOf parts (Declared n at about fs sets)) (everywhereFields parts)),
+          V.concatMap misplaced (fieldsOf parts (Declared n at about fs sets))
+        ])) 1
     Nothing -> V.empty
 
 unknownGroup : Vector String -> (String, Loc) -> Vector (Loc, String)

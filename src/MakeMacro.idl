@@ -265,14 +265,15 @@ optionAt ts i acc name at stop =
     last = if M.isJust marked then stop - 2 else stop
     affects = M.withDefault "compile" marked
   in case (kindOf (slice ts (i + 2) eq), V.get ts (last - 1)) of
-    (Just kind, Just (Str help _)) ->
-      if eq >= last - 1
-        then Err (startOf at, "`" ++ name ++ "` needs what it is by default, after its `=`")
-        else if not (has affects (V.fromList #["compile", "link", "nothing"]))
-          then Err (startOf at, "an option is `for link` or `for nothing`, or for compiling, which is not said; not `for " ++ affects ++ "`")
-          else if V.any (\(o : Opt) -> optName o == name) acc
-            then Err (startOf at, "there is an option `" ++ name ++ "` already")
-            else optionsOf ts stop (V.pushBack acc (Opt name at kind (slice ts (eq + 1) (last - 1)) help affects))
+    (Just kind, Just (Str help _))
+      | eq >= last - 1 ->
+        Err (startOf at, "`" ++ name ++ "` needs what it is by default, after its `=`")
+      | not (has affects (V.fromList #["compile", "link", "nothing"])) ->
+        Err (startOf at, "an option is `for link` or `for nothing`, or for compiling, which is not said; not `for " ++ affects ++ "`")
+      | V.any (\(o : Opt) -> optName o == name) acc ->
+        Err (startOf at, "there is an option `" ++ name ++ "` already")
+      | otherwise ->
+        optionsOf ts stop (V.pushBack acc (Opt name at kind (slice ts (eq + 1) (last - 1)) help affects))
     _ -> Err (startOf at, optionShape)
 
 -- `opt = O2, strict = True`: the fields a profile sets, each with its value

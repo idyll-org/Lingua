@@ -728,9 +728,9 @@ writtenStep : {k : Type} -> Style k -> Int -> Vector (Syntax k) -> Writing -> In
 writtenStep st base all w i =
   case V.get all i of
     Nothing -> w
-    Just c ->
-      if isTrivia st c
-        then let
+    Just c
+      | isTrivia st c ->
+        let
           t = R.text c
         in if not (S.isEmpty (S.trim t))
           then -- A comment on a line of its own between two items is neither's:
@@ -745,30 +745,31 @@ writtenStep st base all w i =
           in if n == 0
             then (if w.wOwed > 0 or w.wBroke > 0 then w else { w | wGap = t })
             else { w | wOwed = max w.wOwed n, wGap = "", wCol = S.byteLength (V.getOr "" ls (V.len ls - 1)) }
-        else if R.isTokenOf c
-          then (if S.isEmpty (R.text c) then w else put (unitOf st) base w 0 (PP.text (R.text c)))
-          else case HashMap.lookup (kindName st c) (rulesOf st) of
-            Nothing ->
-              case writtenParts st c of
-                (d, n, a) ->
-                  let after = put (unitOf st) base w 0 d in { after | wOwed = n, wAsked = a }
-            Just elems ->
-              case ruledParts st c elems of
-                (lead, body, trail) ->
-                  let
-                    led =
-                      if breaksOf lead > 0
-                        then { w | wOwed = max w.wOwed (breaksOf lead), wAsked = True }
-                        else w
-                  in case body of
-                    Just (d, opens, closes) ->
-                      let
-                        after = put (unitOf st) base led (breaksOf opens) d
-                      in { after | wOwed = breaksOf trail, wAsked = breaksOf trail > 0 or breaksOf closes > 0, wBroke = breaksOf closes }
-                    Nothing ->
-                      if breaksOf trail > 0
-                        then { led | wOwed = max led.wOwed (breaksOf trail), wAsked = True }
-                        else led
+      | R.isTokenOf c ->
+        if S.isEmpty (R.text c) then w else put (unitOf st) base w 0 (PP.text (R.text c))
+      | otherwise ->
+        case HashMap.lookup (kindName st c) (rulesOf st) of
+          Nothing ->
+            case writtenParts st c of
+              (d, n, a) ->
+                let after = put (unitOf st) base w 0 d in { after | wOwed = n, wAsked = a }
+          Just elems ->
+            case ruledParts st c elems of
+              (lead, body, trail) ->
+                let
+                  led =
+                    if breaksOf lead > 0
+                      then { w | wOwed = max w.wOwed (breaksOf lead), wAsked = True }
+                      else w
+                in case body of
+                  Just (d, opens, closes) ->
+                    let
+                      after = put (unitOf st) base led (breaksOf opens) d
+                    in { after | wOwed = breaksOf trail, wAsked = breaksOf trail > 0 or breaksOf closes > 0, wBroke = breaksOf closes }
+                  Nothing ->
+                    if breaksOf trail > 0
+                      then { led | wOwed = max led.wOwed (breaksOf trail), wAsked = True }
+                      else led
 
 isSolid : {k : Type} -> Style k -> Vector (Syntax k) -> Int -> Bool
 isSolid st all i =

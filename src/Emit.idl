@@ -90,12 +90,10 @@ between : Int -> Int -> List M.TokenTree -> List M.TokenTree
 between a b Nil = Nil
 between a b (t :: rest) =
   case M.spanOf t of
-    Std.Macro.Loc.At s e ->
-      if s >= a and e <= b
-        then t :: between a b rest
-        else if e <= a or s >= b
-          then between a b rest
-          else L.append (between a b (innerOf t)) (between a b rest)
+    Std.Macro.Loc.At s e
+      | s >= a and e <= b -> t :: between a b rest
+      | e <= a or s >= b -> between a b rest
+      | otherwise -> L.append (between a b (innerOf t)) (between a b rest)
     Std.Macro.Loc.Nowhere -> between a b rest
 
 innerOf : M.TokenTree -> List M.TokenTree

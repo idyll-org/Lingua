@@ -542,27 +542,26 @@ ended g want alt owner seen
   | otherwise =
     case H.lookup owner (endsNow ()) of
       Just items -> V.map (\(i : Item) -> retag alt i) items
-      Nothing ->
-        if hasName owner seen
-          then (let _ = setCut True in V.empty)
-          else if not (couldFollow g want owner)
-            then V.empty
-            else let
-              outer = cutNow ()
-              _ = setCut False
-              os = H.getOr V.empty owner g.gUses
-              items =
-                if V.isEmpty os
-                  then V.singleton (Item 0 endOfInput Nil owner)
-                  else distinctItems (V.concatMap (\(o : (String, List Rule)) ->
-                    close g Nothing (Config 0 (snd o) (fst o)) (V.pushBack seen owner) 0) os)
-              cutHere = cutNow ()
-              _ =
-                if not cutHere or V.isEmpty seen
-                  then setEnds (H.insert owner items (endsNow ()))
-                  else ()
-              _ = setCut (outer or cutHere)
-            in V.map (\(i : Item) -> retag alt i) items
+      Nothing
+        | hasName owner seen -> let _ = setCut True in V.empty
+        | not (couldFollow g want owner) -> V.empty
+        | otherwise ->
+          let
+            outer = cutNow ()
+            _ = setCut False
+            os = H.getOr V.empty owner g.gUses
+            items =
+              if V.isEmpty os
+                then V.singleton (Item 0 endOfInput Nil owner)
+                else distinctItems (V.concatMap (\(o : (String, List Rule)) ->
+                  close g Nothing (Config 0 (snd o) (fst o)) (V.pushBack seen owner) 0) os)
+            cutHere = cutNow ()
+            _ =
+              if not cutHere or V.isEmpty seen
+                then setEnds (H.insert owner items (endsNow ()))
+                else ()
+            _ = setCut (outer or cutHere)
+          in V.map (\(i : Item) -> retag alt i) items
 
 -- Whether what follows `owner` could be one of `want`.
 couldFollow : Grammar -> Maybe (Vector Int) -> String -> Bool

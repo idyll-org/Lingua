@@ -1338,12 +1338,12 @@ reachSize reach c = HashMap.size (HashMap.getOr HashMap.empty (V.getOr "" c 0) r
 bySize : ((Int, Int), Vector String) -> ((Int, Int), Vector String) -> Ordering
 bySize a b =
   case (fst a, fst b) of
-    ((s1, i1), (s2, i2)) ->
-      if s1 < s2
-        then Less
-        else if s1 > s2
-          then Greater
-          else if i1 < i2 then Less else if i1 > i2 then Greater else Equal
+    ((s1, i1), (s2, i2))
+      | s1 < s2 -> Less
+      | s1 > s2 -> Greater
+      | i1 < i2 -> Less
+      | i1 > i2 -> Greater
+      | otherwise -> Equal
 
 -- A part's name: of its sources, so the same sources are the same part from
 -- one build to the next.

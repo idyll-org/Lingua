@@ -1314,12 +1314,11 @@ contentLength : Int -> Maybe Int ! {Console, Stdin}
 contentLength n =
   case readLine () of
     Nothing -> Nothing
-    Just line ->
-      if S.trim line == ""
-        then (if n > 0 then Just n else contentLength n)
-        else if S.startsWith "Content-Length:" line
-          then contentLength (M.withDefault 0 (S.toInt (S.trim (S.drop line 15))))
-          else contentLength n
+    Just line
+      | S.trim line == "" -> if n > 0 then Just n else contentLength n
+      | S.startsWith "Content-Length:" line ->
+        contentLength (M.withDefault 0 (S.toInt (S.trim (S.drop line 15))))
+      | otherwise -> contentLength n
 
 -- The next message on standard input, or `Nothing` when the editor has gone.
 @pub
