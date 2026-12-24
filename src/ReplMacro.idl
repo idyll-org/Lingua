@@ -154,17 +154,21 @@ hasName x xs = V.any (\(y : String) -> y == x) xs
 -- The prompt's own commands that `own` names: the words of it.
 ownNamed : String -> Vector String
 ownNamed written =
-  V.filter (\(w : String) -> not (S.isEmpty w)) (V.concatMap (\(p : String) ->
-    V.fromList (S.split " " p)) (V.fromList (S.split "," written)))
+  written
+    |> S.split ","
+    |> V.fromList
+    |> V.concatMap (\(p : String) -> V.fromList (S.split " " p))
+    |> V.filter (\(w : String) -> not (S.isEmpty w))
 
 -- What is wrong with what a feature written in quotes says, if anything.
 writtenWrong : String -> String -> Maybe String
 writtenWrong feature value
   | feature == "own" =
-    M.map (\(w : String) ->
-      "the prompt has no command `:${w}` of its own: they are `:help`, `:quit` and `:theme`") (V.find (\(w
-       : String) ->
-      not (hasName w (V.fromList #["help", "quit", "theme"]))) (ownNamed value))
+    value
+      |> ownNamed
+      |> V.find (\(w : String) -> not (hasName w (V.fromList #["help", "quit", "theme"])))
+      |> M.map (\(w : String) ->
+        "the prompt has no command `:${w}` of its own: they are `:help`, `:quit` and `:theme`")
   | feature == "remember" and not (hasName value (V.fromList #["entries", "lines"])) =
     Just "`remember` is `\"entries\"`, or `\"lines\"` for commands too"
   | feature == "interrupt" and not (hasName value (V.fromList #["drop", "quit"])) =
@@ -176,7 +180,7 @@ writtenWrong feature value
 replProblems : Vector ReplFeature -> Maybe (Loc, String)
 replProblems fs =
   let
-    listed = S.join ", " (V.toList (V.map (\(x : String) -> "`${x}`") replFeatures))
+    listed = replFeatures |> V.map (\(x : String) -> "`${x}`") |> V.toList |> S.join ", "
   in case V.find (\(f : ReplFeature) -> not (hasName (featureName f) replFeatures)) fs of
     Just f -> Just (featureAt f, "a prompt has no `${featureName f}`: it has ${listed}")
     Nothing ->
@@ -246,7 +250,7 @@ holeOf (ReplFeature n v quoted)
 
 -- A string as Idyll writes it, in quotes.
 quoted : String -> String
-quoted s = "\"" ++ S.concatAll (L.map escaped (S.chars s)) ++ "\""
+quoted s = "\"" ++ (s |> S.chars |> L.map escaped |> S.concatAll) ++ "\""
 
 escaped : Char -> String
 escaped c

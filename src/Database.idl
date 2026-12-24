@@ -293,17 +293,29 @@ codec pub db key value decls =
     dbTy = "Lingua.Query.Db ${key} ${value}"
     datum = "Lingua.Data.Datum"
     encodeKey =
-      S.concatAll (V.toList (V.map (\(i : Int) ->
-        "lingua${db}_encodeKey (${key}.${upperFirst (nameAt decls i)} x) = Lingua.Query.tagged \"${nameAt decls i}\" x\n") written))
+      written
+        |> V.map (\(i : Int) ->
+          "lingua${db}_encodeKey (${key}.${upperFirst (nameAt decls i)} x) = Lingua.Query.tagged \"${nameAt decls i}\" x\n")
+        |> V.toList
+        |> S.concatAll
     encodeValue =
-      S.concatAll (V.toList (V.map (\(i : Int) ->
-        "lingua${db}_encodeValue (${value}.${upperFirst (nameAt decls i)}Value x) = Lingua.Query.tagged \"${nameAt decls i}\" x\n") kept))
+      kept
+        |> V.map (\(i : Int) ->
+          "lingua${db}_encodeValue (${value}.${upperFirst (nameAt decls i)}Value x) = Lingua.Query.tagged \"${nameAt decls i}\" x\n")
+        |> V.toList
+        |> S.concatAll
     decodeKey =
-      S.concatAll (V.toList (V.map (\(i : Int) ->
-        "if q == \"${nameAt decls i}\" then Lingua.Query.readAs (\\(y : $k${i}) -> ${key}.${upperFirst (nameAt decls i)} y) x else ") written))
+      written
+        |> V.map (\(i : Int) ->
+          "if q == \"${nameAt decls i}\" then Lingua.Query.readAs (\\(y : $k${i}) -> ${key}.${upperFirst (nameAt decls i)} y) x else ")
+        |> V.toList
+        |> S.concatAll
     decodeValue =
-      S.concatAll (V.toList (V.map (\(i : Int) ->
-        "lingua${db}_decodeValue (${key}.${upperFirst (nameAt decls i)} _) q x = if q == \"${nameAt decls i}\" then Lingua.Query.readAs (\\(y : $v${i}) -> ${value}.${upperFirst (nameAt decls i)}Value y) x else Nothing\n") kept))
+      kept
+        |> V.map (\(i : Int) ->
+          "lingua${db}_decodeValue (${key}.${upperFirst (nameAt decls i)} _) q x = if q == \"${nameAt decls i}\" then Lingua.Query.readAs (\\(y : $v${i}) -> ${value}.${upperFirst (nameAt decls i)}Value y) x else Nothing\n")
+        |> V.toList
+        |> S.concatAll
   in "lingua${db}_encodeKey : ${key} -> Maybe ${datum}\n${encodeKey}${if every then "" else "lingua${db}_encodeKey _ = Lingua.Query.untagged ()\n"}lingua${db}_encodeValue : ${value} -> Maybe ${datum}\n${encodeValue}${if everyValue then "" else "lingua${db}_encodeValue _ = Lingua.Query.untagged ()\n"}lingua${db}_decodeKey : ${datum} -> Maybe ${key}\nlingua${db}_decodeKey d = case Lingua.Query.untag d of { Lingua.Query.Untag.Tagged q x -> ${decodeKey}Nothing; Lingua.Query.Untag.Untagged -> Nothing }\nlingua${db}_decodeValue : ${key} -> String -> ${datum} -> Maybe ${value}\n${decodeValue}${if everyValue then "" else "lingua${db}_decodeValue _ _ _ = Nothing\n"}lingua${db}_decodeTagged : ${key} -> ${datum} -> Maybe ${value}\nlingua${db}_decodeTagged k d = case Lingua.Query.untag d of { Lingua.Query.Untag.Tagged q x -> lingua${db}_decodeValue k q x; Lingua.Query.Untag.Untagged -> Nothing }\nlingua${db}_codec : Lingua.Query.Codec ${key} ${value}\nlingua${db}_codec = Lingua.Query.Codec.Codec lingua${db}_encodeKey lingua${db}_encodeValue lingua${db}_decodeKey lingua${db}_decodeTagged\n${pub}save${db} : ${dbTy} -> String -> Result String () ! {Thread, Div, Fs}\nsave${db} db path = Lingua.Query.saveTo lingua${db}_codec db path\n${pub}load${db} : ${dbTy} -> String -> Result String Int ! {Thread, Div, Fs}\nload${db} db path = Lingua.Query.loadFrom lingua${db}_codec db path"
 
 @pub

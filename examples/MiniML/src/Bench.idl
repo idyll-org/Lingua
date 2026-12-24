@@ -80,7 +80,7 @@ benchmark n =
     bytes = S.byteLength src
     u = println "a program of ${n} lets, ${bytes} bytes\n"
     parsed = parseMini src
-  in if not (V.isEmpty (snd parsed))
+  in if parsed |> snd |> V.isEmpty |> not
     then println "the generated program does not parse: ${S.join ", " (V.toList (V.map shownError (snd parsed)))}"
     else (case surfaceFromMini (fst parsed) of
       Nothing -> println "the generated program has no surface"
@@ -106,7 +106,7 @@ phases src bytes surface =
     a = println "it is ${shownResult (typeOf core)}, and runs to ${shownResult (run core)}\n"
   in report (V.fromList #[
     benchUnitsWith config "parse" bytes (\(u : ()) -> parseMini src),
-    benchUnitsWith config "surface" bytes (\(u : ()) -> surfaceFromMini (fst (parseMini src))),
+    benchUnitsWith config "surface" bytes (\(u : ()) -> src |> parseMini |> fst |> surfaceFromMini),
     benchUnitsWith config "resolve + desugar" bytes (\(u : ()) -> desugared surface),
     benchUnitsWith config "infer" bytes (\(u : ()) -> typed core),
     benchUnitsWith config "run" bytes (\(u : ()) -> run core)

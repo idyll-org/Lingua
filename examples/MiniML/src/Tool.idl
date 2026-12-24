@@ -76,7 +76,7 @@ said : Vector String -> String
 said args =
   case askTool args of
     Ok (o, c) -> commandSaid "offline=${showBool o.offline} locked=${showBool o.locked}" c
-    Err (Help h) -> M.withDefault "" (L.head (S.split "\n" h))
+    Err (Help h) -> h |> S.split "\n" |> L.head |> M.withDefault ""
     Err (Complete c) -> "completions"
     Err (Wrong d line) -> message d
     Err (Ran _ _) -> "?"

@@ -348,8 +348,10 @@ settingText _ = ""
 
 given : Vector Item -> String -> Maybe String
 given items k =
-  M.map settingText (V.find (\(s : (String, Loc, TokenTree)) ->
-    settingName s == k) (settingsOf items))
+  items
+    |> settingsOf
+    |> V.find (\(s : (String, Loc, TokenTree)) -> settingName s == k)
+    |> M.map settingText
 
 -- A mistake of the whole declaration, said at the build's name.
 nowhere : {a : Type} -> Loc -> String -> Result (Int, String) a
@@ -527,7 +529,7 @@ kindSaid o =
 
 -- A text as code: in quotes, what would end it escaped.
 textCode : String -> String
-textCode s = "\"" ++ S.concatAll (L.map escapedChar (S.chars s)) ++ "\""
+textCode s = "\"" ++ (s |> S.chars |> L.map escapedChar |> S.concatAll) ++ "\""
 
 escapedChar : Char -> String
 escapedChar c
@@ -581,7 +583,7 @@ keyCode opts what =
     mine = V.filter (\(o : Opt) -> optAffects o == what) opts
   in if V.isEmpty mine
     then "0"
-    else "Std.Hash.hash #[" ++ S.join ", " (V.toList (V.map hashCode mine)) ++ "]"
+    else "Std.Hash.hash #[" ++ (mine |> V.map hashCode |> V.toList |> S.join ", ") ++ "]"
 
 -- A build's options: a type for each choice, the record of them, what they
 -- are by default, each profile, how one is set from a text, and what
@@ -603,7 +605,8 @@ optionsTexts pub name lang opts profiles =
           Choice names ->
             V.singleton (Text (pub ++ "@derive(Debug, PartialEq)\ndata " ++ choiceTy name o ++ " = " ++ S.join " | " (V.toList names)))
           _ -> V.empty) opts
-    fields = S.join ", " (V.toList (V.map (\(o : Opt) -> optName o ++ " : " ++ kindTy name o) opts))
+    fields =
+      opts |> V.map (\(o : Opt) -> optName o ++ " : " ++ kindTy name o) |> V.toList |> S.join ", "
     defaults =
       S.join ", " (V.toList (V.map (\(i : Int) ->
         defaultField name opts i) (V.range 0 (V.len opts))))
@@ -614,12 +617,18 @@ optionsTexts pub name lang opts profiles =
       S.concatAll (V.toList (V.map (\(j : Int) ->
         profileArm name lower opts profiles j) (V.range 0 (V.len profiles))))
     sets =
-      S.concatAll (V.toList (V.map (\(o : Opt) ->
-        "if lingua_n == \"" ++ optName o ++ "\" then (" ++ setCode name o ++ ") else ") opts))
-    names = S.join ", " (V.toList (V.map (\(o : Opt) -> "`" ++ optName o ++ "`") opts))
+      opts
+        |> V.map (\(o : Opt) ->
+          "if lingua_n == \"" ++ optName o ++ "\" then (" ++ setCode name o ++ ") else ")
+        |> V.toList
+        |> S.concatAll
+    names = opts |> V.map (\(o : Opt) -> "`" ++ optName o ++ "`") |> V.toList |> S.join ", "
     help =
-      S.join ", " (V.toList (V.map (\(o : Opt) ->
-        "(\"" ++ optName o ++ "\", \"" ++ kindSaid o ++ "\", " ++ textCode (optHelp o) ++ ")") opts))
+      opts
+        |> V.map (\(o : Opt) ->
+          "(\"" ++ optName o ++ "\", \"" ++ kindSaid o ++ "\", " ++ textCode (optHelp o) ++ ")")
+        |> V.toList
+        |> S.join ", "
   in V.append choices (V.fromList #[
     Text (pub ++ "record " ++ rec ++ " = { " ++ fields ++ " }"),
     Text (pub ++ lower ++ "Defaults : () -> " ++ rec ++ "\n" ++ lower ++ "Defaults u = " ++ rec ++ " { " ++ defaults ++ " }"),

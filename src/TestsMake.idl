@@ -167,7 +167,7 @@ sourcesOf texts =
 namesOfPart : Ref (Vector String) -> Part String String -> Result String String ! Building
 namesOfPart compiled x =
   let
-    names = S.join "+" (V.toList (V.map (\(s : (String, String)) -> fst s) (partSources x)))
+    names = x |> partSources |> V.map (\(s : (String, String)) -> fst s) |> V.toList |> S.join "+"
     u = setRef compiled (V.pushBack (getRef compiled) names)
   in Ok (names ++ "[" ++ S.join "," (V.toList (V.map (\(ip : (String, String)) ->
     snd ip) (partImports x))) ++ "]")
@@ -249,7 +249,7 @@ pathsOfPart : Ref (Vector String) -> Part String String -> Result String String 
 pathsOfPart seen x =
   let
     u = setRef seen (V.pushBack (getRef seen) (S.join "," (V.toList (partUnitPaths x))))
-  in Ok (S.join "+" (V.toList (V.map (\(s : (String, String)) -> fst s) (partSources x))))
+  in Ok (x |> partSources |> V.map (\(s : (String, String)) -> fst s) |> V.toList |> S.join "+")
 
 runPaths
    : String

@@ -94,7 +94,7 @@ instance Answer String where
 -- A value is given as its text too, for an agent that reads only text; and as
 -- data when it is an object, which is what the protocol takes as that.
 instance Answer Json where
-  answerContent j = (V.singleton (textContent (J.render j)), jsonValue j)
+  answerContent j = (j |> J.render |> textContent |> V.singleton, jsonValue j)
 
 jsonValue : Json -> Maybe Json
 jsonValue j =
@@ -125,7 +125,7 @@ contentResult (content, value) =
 failed : String -> Json
 failed why =
   J.jObject (V.fromList #[
-    ("content", J.jArray (V.singleton (textContent why))),
+    ("content", why |> textContent |> V.singleton |> J.jArray),
     ("isError", J.jBool True)
   ])
 
@@ -232,7 +232,7 @@ answer
   -> Maybe Json ! e
 answer name version instructions tools db msg =
   let
-    method = M.withDefault "" (M.andThen J.asString (J.get "method" msg))
+    method = msg |> J.get "method" |> M.andThen J.asString |> M.withDefault ""
     params = M.withDefault (J.jObject V.empty) (J.get "params" msg)
   in case J.get "id" msg of
     Nothing -> Nothing
@@ -273,7 +273,7 @@ answerTo name version instructions tools db method params id
 called : {d : Type} -> Vector (Tool d e) -> d -> Json -> Json -> Json ! e
 called tools db params id =
   let
-    name = M.withDefault "" (M.andThen J.asString (J.get "name" params))
+    name = params |> J.get "name" |> M.andThen J.asString |> M.withDefault ""
     args = M.withDefault (J.jObject V.empty) (J.get "arguments" params)
   in case V.find (\(t : Tool d e) -> toolName t == name) tools of
     Nothing ->
@@ -319,7 +319,7 @@ told messages server =
   let
     out =
       snd (withInput (V.map (\(m : Json) -> J.render m) messages) (\(u : ()) -> withOutput server))
-  in V.concatMap (\(l : String) -> lineJson l) (V.fromList (S.lines out))
+  in out |> S.lines |> V.fromList |> V.concatMap (\(l : String) -> lineJson l)
 
 lineJson : String -> Vector Json
 lineJson l

@@ -17,18 +17,18 @@ wordOf input (t, from, to)
   | otherwise = V.singleton (S.slice input from to)
 
 errorsIn : String -> Int
-errorsIn input = V.len (snd (parseBlocks input))
+errorsIn input = input |> parseBlocks |> snd |> V.len
 
 -- Laid out by both formatters, which should agree; read back with nothing
 -- wrong, the same words in the same order, and laid out again the same.
 both : String -> String ! Test
 both src =
   let
-    a = formatLaid (fst (parseBlocks src))
-    b = formatLaidFile (fst (parseBlocks src))
+    a = src |> parseBlocks |> fst |> formatLaid
+    b = src |> parseBlocks |> fst |> formatLaidFile
     x = assertEq b a "a file's rule lays it out as it was written"
     y = assertEq (errorsIn a, words a) (0, words src) "read back, the same program"
-    z = assertEq (formatLaid (fst (parseBlocks a))) a "laid out twice is laid out once"
+    z = assertEq (a |> parseBlocks |> fst |> formatLaid) a "laid out twice is laid out once"
   in a
 
 @test
@@ -66,9 +66,9 @@ aChildsBreakALevelInStandsWithTheTextsBreak u =
 laidBy : (Green Blocks -> String) -> String -> String ! Test
 laidBy format src =
   let
-    a = format (fst (parseBlocks src))
+    a = src |> parseBlocks |> fst |> format
     y = assertEq (errorsIn a, words a) (0, words src) "read back, the same program"
-    z = assertEq (format (fst (parseBlocks a))) a "laid out twice is laid out once"
+    z = assertEq (a |> parseBlocks |> fst |> format) a "laid out twice is laid out once"
   in a
 
 @test

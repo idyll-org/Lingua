@@ -31,7 +31,7 @@ toyLaunch path args =
   if path == "/p.toy"
     then Ok (Toy {
       tAt = 1,
-      tLimit = M.withDefault 5 (M.andThen J.asInt (J.get "lines" args)),
+      tLimit = args |> J.get "lines" |> M.andThen J.asInt |> M.withDefault 5,
       tStops = V.empty,
       tMode = Mode.Continue,
       tFrom = 1

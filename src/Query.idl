@@ -476,7 +476,7 @@ onceOnThreads o stack keys =
     compute = o.bCompute
     todo = V.filter (\(kk : k) -> not (kmMember kk ins or kmMember kk memo)) (noting V.empty keys)
     tasks = V.map (\(kk : k) -> Thread.spawn (\(u : ()) -> onThread ins compute stack kk)) todo
-    results = V.fromList (Thread.awaitAll (V.toList tasks))
+    results = tasks |> V.toList |> Thread.awaitAll |> V.fromList
     failed =
       V.foldl (\(acc : Maybe (QueryError k)) (i : Int) ->
         keptOrFailed o acc (V.get todo i) (V.get results i)) Nothing (V.range 0 (V.len todo))
@@ -928,8 +928,8 @@ inParallel db ch keys =
             chainId (snd p)) kids)) w))
     tasks =
       V.map (\(p : (k, Chain k)) -> Thread.spawn (\(u : ()) -> refresh db (snd p) (fst p))) kids
-    results = V.fromList (Thread.awaitAll (V.toList tasks))
-    _ = V.forEach (\(p : (k, Chain k)) -> unwait db me (chainId (snd p))) kids
+    results = tasks |> V.toList |> Thread.awaitAll |> V.fromList
+    _ = V.forEach (\(p : (k, Chain k)) -> p |> snd |> chainId |> unwait db me) kids
   in V.foldl (\(acc : Result (QueryError k) (Vector (v, Int))) (r
      : Result (QueryError k) (v, Int)) ->
     gather acc r) (Ok V.empty) results
@@ -1160,7 +1160,7 @@ inputOf : {k : Type} -> (Datum -> Maybe k) -> Json -> Maybe (k, Int)
 inputOf decodeKey j =
   case (Json.index 0 j, Json.index 1 j) of
     (Just kj, Just (Std.Json.Json.Int h)) ->
-      M.map (\(kk : k) -> (kk, h)) (M.andThen decodeKey (jsonDatum kj))
+      kj |> jsonDatum |> M.andThen decodeKey |> M.map (\(kk : k) -> (kk, h))
     _ -> Nothing
 
 allOf : {a : Type} -> Vector (Maybe a) -> Maybe (Vector a)
@@ -1197,7 +1197,7 @@ jsonDatum (Std.Json.Json.String s) = Just (Datum.Str s)
 jsonDatum (Std.Json.Json.Int n) = Just (Datum.Int n)
 jsonDatum (Std.Json.Json.Bool b) = Just (Datum.Bool b)
 jsonDatum (Std.Json.Json.Array xs) =
-  M.map (\(ys : Vector Datum) -> Datum.List ys) (allOf (V.map (\(x : Json) -> jsonDatum x) xs))
+  xs |> V.map (\(x : Json) -> jsonDatum x) |> allOf |> M.map (\(ys : Vector Datum) -> Datum.List ys)
 jsonDatum (Std.Json.Json.Object fs) = objectDatum (Std.Json.Json.Object fs)
 jsonDatum _ = Nothing
 
@@ -1206,15 +1206,20 @@ objectDatum : Json -> Maybe Datum
 objectDatum j =
   case (Json.get "tag" j, Json.get "args" j) of
     (Just (Std.Json.Json.String t), Just (Std.Json.Json.Array xs)) ->
-      M.map (\(ys : Vector Datum) -> Datum.Tag t ys) (allOf (V.map (\(x : Json) -> jsonDatum x) xs))
+      xs
+        |> V.map (\(x : Json) -> jsonDatum x)
+        |> allOf
+        |> M.map (\(ys : Vector Datum) -> Datum.Tag t ys)
     _ ->
       case Json.get "sym" j of
         Just (Std.Json.Json.String s) -> Just (Datum.Sym s)
         _ ->
           case Json.get "rec" j of
             Just (Std.Json.Json.Array ps) ->
-              M.map (\(fs : Vector (String, Datum)) -> Datum.Rec fs) (allOf (V.map (\(p : Json) ->
-                fieldOf p) ps))
+              ps
+                |> V.map (\(p : Json) -> fieldOf p)
+                |> allOf
+                |> M.map (\(fs : Vector (String, Datum)) -> Datum.Rec fs)
             _ ->
               case Json.get "float" j of
                 Just f -> M.map (\(x : Float) -> Datum.Float x) (Json.asFloat f)

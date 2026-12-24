@@ -174,7 +174,7 @@ callOf pub name prog about parts cs = (M.isJust pub, fst name, (prog, about), pa
 @pub
 cli : List MacroP.TokenTree -> List MacroP.TokenTree ! Expand
 cli call =
-  case parseTokens cliCall (fromMacro (MacroP.unlaid call)) of
+  case call |> MacroP.unlaid |> fromMacro |> parseTokens cliCall of
     Err (at, why) -> failAtByte at why
     Ok (pub, name, (prog, about), parts, cs) ->
       case cliProblems parts cs of
@@ -370,7 +370,7 @@ longName : Field -> String
 longName f = M.withDefault (dashed (fieldName f)) (V.get (saidOf f "as") 0)
 
 positional : Field -> Bool
-positional f = not (isFlag (fieldKind f)) and not (isLast (fieldKind f))
+positional f = (f |> fieldKind |> isFlag |> not) and (f |> fieldKind |> isLast |> not)
 
 unreachable : Vector Field -> Vector (Loc, String)
 unreachable fs =
@@ -551,8 +551,11 @@ cliCode pub t prog about parts cs =
           else V.singleton (Text (recordType pub (argsName t c) (V.map (\(x : (String, String)) ->
             fst x) h))))) cs
     arms =
-      S.concatAll (V.toList (V.map (\(c : Declared) ->
-        "if name == ${quoted (declaredName c)} then Just ${made t parts c} else ") cs))
+      cs
+        |> V.map (\(c : Declared) ->
+          "if name == ${quoted (declaredName c)} then Just ${made t parts c} else ")
+        |> V.toList
+        |> S.concatAll
     answerTy = if V.isEmpty all then t else "(${t}Options, ${t})"
     answer = if V.isEmpty all then "Ok c" else "Ok (${recordMade "${t}Options" all}, c)"
   in V.toList (V.concat (V.fromList #[

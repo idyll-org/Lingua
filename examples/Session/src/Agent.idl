@@ -61,9 +61,10 @@ theServerListsItsToolsWithTheirSchemas u =
   let
     db = newSession ()
     first =
-      answerAgent db (call 1 "initialize" (J.jObject (V.fromList #[
-        ("protocolVersion", J.jString "2025-03-26")
-      ])))
+      V.fromList #[("protocolVersion", J.jString "2025-03-26")]
+        |> J.jObject
+        |> call 1 "initialize"
+        |> answerAgent db
     _ =
       assertEq (at #["result", "serverInfo", "name"] first, at #[
         "result",
@@ -89,23 +90,23 @@ aToolAsksTheDatabase u =
     db = newSession ()
     _ = setSessionSource db 1 "abc"
     _ = setSessionSource db 2 "de"
-    sized = answerAgent db (callTool 1 "size" (J.jObject (V.fromList #[("file", J.jInt 1)])))
+    sized = V.fromList #[("file", J.jInt 1)] |> J.jObject |> callTool 1 "size" |> answerAgent db
     _ =
       assertEq (at #["result", "content"] sized) (Just (J.jArray (V.fromList #[
         J.jObject (V.fromList #[("type", J.jString "text"), ("text", J.jString "3 bytes")])
       ]))) "the handler's text"
     summed =
-      answerAgent db (callTool 2 "total" (J.jObject (V.fromList #[
-        ("first", J.jInt 1),
-        ("last", J.jInt 2)
-      ])))
+      V.fromList #[("first", J.jInt 1), ("last", J.jInt 2)]
+        |> J.jObject
+        |> callTool 2 "total"
+        |> answerAgent db
     _ =
       assertEq (at #[
         "result",
         "structuredContent",
         "total"
       ] summed) (Just (J.jInt 5)) "a value, as data"
-    unset = answerAgent db (callTool 3 "size" (J.jObject (V.fromList #[("file", J.jInt 9)])))
+    unset = V.fromList #[("file", J.jInt 9)] |> J.jObject |> callTool 3 "size" |> answerAgent db
     _ =
       assertEq (at #[
         "result",

@@ -151,7 +151,7 @@ atLeast lo n
 declared : String -> List D.TokenTree -> Bool -> List D.TokenTree
 declared text Nil first = Nil
 declared text (t :: rest) first
-  | not first and startsLine text (D.startOf (D.spanOf t)) =
+  | not first and (t |> D.spanOf |> D.startOf |> startsLine text) =
     Lingua.Decl.TokenTree.Punct ";" Lingua.Decl.Loc.Nowhere :: t :: declared text rest False
   | otherwise = t :: declared text rest False
 
@@ -265,7 +265,7 @@ declarations (d :: rest) = L.append d (M.punct ";" :: declarations rest)
 -- on.
 @pub
 toMacro : Vector D.TokenTree -> List M.TokenTree
-toMacro ts = L.map toTree (dotted (V.toList ts))
+toMacro ts = ts |> V.toList |> dotted |> L.map toTree
 
 @terminating
 toTree : D.TokenTree -> M.TokenTree
@@ -309,7 +309,7 @@ startOfLoc Std.Macro.Loc.Nowhere = 0
 -- Tokens written out, a declaration to a line.
 @pub
 rendered : List M.TokenTree -> String
-rendered ts = S.join "\n" (L.map M.spaced (M.splitOn ";" ts)) ++ "\n"
+rendered ts = (ts |> M.splitOn ";" |> L.map M.spaced |> S.join "\n") ++ "\n"
 
 -- --- compile-time bindings ---------------------------------------------------
 

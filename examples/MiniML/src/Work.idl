@@ -154,7 +154,7 @@ replLine src =
 -- --- for the tests -----------------------------------------------------------
 
 messages : Vector Diagnostic -> String
-messages ds = S.join "; " (V.toList (V.map message ds))
+messages ds = ds |> V.map message |> V.toList |> S.join "; "
 
 -- A program's type, or the message of the first thing wrong with it.
 @pub

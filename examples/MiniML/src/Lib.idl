@@ -134,7 +134,7 @@ command cli =
     Cli.Build r -> finish (buildBuild (M.withDefault "." r.root))
     Cli.Lsp -> serveServer ()
     Cli.Debug -> debugDebugger ()
-    Cli.Bench r -> finish (benched (M.withDefault 2000 (M.andThen S.toInt r.lines)))
+    Cli.Bench r -> M.andThen S.toInt r.lines |> M.withDefault 2000 |> benched |> finish
 
 -- The timing harness is `Bench`'s `benchmark n` then `drivers 8 (n / 8)`.
 -- A `main` that reaches it makes Glade run out of memory before the program
@@ -263,7 +263,7 @@ asked args =
     Ok Cli.Lsp -> "lsp"
     Ok Cli.Debug -> "debug"
     Ok (Cli.Bench _) -> "bench"
-    Err (Help h) -> M.withDefault "" (L.head (S.split "\n" h))
+    Err (Help h) -> h |> S.split "\n" |> L.head |> M.withDefault ""
     Err (Complete c) -> "completions"
     Err (Wrong d line) -> message d
     Err (Ran _ _) -> "?"

@@ -20,7 +20,7 @@ vec xs = V.fromList xs
 
 -- What a build said of each unit: its lines set in.
 said : String -> Vector String
-said text = V.filter (\(l : String) -> S.startsWith "   " l) (V.fromList (S.lines text))
+said text = text |> S.lines |> V.fromList |> V.filter (\(l : String) -> S.startsWith "   " l)
 
 lined : (Bool, String) -> (Bool, Vector String)
 lined (ok, text) = (ok, said text)
@@ -370,7 +370,7 @@ aUnitStartsWhenWhatItDependsOnIsDone u =
 -- --- a unit compiled in parts ---------------------------------------------------
 
 compiledIn : String -> Vector String ! Runtime
-compiledIn log = V.fromList (S.lines (readOr log))
+compiledIn log = log |> readOr |> S.lines |> V.fromList
 
 @test
 aUnitIsCompiledAPartAtATime : () -> () ! Runtime
@@ -502,7 +502,7 @@ aSaltChangedCompilesEveryUnitAgainAndLinksThem u =
     "another salt: every unit, though its sources are the same, and the link"
 
 countIn : String -> Int ! Runtime
-countIn log = L.length (S.lines (readOr log))
+countIn log = log |> readOr |> S.lines |> L.length
 
 @test
 aSaltChangedCompilesEveryPartAgain : () -> () ! Runtime
@@ -636,7 +636,10 @@ homed ws roots = lined (withOutput (\(u : ()) -> buildHomedIn ws roots))
 
 runsOf : String -> Maybe Int ! Runtime
 runsOf out =
-  M.map (\(t : String) -> L.length (S.lines t)) (Res.toMaybe (readToString (Path.join out "runs")))
+  Path.join out "runs"
+    |> readToString
+    |> Res.toMaybe
+    |> M.map (\(t : String) -> L.length (S.lines t))
 
 @test
 rootsInAHomeShareTheirUnitsAndEachIsLinkedByItself : () -> () ! Runtime

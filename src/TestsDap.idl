@@ -26,7 +26,7 @@ toyLaunch path args
   | path == "/p.toy" =
     Ok (Toy {
       tAt = 1,
-      tLimit = M.withDefault 5 (M.andThen J.asInt (J.get "lines" args)),
+      tLimit = args |> J.get "lines" |> M.andThen J.asInt |> M.withDefault 5,
       tStops = V.empty,
       tMode = Mode.Continue,
       tFrom = 1
@@ -100,10 +100,10 @@ launching lines =
 brief : Json -> String
 brief j =
   let
-    t = M.withDefault "" (M.andThen J.asString (J.get "type" j))
+    t = j |> J.get "type" |> M.andThen J.asString |> M.withDefault ""
   in if t == "event"
     then (let
-      name = M.withDefault "" (M.andThen J.asString (J.get "event" j))
+      name = j |> J.get "event" |> M.andThen J.asString |> M.withDefault ""
       reason = M.withDefault "" (M.andThen J.asString (J.path (V.fromList #["body", "reason"]) j))
     in if S.isEmpty reason then "event ${name}" else "event ${name} ${reason}")
     else "${M.withDefault "" (M.andThen J.asString (J.get "command" j))} ${if M.andThen J.asBool (J.get "success" j) == Just True then "ok" else "refused"}"

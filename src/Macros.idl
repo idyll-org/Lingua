@@ -49,7 +49,7 @@ lang : List TokenTree -> List TokenTree ! Expand
 lang ts =
   let
     laid = laidOut "lang" ts
-    langs = named (langNames (M.unlaid ts))
+    langs = ts |> M.unlaid |> langNames |> named
   in case Pass.langMacro (fst laid) langs of
     Err (at, why) -> M.failAt (placeOf (snd laid) at) why
     Ok (code, l) ->
@@ -61,7 +61,7 @@ pass : List TokenTree -> List TokenTree ! Expand
 pass ts =
   let
     laid = laidOut "pass" ts
-    langs = named (passNames (M.unlaid ts))
+    langs = ts |> M.unlaid |> passNames |> named
   in case Pass.passMacro (fst laid) langs of
     Err (at, why) -> M.failAt (placeOf (snd laid) at) why
     Ok code -> M.code (trimmed code) :: Nil

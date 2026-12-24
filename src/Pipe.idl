@@ -134,7 +134,7 @@ sepBy p sep = alt (sepBy1 p sep) (pure V.empty)
 @pub
 sepBy1 : {a b : Type} -> Parser a -> Parser b -> Parser (Vector a)
 sepBy1 p sep =
-  bind p (\(x : a) -> map (\(xs : Vector a) -> V.pushFront xs x) (many (skipThen sep p)))
+  bind p (\(x : a) -> p |> skipThen sep |> many |> map (\(xs : Vector a) -> V.pushFront xs x))
 
 -- `p`, said to want `what` where it fails having read nothing.
 @pub

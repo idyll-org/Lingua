@@ -471,7 +471,7 @@ answered mach st req
   | otherwise = refuse st req "`${command}` is not something this debugger does"
   where
     args = M.withDefault (J.jObject V.empty) (J.get "arguments" req)
-    command = M.withDefault "" (M.andThen J.asString (J.get "command" req))
+    command = req |> J.get "command" |> M.andThen J.asString |> M.withDefault ""
 
 launched
    : {m : Type}
@@ -533,7 +533,7 @@ breakpointsSet mach st req args =
 baseName : String -> String
 baseName path =
   let
-    parts = V.fromList (S.split "/" (S.join "/" (S.split "\\" path)))
+    parts = path |> S.split "\\" |> S.join "/" |> S.split "/" |> V.fromList
   in V.getOr path parts (V.len parts - 1)
 
 -- The machine run one slice: on, or stopped and said so.
@@ -563,7 +563,7 @@ waited : TVar (Vector Arrived) -> Vector Arrived ! {Thread, Div}
 waited queue =
   Stm.atomically (\(u : ()) ->
     let {
-      got = Stm.readTVar queue; c = Stm.check (not (V.isEmpty got)); w =
+      got = Stm.readTVar queue; c = got |> V.isEmpty |> not |> Stm.check; w =
         Stm.writeTVar queue V.empty }
     in got)
 

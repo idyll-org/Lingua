@@ -163,7 +163,7 @@ depsOfUnit : String -> String -> String -> Result String (Vector String) ! Runti
 depsOfUnit root dir text =
   Ok (V.map (\(l : String) ->
     Path.join (M.withDefault "." (Path.parent dir)) (S.trim l)) (V.filter (\(l : String) ->
-    not (S.isEmpty (S.trim l))) (V.fromList (S.lines text))))
+    l |> S.trim |> S.isEmpty |> not) (V.fromList (S.lines text))))
 
 filesOfUnit : String -> Vector String ! Runtime
 filesOfUnit dir =
