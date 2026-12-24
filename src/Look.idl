@@ -134,7 +134,7 @@ cellsEmpty =
 
 -- `body`, with cells of its own.
 @pub
-looking : {a : Type} -> (body : (u : ()) -> a ! {State Cells | e}) -> a ! e
+looking : {a : Type} -> (() -> a ! {State Cells | e}) -> a ! e
 looking body = fst (runState cellsEmpty body)
 
 cells : () -> Cells ! State Cells

@@ -159,21 +159,14 @@ record Writing j = {
 -- `St`: `wrote` changes the tables, `seen` reads them. Each write is handed
 -- the tables and nothing else holds them, so a buffer grows where it is.
 effect Writes (j : Type) where
-  wrote : (f : (w : Writing j) -> Writing j) -> ()
-  seen : {a : Type} -> (f : (w : Writing j) -> a) -> a
+  wrote : (Writing j -> Writing j) -> ()
+  seen : {a : Type} -> (Writing j -> a) -> a
 
 -- `body`, writing into `w`: what it answers, and the tables it leaves.
-writingFrom
-   : {j a : Type}
-  -> Writing j
-  -> (body : (u : ()) -> a ! {Writes j | e})
-  -> (a, Writing j) ! e
+writingFrom : {j a : Type} -> Writing j -> (() -> a ! {Writes j | e}) -> (a, Writing j) ! e
 writingFrom w body = writesThreaded body w
 
-writesThreaded
-   : {j a : Type}
-  -> (body : (u : ()) -> a ! {Writes j | e})
-  -> ((st : Writing j) -> (a, Writing j) ! e) ! e
+writesThreaded : {j a : Type} -> (() -> a ! {Writes j | e}) -> (Writing j -> (a, Writing j) ! e) ! e
 writesThreaded body =
   handle body () with
     return x -> \(st : Writing j) -> (x, st)

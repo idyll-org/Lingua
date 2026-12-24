@@ -69,8 +69,8 @@ use Lingua.Data (Datum, Reflect, toDatum, fromDatum)
 -- that runs a query answers both, and notes what was read.
 @pub
 effect Fetch (k : Type) (v : Type) where
-  fetch : (key : k) -> v
-  fetchAll : (keys : Vector k) -> Vector v
+  fetch : k -> v
+  fetchAll : Vector k -> Vector v
 
 -- What asking a database can go wrong with: an input that was never set;
 -- queries that read each other in a circle -- the keys around it, in order;
@@ -118,12 +118,7 @@ kmDelete key (KeyMap m) =
   in KeyMap (HashMap.insert h (V.filter (\(p : (k, x)) ->
     not (fst p == key)) (HashMap.getOr V.empty h m)) m)
 
-kmFold
-   : {k x b : Type}
-  -> (f : (acc : b) -> (key : k) -> (val : x) -> b ! e)
-  -> b
-  -> KeyMap k x
-  -> b ! e
+kmFold : {k x b : Type} -> (b -> k -> x -> b ! e) -> b -> KeyMap k x -> b ! e
 kmFold f z (KeyMap m) =
   HashMap.foldl (\(acc : b) (h : Int) (bucket : Vector (k, x)) ->
     V.foldl (\(a : b) (p : (k, x)) -> f a (fst p) (snd p)) acc bucket) z m

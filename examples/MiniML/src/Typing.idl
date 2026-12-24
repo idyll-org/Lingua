@@ -50,14 +50,11 @@ use TyVar.*
 -- outside `typedIn` sees one.
 @pub
 effect Cells where
-  cellAt : (i : Int) -> TyVar
-  setCell : (p : (Int, TyVar)) -> ()
-  newCell : (v : TyVar) -> Int
+  cellAt : Int -> TyVar
+  setCell : (Int, TyVar) -> ()
+  newCell : TyVar -> Int
 
-celledFrom
-   : {a : Type}
-  -> (body : (u : ()) -> a ! {Cells | e})
-  -> ((cs : Vector TyVar) -> a ! e) ! e
+celledFrom : {a : Type} -> (() -> a ! {Cells | e}) -> (Vector TyVar -> a ! e) ! e
 celledFrom body =
   handle body () with
     return x -> \(cs : Vector TyVar) -> x
@@ -65,7 +62,7 @@ celledFrom body =
     setCell p k -> \(cs : Vector TyVar) -> k () (V.set cs (fst p) (snd p))
     newCell v k -> \(cs : Vector TyVar) -> k (V.len cs) (V.pushBack cs v)
 
-celled : {a : Type} -> (body : (u : ()) -> a ! {Cells | e}) -> a ! e
+celled : {a : Type} -> (() -> a ! {Cells | e}) -> a ! e
 celled body = celledFrom body V.empty
 
 -- The level of a variable a `let` has generalized: deeper than any.

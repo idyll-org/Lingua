@@ -19,9 +19,9 @@ use Lingua.Buf (Buf)
 
 @pub
 effect Table (v : Type) where
-  enter : (x : v) -> Int
-  entry : (i : Int) -> Maybe v
-  revise : (p : (Int, v)) -> ()
+  enter : v -> Int
+  entry : Int -> Maybe v
+  revise : (Int, v) -> ()
 
 -- What entry `id` holds, rewritten by `f` -- as more is learned about it.
 -- Nothing, for an id the table has no entry for.
@@ -42,7 +42,7 @@ done : {v a : Type} -> (a, Buf v) -> (a, Vector v)
 done (x, t) = (x, V.fromArray (B.freeze t))
 
 -- `act`, its entries written into the buffer it is given.
-filling : {v a : Type} -> (body : () -> a ! {Table v | e}) -> ((t : Buf v) -> (a, Buf v) ! e) ! e
+filling : {v a : Type} -> (() -> a ! {Table v | e}) -> (Buf v -> (a, Buf v) ! e) ! e
 filling body =
   handle body () with
     return x -> \(t : Buf v) -> (x, t)

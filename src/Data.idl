@@ -24,8 +24,8 @@ data Datum
 -- A type whose values can be written as a `Datum` and read back.
 @pub
 trait Reflect (a : Type) where
-  toDatum : (x : a) -> Datum
-  fromDatum : (d : Datum) -> Result String a
+  toDatum : a -> Datum
+  fromDatum : Datum -> Result String a
 
 instance Reflect Int where
   toDatum n = Datum.Int n
