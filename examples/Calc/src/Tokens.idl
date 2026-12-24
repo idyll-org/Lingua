@@ -43,7 +43,6 @@ scytheTokenS0 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let
       k = stringByteAt c b
     in if k == 1 or k == 2
       then scytheTokenS1 c l input n (i + 1) here
@@ -123,7 +122,8 @@ scytheTokenS8 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let k = stringByteAt c b in if k == 9 then scytheTokenS14 c l input n (i + 1) here else here
+      k = stringByteAt c b
+    in if k == 9 then scytheTokenS14 c l input n (i + 1) here else here
 
 @terminating
 scytheTokenS9 : String -> String -> String -> Int -> Int -> Int -> Int
@@ -170,7 +170,6 @@ scytheTokenS13 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let
       k = stringByteAt c b
     in if k == 10 or k == 13 or k == 15 or k == 16
       then scytheTokenS12 c l input n (i + 1) here
@@ -198,7 +197,6 @@ scytheTokenS15 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let
       k = stringByteAt c b
     in if k == 10 or k == 13 or k == 14 or k == 15
       then scytheTokenS12 c l input n (i + 1) here
@@ -213,7 +211,6 @@ scytheTokenS16 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let
       k = stringByteAt c b
     in if k == 10 or k == 13 or k == 14 or k == 15 or k == 16
       then scytheTokenS12 c l input n (i + 1) here

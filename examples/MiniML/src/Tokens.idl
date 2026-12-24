@@ -55,7 +55,6 @@ scytheTokenS0 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let
       k = stringByteAt c b
     in if k == 1 or k == 2
       then scytheTokenS1 c l input n (i + 1) here
@@ -137,7 +136,6 @@ scytheTokenS6 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let
       k = stringByteAt c b
     in if k == 7
       then scytheTokenS19 c l input n (i + 1) here
@@ -170,7 +168,8 @@ scytheTokenS9 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let k = stringByteAt c b in if k == 11 then scytheTokenS21 c l input n (i + 1) here else here
+      k = stringByteAt c b
+    in if k == 11 then scytheTokenS21 c l input n (i + 1) here else here
 
 @terminating
 scytheTokenS10 : String -> String -> String -> Int -> Int -> Int -> Int
@@ -181,7 +180,8 @@ scytheTokenS10 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let k = stringByteAt c b in if k == 11 then scytheTokenS22 c l input n (i + 1) here else here
+      k = stringByteAt c b
+    in if k == 11 then scytheTokenS22 c l input n (i + 1) here else here
 
 @terminating
 scytheTokenS11 : String -> String -> String -> Int -> Int -> Int -> Int
@@ -192,7 +192,8 @@ scytheTokenS11 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let k = stringByteAt c b in if k == 11 then scytheTokenS23 c l input n (i + 1) here else here
+      k = stringByteAt c b
+    in if k == 11 then scytheTokenS23 c l input n (i + 1) here else here
 
 @terminating
 scytheTokenS12 : String -> String -> String -> Int -> Int -> Int -> Int
@@ -216,7 +217,6 @@ scytheTokenS13 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let
       k = stringByteAt c b
     in if k == 9 or k == 13 or k == 14 or k == 15 or k == 16 or k == 17 or k == 18 or k == 19 or k == 21 or k == 22 or k == 23 or k == 24 or k == 25
       then scytheTokenS12 c l input n (i + 1) here
@@ -231,7 +231,6 @@ scytheTokenS14 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let
       k = stringByteAt c b
     in if k == 9 or k == 13 or k == 15 or k == 16 or k == 17 or k == 18 or k == 19 or k == 20 or k == 21 or k == 22 or k == 23 or k == 24
       then scytheTokenS12 c l input n (i + 1) here
@@ -248,7 +247,6 @@ scytheTokenS15 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let
       k = stringByteAt c b
     in if k == 9 or k == 13 or k == 14 or k == 15 or k == 16 or k == 18 or k == 19 or k == 20 or k == 22 or k == 23 or k == 24 or k == 25
       then scytheTokenS12 c l input n (i + 1) here
@@ -265,7 +263,6 @@ scytheTokenS16 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let
       k = stringByteAt c b
     in if k == 9 or k == 13 or k == 14 or k == 15 or k == 17 or k == 18 or k == 19 or k == 20 or k == 21 or k == 22 or k == 23 or k == 24 or k == 25
       then scytheTokenS12 c l input n (i + 1) here
@@ -280,7 +277,6 @@ scytheTokenS17 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let
       k = stringByteAt c b
     in if k == 9 or k == 13 or k == 14 or k == 15 or k == 17 or k == 18 or k == 19 or k == 20 or k == 21 or k == 22 or k == 23 or k == 24 or k == 25
       then scytheTokenS12 c l input n (i + 1) here
@@ -295,7 +291,6 @@ scytheTokenS18 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let
       k = stringByteAt c b
     in if k == 9 or k == 13 or k == 14 or k == 15 or k == 16 or k == 17 or k == 19 or k == 20 or k == 21 or k == 23 or k == 24 or k == 25
       then scytheTokenS12 c l input n (i + 1) here
@@ -345,7 +340,6 @@ scytheTokenS24 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let
       k = stringByteAt c b
     in if k == 9 or k == 13 or k == 14 or k == 15 or k == 16 or k == 17 or k == 18 or k == 19 or k == 20 or k == 21 or k == 22 or k == 24 or k == 25
       then scytheTokenS12 c l input n (i + 1) here
@@ -360,7 +354,6 @@ scytheTokenS25 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let
       k = stringByteAt c b
     in if k == 9 or k == 13 or k == 14 or k == 15 or k == 16 or k == 17 or k == 18 or k == 19 or k == 21 or k == 22 or k == 23 or k == 24 or k == 25
       then scytheTokenS12 c l input n (i + 1) here
@@ -375,7 +368,6 @@ scytheTokenS26 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let
       k = stringByteAt c b
     in if k == 9 or k == 13 or k == 14 or k == 15 or k == 16 or k == 17 or k == 18 or k == 19 or k == 20 or k == 22 or k == 23 or k == 24 or k == 25
       then scytheTokenS12 c l input n (i + 1) here
@@ -390,7 +382,6 @@ scytheTokenS27 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let
       k = stringByteAt c b
     in if k == 9 or k == 13 or k == 14 or k == 15 or k == 16 or k == 17 or k == 18 or k == 19 or k == 20 or k == 21 or k == 22 or k == 23 or k == 24 or k == 25
       then scytheTokenS12 c l input n (i + 1) here
@@ -405,7 +396,6 @@ scytheTokenS28 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let
       k = stringByteAt c b
     in if k == 9 or k == 13 or k == 14 or k == 15 or k == 16 or k == 17 or k == 18 or k == 19 or k == 20 or k == 21 or k == 22 or k == 23 or k == 24 or k == 25
       then scytheTokenS12 c l input n (i + 1) here
@@ -420,7 +410,6 @@ scytheTokenS29 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let
       k = stringByteAt c b
     in if k == 9 or k == 13 or k == 14 or k == 15 or k == 16 or k == 17 or k == 18 or k == 19 or k == 20 or k == 21 or k == 22 or k == 23 or k == 25
       then scytheTokenS12 c l input n (i + 1) here
@@ -435,7 +424,6 @@ scytheTokenS30 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let
       k = stringByteAt c b
     in if k == 9 or k == 13 or k == 14 or k == 16 or k == 17 or k == 18 or k == 19 or k == 20 or k == 21 or k == 22 or k == 23 or k == 24 or k == 25
       then scytheTokenS12 c l input n (i + 1) here
@@ -450,7 +438,6 @@ scytheTokenS31 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let
       k = stringByteAt c b
     in if k == 9 or k == 13 or k == 14 or k == 15 or k == 17 or k == 18 or k == 19 or k == 20 or k == 21 or k == 22 or k == 23 or k == 24 or k == 25
       then scytheTokenS12 c l input n (i + 1) here
@@ -465,7 +452,6 @@ scytheTokenS32 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let
       k = stringByteAt c b
     in if k == 9 or k == 13 or k == 14 or k == 15 or k == 16 or k == 17 or k == 18 or k == 19 or k == 20 or k == 21 or k == 22 or k == 23 or k == 24
       then scytheTokenS12 c l input n (i + 1) here
@@ -480,7 +466,6 @@ scytheTokenS33 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let
       k = stringByteAt c b
     in if k == 9 or k == 13 or k == 14 or k == 15 or k == 17 or k == 18 or k == 19 or k == 20 or k == 21 or k == 22 or k == 23 or k == 24 or k == 25
       then scytheTokenS12 c l input n (i + 1) here
@@ -495,7 +480,6 @@ scytheTokenS34 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let
       k = stringByteAt c b
     in if k == 9 or k == 13 or k == 14 or k == 15 or k == 16 or k == 17 or k == 18 or k == 19 or k == 20 or k == 21 or k == 22 or k == 24 or k == 25
       then scytheTokenS12 c l input n (i + 1) here
@@ -510,7 +494,6 @@ scytheTokenS35 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let
       k = stringByteAt c b
     in if k == 9 or k == 13 or k == 14 or k == 15 or k == 16 or k == 17 or k == 18 or k == 19 or k == 20 or k == 21 or k == 22 or k == 23 or k == 24 or k == 25
       then scytheTokenS12 c l input n (i + 1) here
@@ -525,7 +508,6 @@ scytheTokenS36 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let
       k = stringByteAt c b
     in if k == 9 or k == 13 or k == 14 or k == 15 or k == 16 or k == 17 or k == 18 or k == 19 or k == 20 or k == 21 or k == 22 or k == 23 or k == 24 or k == 25
       then scytheTokenS12 c l input n (i + 1) here
@@ -540,7 +522,6 @@ scytheTokenS37 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let
       k = stringByteAt c b
     in if k == 9 or k == 13 or k == 14 or k == 15 or k == 16 or k == 17 or k == 18 or k == 19 or k == 20 or k == 21 or k == 22 or k == 23 or k == 24 or k == 25
       then scytheTokenS12 c l input n (i + 1) here
@@ -555,7 +536,6 @@ scytheTokenS38 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let
       k = stringByteAt c b
     in if k == 9 or k == 13 or k == 14 or k == 15 or k == 16 or k == 17 or k == 18 or k == 19 or k == 20 or k == 22 or k == 23 or k == 24 or k == 25
       then scytheTokenS12 c l input n (i + 1) here
@@ -570,7 +550,6 @@ scytheTokenS39 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let
       k = stringByteAt c b
     in if k == 9 or k == 13 or k == 14 or k == 15 or k == 17 or k == 18 or k == 19 or k == 20 or k == 21 or k == 22 or k == 23 or k == 24 or k == 25
       then scytheTokenS12 c l input n (i + 1) here
@@ -585,7 +564,6 @@ scytheTokenS40 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let
       k = stringByteAt c b
     in if k == 9 or k == 13 or k == 14 or k == 15 or k == 16 or k == 17 or k == 18 or k == 19 or k == 20 or k == 21 or k == 22 or k == 23 or k == 24 or k == 25
       then scytheTokenS12 c l input n (i + 1) here
@@ -600,7 +578,6 @@ scytheTokenS41 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let
       k = stringByteAt c b
     in if k == 9 or k == 13 or k == 14 or k == 15 or k == 17 or k == 18 or k == 19 or k == 20 or k == 21 or k == 22 or k == 23 or k == 24 or k == 25
       then scytheTokenS12 c l input n (i + 1) here
@@ -615,7 +592,6 @@ scytheTokenS42 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let
       k = stringByteAt c b
     in if k == 9 or k == 13 or k == 14 or k == 15 or k == 16 or k == 17 or k == 18 or k == 19 or k == 20 or k == 21 or k == 22 or k == 23 or k == 24 or k == 25
       then scytheTokenS12 c l input n (i + 1) here
@@ -630,7 +606,6 @@ scytheTokenS43 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let
       k = stringByteAt c b
     in if k == 9 or k == 13 or k == 14 or k == 15 or k == 16 or k == 17 or k == 18 or k == 19 or k == 20 or k == 21 or k == 22 or k == 23 or k == 24 or k == 25
       then scytheTokenS12 c l input n (i + 1) here
@@ -645,7 +620,6 @@ scytheTokenS44 c l input n i best =
     then here
     else let
       b = stringByteAt input i
-    in let
       k = stringByteAt c b
     in if k == 9 or k == 13 or k == 14 or k == 15 or k == 16 or k == 17 or k == 18 or k == 19 or k == 20 or k == 21 or k == 22 or k == 23 or k == 24 or k == 25
       then scytheTokenS12 c l input n (i + 1) here
