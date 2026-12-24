@@ -148,7 +148,10 @@ preGo ps qs i =
             (True, True) -> cmpInt (M.withDefault 0 (S.toInt x)) (M.withDefault 0 (S.toInt y))
             (True, False) -> 0 - 1
             (False, True) -> 1
-            (False, False) -> if S.lessThan x y then 0 - 1 else if S.greaterThan x y then 1 else 0
+            (False, False)
+              | S.lessThan x y -> 0 - 1
+              | S.greaterThan x y -> 1
+              | otherwise -> 0
       in if o != 0 then o else preGo ps qs (i + 1)
 
 -- What a dependency will take: a release, and anything after it that does

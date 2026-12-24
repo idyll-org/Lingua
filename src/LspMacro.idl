@@ -138,12 +138,12 @@ lspProblems fs =
   case V.find (\(f : LspFeature) -> not (hasName (featureName f) features)) fs of
     Just f ->
       Just (featureAt f, "a server has no feature `${featureName f}`: the features are ${S.join ", " (V.toList (V.map (\(x : String) -> "`${x}`") features))}")
-    Nothing ->
-      if not (has fs "text")
-        then Just (Lingua.Decl.Loc.Nowhere, "a server needs `text`: how the editor's text is given to the compiler")
-        else if has fs "resolved" and not (has fs "tree")
-          then Just (Lingua.Decl.Loc.Nowhere, "`resolved` says what the tree's tokens are: a server that has it needs `tree`")
-          else Nothing
+    Nothing
+      | not (has fs "text") ->
+        Just (Lingua.Decl.Loc.Nowhere, "a server needs `text`: how the editor's text is given to the compiler")
+      | has fs "resolved" and not (has fs "tree") ->
+        Just (Lingua.Decl.Loc.Nowhere, "`resolved` says what the tree's tokens are: a server that has it needs `tree`")
+      | otherwise -> Nothing
 
 -- What the server of database `db` is recorded under, for `repl!` to find.
 @pub

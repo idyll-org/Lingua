@@ -191,14 +191,14 @@ replProblems fs =
             M.isJust (writtenWrong (featureName f) (featureValue f))) fs of
             Just f ->
               Just (featureAt f, M.withDefault "" (writtenWrong (featureName f) (featureValue f)))
-            Nothing ->
-              if not (has fs "text")
-                then Just (Lingua.Decl.Loc.Nowhere, "a prompt needs `text`: how what is typed is given to the compiler")
-                else if not (has fs "eval" or has fs "answer" or has fs "speak")
-                  then Just (Lingua.Decl.Loc.Nowhere, "a prompt needs `eval`, what entering it prints -- or `answer`, the same a part at a time, to standard output and standard error, or `speak`, each part as it comes")
-                  else if V.len (V.filter (has fs) (V.fromList #["eval", "answer", "speak"])) > 1
-                    then Just (Lingua.Decl.Loc.Nowhere, "a prompt has one of `eval`, `answer` and `speak`: they say the same")
-                    else Nothing
+            Nothing
+              | not (has fs "text") ->
+                Just (Lingua.Decl.Loc.Nowhere, "a prompt needs `text`: how what is typed is given to the compiler")
+              | not (has fs "eval" or has fs "answer" or has fs "speak") ->
+                Just (Lingua.Decl.Loc.Nowhere, "a prompt needs `eval`, what entering it prints -- or `answer`, the same a part at a time, to standard output and standard error, or `speak`, each part as it comes")
+              | V.len (V.filter (has fs) (V.fromList #["eval", "answer", "speak"])) > 1 ->
+                Just (Lingua.Decl.Loc.Nowhere, "a prompt has one of `eval`, `answer` and `speak`: they say the same")
+              | otherwise -> Nothing
 
 -- --- the macro ---------------------------------------------------------------
 

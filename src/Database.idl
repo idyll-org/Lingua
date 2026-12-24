@@ -160,12 +160,12 @@ problems decls =
 problemAt : Vector String -> Vector Decl -> Int -> Vector (Int, String)
 problemAt names decls i =
   case V.get decls i of
-    Just (Decl input kept n at _ _ _ _) ->
-      if V.any (\(m : String) -> m == n) (V.take names i)
-        then V.singleton (startOf at, "`${n}` is declared twice")
-        else if input and kept
-          then V.singleton (startOf at, "`${n}` is an input: it is set every run, so there is nothing of it to keep")
-          else V.empty
+    Just (Decl input kept n at _ _ _ _)
+      | V.any (\(m : String) -> m == n) (V.take names i) ->
+        V.singleton (startOf at, "`${n}` is declared twice")
+      | input and kept ->
+        V.singleton (startOf at, "`${n}` is an input: it is set every run, so there is nothing of it to keep")
+      | otherwise -> V.empty
     Nothing -> V.empty
 
 declName : Decl -> String

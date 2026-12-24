@@ -625,16 +625,15 @@ columnTy (Ty.Sort _) = Nothing
 pushField : Lang -> Ty -> Int -> (String, Vector String) -> (String, Vector String)
 pushField l t i (code, cur) =
   case t of
-    Ty.Prim n ->
-      if n == "Int"
-        then (code ++ "      lingua_v${i} = lingua_f${i}\n", cur)
-        else if n == "Bool"
-          then (code ++ "      lingua_v${i} = if lingua_f${i} then 1 else 0\n", cur)
-          else let
-            k = columnOf l n
-            was = V.getOr "" cur k
-            now = "lingua_c${k}_${i}"
-          in (code ++ "      lingua_v${i} = LinguaBuf.len ${was}\n      ${now} = LinguaBuf.push ${was} lingua_f${i}\n", V.set cur k now)
+    Ty.Prim n
+      | n == "Int" -> (code ++ "      lingua_v${i} = lingua_f${i}\n", cur)
+      | n == "Bool" -> (code ++ "      lingua_v${i} = if lingua_f${i} then 1 else 0\n", cur)
+      | otherwise ->
+        let
+          k = columnOf l n
+          was = V.getOr "" cur k
+          now = "lingua_c${k}_${i}"
+        in (code ++ "      lingua_v${i} = LinguaBuf.len ${was}\n      ${now} = LinguaBuf.push ${was} lingua_f${i}\n", V.set cur k now)
     Ty.Sort _ -> (code ++ "      lingua_v${i} = lingua_f${i}\n", cur)
     _ ->
       case columnTy t of
@@ -1015,12 +1014,12 @@ headed text langs h cases =
                 Nothing ->
                   case findLang langs toN of
                     Nothing -> Err (fst toR, "no language is called `${toN}`")
-                    Just to ->
-                      if isTreeLang from
-                        then (if isTreeLang to then treeToTree tp to else treeToTables tp to)
-                        else if V.isEmpty starts
-                          then tablePass text pubS name fxs (ctxOf text ctx) from to cases
-                          else Err (fromAt, "a pass of tables from a sort is not written yet")
+                    Just to
+                      | isTreeLang from ->
+                        if isTreeLang to then treeToTree tp to else treeToTables tp to
+                      | V.isEmpty starts ->
+                        tablePass text pubS name fxs (ctxOf text ctx) from to cases
+                      | otherwise -> Err (fromAt, "a pass of tables from a sort is not written yet")
 
 -- The context's name and type, as written.
 ctxOf : String -> Maybe (String, (Int, Int)) -> Maybe CtxDecl
@@ -1038,13 +1037,12 @@ unknownCase from cases =
       Just e -> Just e
       Nothing ->
         case c of
-          Case p at _ _ _ ->
-            if S.startsWith "?" p
-              then Nothing
-              else if V.any (\(srt : Sort) ->
-                V.any (\(q : Prod) -> isFor srt q c) (sortProds srt)) (langSorts from)
-                then Nothing
-                else Just (at, "`${langName from}` has no production `${p}`")) Nothing cases
+          Case p at _ _ _
+            | S.startsWith "?" p -> Nothing
+            | V.any (\(srt : Sort) ->
+              V.any (\(q : Prod) -> isFor srt q c) (sortProds srt)) (langSorts from) ->
+              Nothing
+            | otherwise -> Just (at, "`${langName from}` has no production `${p}`")) Nothing cases
 
 -- --- a pass between tables ---------------------------------------------------
 --
@@ -1150,16 +1148,15 @@ prodIdIn l s p =
 bindField : String -> Maybe CtxDecl -> Prod -> (String, Int) -> (Field -> String) -> String
 bindField pass ctx p (n, how) read =
   case V.find (\(fd : Field) -> fieldName fd == n) (prodFields p) of
-    Just fd ->
-      if how == 1
-        then "        ${n} = ${read fd}\n"
-        else if how == 2
-          then (case ctx of
-            Just (CtxDecl cn ct) ->
-              "        ${n} = \\(lingua_c : ${ct}) -> ${translate pass "lingua_c " (fieldTy fd) (read fd)}\n"
-            Nothing ->
-              "        ${n} = \\(lingua_u : ()) -> ${translate pass "" (fieldTy fd) (read fd)}\n")
-          else "        ${n} = ${translate pass (ctxArg ctx) (fieldTy fd) (read fd)}\n"
+    Just fd
+      | how == 1 -> "        ${n} = ${read fd}\n"
+      | how == 2 ->
+        case ctx of
+          Just (CtxDecl cn ct) ->
+            "        ${n} = \\(lingua_c : ${ct}) -> ${translate pass "lingua_c " (fieldTy fd) (read fd)}\n"
+          Nothing ->
+            "        ${n} = \\(lingua_u : ()) -> ${translate pass "" (fieldTy fd) (read fd)}\n"
+      | otherwise -> "        ${n} = ${translate pass (ctxArg ctx) (fieldTy fd) (read fd)}\n"
     Nothing -> "        ${n} = ()\n"
 
 -- A field's value in the target: a node translated by its sort's function.

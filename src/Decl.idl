@@ -185,12 +185,10 @@ readGroup s i b acc =
     d = if b == 40 then Paren else if b == 91 then Bracket else Brace
   in case readRun s (i + 1) V.empty of
     Err e -> Err e
-    Ok (inner, j, closer) ->
-      if closer == want
-        then readRun s j (V.pushBack acc (Group d inner (At i j)))
-        else if closer < 0
-          then Err (i, "`${S.slice s i (i + 1)}` is never closed")
-          else Err (j - 1, "`${S.slice s (j - 1) j}` closes `${S.slice s i (i + 1)}`")
+    Ok (inner, j, closer)
+      | closer == want -> readRun s j (V.pushBack acc (Group d inner (At i j)))
+      | closer < 0 -> Err (i, "`${S.slice s i (i + 1)}` is never closed")
+      | otherwise -> Err (j - 1, "`${S.slice s (j - 1) j}` closes `${S.slice s i (i + 1)}`")
 
 @terminating
 lineEnd : String -> Int -> Int

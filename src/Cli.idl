@@ -334,40 +334,41 @@ asking s args line from before =
       case none of
         Just c -> runCommand s args line before c from
         Nothing -> Asked.Help (usage s)
-    Just first ->
-      if hasText first (V.fromList #["help", "--help", "-h"])
-        then (case V.get args (from + 1) of
+    Just first
+      | hasText first (V.fromList #["help", "--help", "-h"]) ->
+        case V.get args (from + 1) of
           Just name ->
             case findCommand s name of
               Just c -> Asked.Help (commandUsage s c)
               Nothing -> Asked.Help (usage s)
-          Nothing -> Asked.Help (usage s))
-        else if not (S.isEmpty (versionOf s)) and (first == "--version" or first == "-V")
-          then Asked.Help (program s ++ " " ++ versionOf s ++ "\n")
-          else if first == "completions"
-            then (case V.get args (from + 1) of
-              Just shell ->
-                if shell == "bash"
-                  then Asked.Complete (bashCompletion s)
-                  else Asked.Wrong
-                    (withNote "`bash` is the shell there are completions for" (errorAt (argAt s args (from + 1)) ("there are no completions for `" ++ shell ++ "`")))
-                    line
-              Nothing ->
-                Asked.Wrong
-                  (withNote ("`" ++ program s ++ " completions bash`") (errorAt (argAt s args from) "`completions` needs a shell"))
-                  line)
-            else case findCommand s first of
+          Nothing -> Asked.Help (usage s)
+      | not (S.isEmpty (versionOf s)) and (first == "--version" or first == "-V") ->
+        Asked.Help (program s ++ " " ++ versionOf s ++ "\n")
+      | first == "completions" ->
+        case V.get args (from + 1) of
+          Just shell ->
+            if shell == "bash"
+              then Asked.Complete (bashCompletion s)
+              else Asked.Wrong
+                (withNote "`bash` is the shell there are completions for" (errorAt (argAt s args (from + 1)) ("there are no completions for `" ++ shell ++ "`")))
+                line
+          Nothing ->
+            Asked.Wrong
+              (withNote ("`" ++ program s ++ " completions bash`") (errorAt (argAt s args from) "`completions` needs a shell"))
+              line
+      | otherwise ->
+        case findCommand s first of
+          Just c ->
+            if V.any (\(a : String) -> a == "--help" or a == "-h") (V.drop args (from + 1))
+              then Asked.Help (commandUsage s c)
+              else runCommand s args line before c (from + 1)
+          Nothing ->
+            case none of
               Just c ->
-                if V.any (\(a : String) -> a == "--help" or a == "-h") (V.drop args (from + 1))
-                  then Asked.Help (commandUsage s c)
-                  else runCommand s args line before c (from + 1)
-              Nothing ->
-                case none of
-                  Just c ->
-                    if S.startsWith "-" first
-                      then runCommand s args line before c from
-                      else noCommand s first (argAt s args from) line
-                  Nothing -> noCommand s first (argAt s args from) line
+                if S.startsWith "-" first
+                  then runCommand s args line before c from
+                  else noCommand s first (argAt s args from) line
+              Nothing -> noCommand s first (argAt s args from) line
 
 noCommand : Spec -> String -> Meta -> String -> Asked
 noCommand s first place line =

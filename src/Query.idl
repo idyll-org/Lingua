@@ -777,12 +777,11 @@ search : HashMap Int (Vector Int) -> Vector Int -> Vector Int -> Int -> Bool
 search waits frontier seen to =
   case V.get frontier 0 of
     Nothing -> False
-    Just c ->
-      if c == to
-        then True
-        else if V.elem c seen
-          then search waits (V.drop frontier 1) seen to
-          else search waits (V.append (V.drop frontier 1) (HashMap.getOr V.empty c waits)) (V.pushBack seen c) to
+    Just c
+      | c == to -> True
+      | V.elem c seen -> search waits (V.drop frontier 1) seen to
+      | otherwise ->
+        search waits (V.append (V.drop frontier 1) (HashMap.getOr V.empty c waits)) (V.pushBack seen c) to
 
 -- Run `key`'s query, noting what it reads. It has changed only if it answers
 -- something other than it did before, `old`. A read that fails ends the
