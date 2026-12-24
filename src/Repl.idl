@@ -1367,7 +1367,10 @@ commanded p again text =
                   else if name == "theme" and hasName "theme" own
                     then case command text (getRef p.pOn) (commandNamesWith p.pCommands own) of
                       (said, now) ->
-                        let u = setRef p.pOn now in let w = say said in entering p again
+                        let
+                          u = setRef p.pOn now
+                          w = say said
+                        in entering p again
                     else -- No command of the prompt's: the language's to answer, if it
                     -- said it would.
                     case p.pManner.unknown of
