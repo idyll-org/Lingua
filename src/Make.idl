@@ -946,16 +946,14 @@ outDir root sub dir = Path.joinAll #[home (Path.normalize root) sub, "units", ou
 
 @pub
 outName : String -> String -> String
-outName root dir =
-  let
+outName root dir
+  | name == d = hashedName (Path.fileName d) d
+  | V.any (\(p : String) -> S.contains "_" p) parts = hashedName (joinWith "_" parts) name
+  | otherwise = joinWith "_" parts
+  where
     d = Path.normalize dir
     name = relative root d
     parts = vec (Path.components name)
-  in if name == d
-    then hashedName (Path.fileName d) d
-    else if V.any (\(p : String) -> S.contains "_" p) parts
-      then hashedName (joinWith "_" parts) name
-      else joinWith "_" parts
 
 hashedName : String -> String -> String
 hashedName name whole = let h = hash whole in name ++ "-" ++ showI (if h < 0 then 0 - h else h)
@@ -963,12 +961,12 @@ hashedName name whole = let h = hash whole in name ++ "-" ++ showI (if h < 0 the
 -- A unit's name: its path from the directory the root unit is in -- `lib`
 -- and `app`, side by side -- or the whole of it, for one elsewhere.
 relative : String -> String -> String
-relative root dir =
-  let
+relative root dir
+  | base == "." or base == "" = dir
+  | S.startsWith (base ++ "/") dir = S.drop dir (S.byteLength base + 1)
+  | otherwise = dir
+  where
     base = M.withDefault "." (Path.parent (Path.normalize root))
-  in if base == "." or base == ""
-    then dir
-    else if S.startsWith (base ++ "/") dir then S.drop dir (S.byteLength base + 1) else dir
 
 -- What is to be done about a unit: nothing can be, since something it
 -- depends on failed; nothing need be, since what it would be compiled from

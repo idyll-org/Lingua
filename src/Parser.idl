@@ -72,14 +72,13 @@ eventCount (Events _ ops _ _ _) = arrayLen ops
 -- Event `i`, as an `Event`.
 @pub
 eventAt : {k : Type} -> Events k -> Int -> Event k
-eventAt (Events d ops ks args msgs) i =
-  let
+eventAt (Events d ops ks args msgs) i
+  | op == opOpen = Open (arrayGetOr d ks i)
+  | op == opClose = Close
+  | op == opAdvance = Advance
+  | otherwise = Error (arrayGetOr "" msgs (ai args i))
+  where
     op = ai ops i
-  in if op == opOpen
-    then Open (arrayGetOr d ks i)
-    else if op == opClose
-      then Close
-      else if op == opAdvance then Advance else Error (arrayGetOr "" msgs (ai args i))
 
 -- Whether event `i` opens a node, closes one, takes a token or says what is
 -- wrong -- without making an `Event` to ask.

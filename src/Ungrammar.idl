@@ -82,24 +82,19 @@ isPunctByte b = b == 61 or b == 124 or b == 42 or b == 63 or b == 40 or b == 41 
 -- The grammar's tokens, or the byte where one could not be read.
 @terminating
 lexAll : String -> Int -> Vector Piece -> Result (Int, String) (Vector Piece)
-lexAll s i acc =
-  let
+lexAll s i acc
+  | b < 0 = Ok acc
+  | isSpace b = lexAll s (i + 1) acc
+  | b == 47 and byteAt s (i + 1) == 47 = lexAll s (lineEnd s i) acc
+  | isNameByte b = let j = nameEnd s i in lexAll s j (V.pushBack acc (Piece.Name (S.slice s i j) i))
+  | b == 39 =
+    case quotedEnd s (i + 1) "" of
+      Ok (text, j) -> lexAll s j (V.pushBack acc (Piece.Tok text i))
+      Err e -> Err e
+  | isPunctByte b = lexAll s (i + 1) (V.pushBack acc (Piece.Punct (S.slice s i (i + 1)) i))
+  | otherwise = Err (i, "`${S.slice s i (i + 1)}` is not ungrammar")
+  where
     b = byteAt s i
-  in if b < 0
-    then Ok acc
-    else if isSpace b
-      then lexAll s (i + 1) acc
-      else if b == 47 and byteAt s (i + 1) == 47
-        then lexAll s (lineEnd s i) acc
-        else if isNameByte b
-          then (let j = nameEnd s i in lexAll s j (V.pushBack acc (Piece.Name (S.slice s i j) i)))
-          else if b == 39
-            then (case quotedEnd s (i + 1) "" of
-              Ok (text, j) -> lexAll s j (V.pushBack acc (Piece.Tok text i))
-              Err e -> Err e)
-            else if isPunctByte b
-              then lexAll s (i + 1) (V.pushBack acc (Piece.Punct (S.slice s i (i + 1)) i))
-              else Err (i, "`${S.slice s i (i + 1)}` is not ungrammar")
 
 @terminating
 lineEnd : String -> Int -> Int
@@ -116,16 +111,13 @@ nameEnd s i
 -- The text of a quoted token from just past its `'`, and the byte after it.
 @terminating
 quotedEnd : String -> Int -> String -> Result (Int, String) (String, Int)
-quotedEnd s i acc =
-  let
+quotedEnd s i acc
+  | b < 0 = Err (i, "a token with no closing `'`")
+  | b == 39 = Ok (acc, i + 1)
+  | b == 92 = quotedEnd s (i + 2) (acc ++ S.slice s (i + 1) (i + 2))
+  | otherwise = quotedEnd s (i + 1) (acc ++ S.slice s i (i + 1))
+  where
     b = byteAt s i
-  in if b < 0
-    then Err (i, "a token with no closing `'`")
-    else if b == 39
-      then Ok (acc, i + 1)
-      else if b == 92
-        then quotedEnd s (i + 2) (acc ++ S.slice s (i + 1) (i + 2))
-        else quotedEnd s (i + 1) (acc ++ S.slice s i (i + 1))
 
 -- --- tokens, in braces -------------------------------------------------------
 

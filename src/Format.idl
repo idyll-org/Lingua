@@ -1302,12 +1302,12 @@ asClosed a = case a of Assembling.Assembling d p l c -> c
 -- written thing is there only if it is a break -- a softer parting at the end
 -- of a group writes nothing.
 sepOf : Int -> Int -> Int -> Doc ()
-sepOf pending closed opens =
-  let
+sepOf pending closed opens
+  | pending >= 0 = besides pending beside
+  | closed >= 0 or opens >= 0 = PP.nil
+  | otherwise = PP.space
+  where
     beside = max opens (if closed >= breaking then closed else 0 - 1)
-  in if pending >= 0
-    then besides pending beside
-    else if closed >= 0 or opens >= 0 then PP.nil else PP.space
 
 itemAt : Item -> Int
 itemAt i =

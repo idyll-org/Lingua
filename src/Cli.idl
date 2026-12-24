@@ -801,19 +801,18 @@ commandRow c =
 
 -- What the program does with no command, in its help.
 noneSaid : Spec -> String
-noneSaid s =
-  let
+noneSaid s
+  | S.isEmpty (givenNoneOf s) = ""
+  | unnamedOf s =
+    case V.find (\(c : Command) -> commandName c == givenNoneOf s) (commandsOf s) of
+      Just c ->
+        "\nWith no command: " ++ commandAbout c ++ "\n" ++ (if V.isEmpty (flagsOf c)
+          then ""
+          else table (flagRows (flagsOf c)))
+      Nothing -> ""
+  | otherwise = "\nWith no command, `" ++ p ++ "` is `" ++ p ++ " " ++ givenNoneOf s ++ "`.\n"
+  where
     p = program s
-  in if S.isEmpty (givenNoneOf s)
-    then ""
-    else if unnamedOf s
-      then (case V.find (\(c : Command) -> commandName c == givenNoneOf s) (commandsOf s) of
-        Just c ->
-          "\nWith no command: " ++ commandAbout c ++ "\n" ++ (if V.isEmpty (flagsOf c)
-            then ""
-            else table (flagRows (flagsOf c)))
-        Nothing -> "")
-      else "\nWith no command, `" ++ p ++ "` is `" ++ p ++ " " ++ givenNoneOf s ++ "`.\n"
 
 -- What the program takes.
 @pub

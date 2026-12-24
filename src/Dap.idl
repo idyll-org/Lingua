@@ -383,106 +383,95 @@ modeOf command
 
 -- A request answered, and the state after it.
 answered : {m : Type} -> {e : Effect} -> Machine m e -> Adapter m -> Json -> Adapter m ! {Wire | e}
-answered mach st req =
-  let
+answered mach st req
+  | M.andThen J.asString (J.get "type" req) != Just "request" = st
+  | command == "initialize" =
+    respond { st | adLines = flagAt args #["linesStartAt1"] True, adColumns = flagAt args #[
+      "columnsStartAt1"
+    ] True } req (J.jObject (V.fromList #[
+      ("supportsConfigurationDoneRequest", J.jBool True),
+      ("supportsEvaluateForHovers", J.jBool True),
+      ("supportsTerminateRequest", J.jBool True)
+    ]))
+  | command == "launch" = launched mach st req args
+  | command == "setBreakpoints" = breakpointsSet mach st req args
+  | command == "setExceptionBreakpoints" = respond st req (J.jObject V.empty)
+  | command == "configurationDone" =
+    let
+      st2 = respond st req (J.jObject V.empty)
+    in case st2.adMachine of
+      Nothing -> st2
+      Just m ->
+        if st2.adEntry
+          then reported st2 Stop.Entry
+          else { st2 | adMachine = Just (mach.mResume m Mode.Continue), adRunning = True }
+  | command == "threads" =
+    respond st req (J.jObject (V.singleton ("threads", J.jArray (V.singleton (J.jObject (V.fromList #[
+      ("id", J.jInt 1),
+      ("name", J.jString "main")
+    ]))))))
+  | command == "stackTrace" =
+    let
+      start = numberAt args #["startFrame"] 0
+      levels = numberAt args #["levels"] 0
+      frames =
+        case st.adMachine of
+          Just m -> mach.mFrames m
+          Nothing -> V.empty
+      shown = V.take (V.drop frames start) (if levels <= 0 then V.len frames else levels)
+    in respond st req (J.jObject (V.fromList #[
+      ("stackFrames", J.jArray (V.map (\(i : Int) ->
+        frameJson st (start + i) (V.getOr (Frame "" "" 0 0) shown i)) (V.range 0 (V.len shown)))),
+      ("totalFrames", J.jInt (V.len frames))
+    ]))
+  | command == "scopes" =
+    let
+      frame = numberAt args #["frameId"] 0
+      scopes =
+        case st.adMachine of
+          Just m -> mach.mScopes m frame
+          Nothing -> V.empty
+    in respond st req (J.jObject (V.singleton ("scopes", J.jArray (V.map scopeJson scopes))))
+  | command == "variables" =
+    let
+      reference = numberAt args #["variablesReference"] 0
+      vars =
+        case st.adMachine of
+          Just m -> mach.mVariables m reference
+          Nothing -> V.empty
+    in respond st req (J.jObject (V.singleton ("variables", J.jArray (V.map variableJson vars))))
+  | command == "evaluate" =
+    let
+      expr = M.withDefault "" (textAt args #["expression"])
+      found =
+        case st.adMachine of
+          Just m -> mach.mEvaluate m (numberAt args #["frameId"] 0) expr
+          Nothing -> Nothing
+    in case found of
+      Just v -> respond st req (evaluatedJson v)
+      Nothing -> refuse st req "`${expr}` is not something that can be shown here"
+  | command == "continue" or command == "next" or command == "stepIn" or command == "stepOut" =
+    case st.adMachine of
+      Nothing -> refuse st req "nothing is running"
+      Just m ->
+        if st.adFinished
+          then refuse st req "the program has stopped for good: it failed or finished"
+          else respond { st | adMachine = Just (mach.mResume m (modeOf command)), adRunning = True } req (if command == "continue"
+            then J.jObject (V.singleton ("allThreadsContinued", J.jBool True))
+            else J.jObject V.empty)
+  | command == "pause" =
+    let
+      st2 = respond st req (J.jObject V.empty)
+    in if st2.adRunning then reported (flushed mach { st2 | adRunning = False }) Stop.Pause else st2
+  | command == "disconnect" or command == "terminate" =
+    let
+      st2 = respond st req (J.jObject V.empty)
+      st3 = if command == "terminate" then event st2 "terminated" (J.jObject V.empty) else st2
+    in { st3 | adRunning = False, adDone = command == "disconnect" }
+  | otherwise = refuse st req "`${command}` is not something this debugger does"
+  where
     args = M.withDefault (J.jObject V.empty) (J.get "arguments" req)
     command = M.withDefault "" (M.andThen J.asString (J.get "command" req))
-  in if M.andThen J.asString (J.get "type" req) != Just "request"
-    then st
-    else if command == "initialize"
-      then respond { st | adLines = flagAt args #["linesStartAt1"] True, adColumns = flagAt args #[
-        "columnsStartAt1"
-      ] True } req (J.jObject (V.fromList #[
-        ("supportsConfigurationDoneRequest", J.jBool True),
-        ("supportsEvaluateForHovers", J.jBool True),
-        ("supportsTerminateRequest", J.jBool True)
-      ]))
-      else if command == "launch"
-        then launched mach st req args
-        else if command == "setBreakpoints"
-          then breakpointsSet mach st req args
-          else if command == "setExceptionBreakpoints"
-            then respond st req (J.jObject V.empty)
-            else if command == "configurationDone"
-              then (let
-                st2 = respond st req (J.jObject V.empty)
-              in case st2.adMachine of
-                Nothing -> st2
-                Just m ->
-                  if st2.adEntry
-                    then reported st2 Stop.Entry
-                    else { st2 | adMachine = Just (mach.mResume m Mode.Continue), adRunning = True })
-              else if command == "threads"
-                then respond st req (J.jObject (V.singleton ("threads", J.jArray (V.singleton (J.jObject (V.fromList #[
-                  ("id", J.jInt 1),
-                  ("name", J.jString "main")
-                ]))))))
-                else if command == "stackTrace"
-                  then (let
-                    start = numberAt args #["startFrame"] 0
-                    levels = numberAt args #["levels"] 0
-                    frames =
-                      case st.adMachine of
-                        Just m -> mach.mFrames m
-                        Nothing -> V.empty
-                    shown =
-                      V.take (V.drop frames start) (if levels <= 0 then V.len frames else levels)
-                  in respond st req (J.jObject (V.fromList #[
-                    ("stackFrames", J.jArray (V.map (\(i : Int) ->
-                      frameJson st (start + i) (V.getOr (Frame "" "" 0 0) shown i)) (V.range 0 (V.len shown)))),
-                    ("totalFrames", J.jInt (V.len frames))
-                  ])))
-                  else if command == "scopes"
-                    then (let
-                      frame = numberAt args #["frameId"] 0
-                      scopes =
-                        case st.adMachine of
-                          Just m -> mach.mScopes m frame
-                          Nothing -> V.empty
-                    in respond st req (J.jObject (V.singleton ("scopes", J.jArray (V.map scopeJson scopes)))))
-                    else if command == "variables"
-                      then (let
-                        reference = numberAt args #["variablesReference"] 0
-                        vars =
-                          case st.adMachine of
-                            Just m -> mach.mVariables m reference
-                            Nothing -> V.empty
-                      in respond st req (J.jObject (V.singleton ("variables", J.jArray (V.map variableJson vars)))))
-                      else if command == "evaluate"
-                        then (let
-                          expr = M.withDefault "" (textAt args #["expression"])
-                          found =
-                            case st.adMachine of
-                              Just m -> mach.mEvaluate m (numberAt args #["frameId"] 0) expr
-                              Nothing -> Nothing
-                        in case found of
-                          Just v -> respond st req (evaluatedJson v)
-                          Nothing ->
-                            refuse st req "`${expr}` is not something that can be shown here")
-                        else if command == "continue" or command == "next" or command == "stepIn" or command == "stepOut"
-                          then (case st.adMachine of
-                            Nothing -> refuse st req "nothing is running"
-                            Just m ->
-                              if st.adFinished
-                                then refuse st req "the program has stopped for good: it failed or finished"
-                                else respond { st | adMachine = Just (mach.mResume m (modeOf command)), adRunning = True } req (if command == "continue"
-                                  then J.jObject (V.singleton ("allThreadsContinued", J.jBool True))
-                                  else J.jObject V.empty))
-                          else if command == "pause"
-                            then (let
-                              st2 = respond st req (J.jObject V.empty)
-                            in if st2.adRunning
-                              then reported (flushed mach { st2 | adRunning = False }) Stop.Pause
-                              else st2)
-                            else if command == "disconnect" or command == "terminate"
-                              then (let
-                                st2 = respond st req (J.jObject V.empty)
-                                st3 =
-                                  if command == "terminate"
-                                    then event st2 "terminated" (J.jObject V.empty)
-                                    else st2
-                              in { st3 | adRunning = False, adDone = command == "disconnect" })
-                              else refuse st req "`${command}` is not something this debugger does"
 
 launched
    : {m : Type}

@@ -176,14 +176,12 @@ least (Req v) = v
 -- for a release is not asking for the pre-releases after it.
 @pub
 allows : Req -> Version -> Bool
-allows r v =
-  let
+allows r v
+  | isPre v and not (isPre l) = False
+  | isPre v and numbers v != numbers l = False
+  | otherwise = compareVersions v l >= 0 and breaking v == breaking l
+  where
     l = least r
-  in if isPre v and not (isPre l)
-    then False
-    else if isPre v and numbers v != numbers l
-      then False
-      else compareVersions v l >= 0 and breaking v == breaking l
 
 -- The newest of `vs` that `r` takes.
 @pub
@@ -336,8 +334,17 @@ insertSorted xs x =
 -- `helper::address` transport, either of which would run a command.
 @pub
 safeUrl : String -> Result String ()
-safeUrl url =
-  let
+safeUrl url
+  | S.isEmpty url = Err "a git dependency has an empty url"
+  | S.startsWith "-" url =
+    Err "the git url `${url}` begins with `-`, so git would read it as an option rather than a location; refusing it"
+  | helper = Err "the git url `${url}` uses a `::` transport, which can run a command; refusing it"
+  | V.any (\(s : String) -> S.startsWith s url) schemes = Ok ()
+  | S.startsWith "/" url or S.startsWith "./" url or S.startsWith "../" url or drive = Ok ()
+  | scp = Ok ()
+  | otherwise =
+    Err "`${url}` is not a git url this build understands: expected one beginning with https://, ssh://, git:// or file://, a `host:path` address, or a path to a repository"
+  where
     schemes = V.fromList #["https://", "http://", "ssh://", "git://", "file://"]
     helper =
       case S.indexOf "::" url of
@@ -354,19 +361,6 @@ safeUrl url =
       case S.indexOf ":" url of
         Just i -> i > 0 and not (S.contains "/" (S.take url i))
         Nothing -> False
-  in if S.isEmpty url
-    then Err "a git dependency has an empty url"
-    else if S.startsWith "-" url
-      then Err "the git url `${url}` begins with `-`, so git would read it as an option rather than a location; refusing it"
-      else if helper
-        then Err "the git url `${url}` uses a `::` transport, which can run a command; refusing it"
-        else if V.any (\(s : String) -> S.startsWith s url) schemes
-          then Ok ()
-          else if S.startsWith "/" url or S.startsWith "./" url or S.startsWith "../" url or drive
-            then Ok ()
-            else if scp
-              then Ok ()
-              else Err "`${url}` is not a git url this build understands: expected one beginning with https://, ssh://, git:// or file://, a `host:path` address, or a path to a repository"
 
 -- Whether `s` is a full commit id.
 @pub
@@ -869,17 +863,17 @@ settleSome : Resolver -> String -> Result String () ! {Fs, Mut}
 settleSome r program = lockWritten r program (getRef (entriesOf r))
 
 lockWritten : Resolver -> String -> Vector Locked -> Result String () ! Fs
-lockWritten r program kept =
-  let
+lockWritten r program kept
+  | text == before or (V.isEmpty kept and S.isEmpty before) = Ok ()
+  | lockedOf r =
+    Err "the lock file would change, and the build is locked.\nUpdate deliberately to change it."
+  | otherwise =
+    case writeString (lockPathOf r) text of
+      Ok _ -> Ok ()
+      Err why -> Err "could not write ${lockPathOf r}: ${why}"
+  where
     text = lockText program kept
     before = M.withDefault "" (okOf (readToString (lockPathOf r)))
-  in if text == before or (V.isEmpty kept and S.isEmpty before)
-    then Ok ()
-    else if lockedOf r
-      then Err "the lock file would change, and the build is locked.\nUpdate deliberately to change it."
-      else case writeString (lockPathOf r) text of
-        Ok _ -> Ok ()
-        Err why -> Err "could not write ${lockPathOf r}: ${why}"
 
 -- What an update moved: each dependency whose commit is new or other than
 -- the lock had, its name, what it was -- a release, or a short commit -- and

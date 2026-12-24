@@ -863,18 +863,18 @@ tokFun spec =
 -- after the left side, Pratt style. Every rule may call every other, so each
 -- is `@terminating`: the parser stops because each loop reads a token.
 ruleFun : Spec -> Deciding -> String -> Def -> String ! State Cells
-ruleFun spec x root d =
-  let
+ruleFun spec x root d
+  | isEnum d = enumFun spec x d
+  | name == root =
+    let
+      b = body spec x "" Nil name (defBody d)
+    in "${sig}${fn spec name} u =\n  let\n    m = LinguaP.open {${n}} ()\n    _ = ${fn spec ("all" ++ name)} ()\n  in LinguaP.close m ${kn spec name}\n\n@terminating\n${fn spec ("all" ++ name)} : () -> () ! ${eff spec}\n${fn spec ("all" ++ name)} u =\n  let\n    _ = ${b}\n  in if LinguaP.atEnd {${n}} () then () else (let _ = LinguaP.advanceWithError {${n}} \"unexpected ${escape name} content\" in ${fn spec ("all" ++ name)} ())\n\n"
+  | otherwise =
+    "${sig}${fn spec name} u =\n  let\n    m = LinguaP.open {${n}} ()\n    _ = ${body spec x "" Nil name (defBody d)}\n  in LinguaP.close m ${kn spec name}\n\n"
+  where
     name = defName d
     n = spec.sName
     sig = "@terminating\n${fn spec name} : () -> Int ! ${eff spec}\n"
-  in if isEnum d
-    then enumFun spec x d
-    else if name == root
-      then let
-        b = body spec x "" Nil name (defBody d)
-      in "${sig}${fn spec name} u =\n  let\n    m = LinguaP.open {${n}} ()\n    _ = ${fn spec ("all" ++ name)} ()\n  in LinguaP.close m ${kn spec name}\n\n@terminating\n${fn spec ("all" ++ name)} : () -> () ! ${eff spec}\n${fn spec ("all" ++ name)} u =\n  let\n    _ = ${b}\n  in if LinguaP.atEnd {${n}} () then () else (let _ = LinguaP.advanceWithError {${n}} \"unexpected ${escape name} content\" in ${fn spec ("all" ++ name)} ())\n\n"
-      else "${sig}${fn spec name} u =\n  let\n    m = LinguaP.open {${n}} ()\n    _ = ${body spec x "" Nil name (defBody d)}\n  in LinguaP.close m ${kn spec name}\n\n"
 
 -- The code that reads `r`, answering `()`: in rule `owner`, with `after` left
 -- to read once it is done. `self` is the enum a Pratt tail is read for.

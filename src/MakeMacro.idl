@@ -379,8 +379,27 @@ checkedMore
   -> Vector Item
   -> String
   -> Result (Int, String) (Vector Opt, Vector (String, Loc, Vector (String, Loc, Vector TokenTree)))
-checkedMore at items lang =
-  let
+checkedMore at items lang
+  | hasS "parts" and not (hasS "compilePart" and hasS "assemble") =
+    nowhere at "a build whose units are compiled in parts needs `compilePart`, which compiles a part, and `assemble`, which makes a unit's interface of its parts'"
+  | not (hasS "parts") and (hasS "compilePart" or hasS "assemble") =
+    nowhere at "`compilePart` and `assemble` are for a build that says `parts`"
+  | not (hasS "parts") and not (hasS "compile") =
+    nowhere at "a build needs `compile`, or `parts` with `compilePart` and `assemble`"
+  | hasS "lock" and not (hasS "dependencies") =
+    nowhere at "a build with a `lock` fetches what its manifests depend on, and says how a manifest names it: `dependencies`, which answers each as a `Dep`"
+  | (hasS "cache" or hasS "cacheEnv") and not (hasS "lock") =
+    nowhere at "`cache` and `cacheEnv` say where a build with a `lock` keeps what it fetches"
+  | otherwise =
+    case parallelBad of
+      Just s ->
+        Err (startOf (settingAt s), "`parallel` is `true` or `false`: whether units that do not depend on each other are compiled at once, which they are unless it says `false`")
+      Nothing ->
+        case optionsOf (M.withDefault V.empty (M.map (\(d : (Loc, Vector TokenTree)) ->
+          snd d) (V.get (declaredOf items) 0))) 0 V.empty of
+          Err e -> Err e
+          Ok opts -> checkedProfiles at items lang opts
+  where
     hasS = \(k : String) -> M.isJust (given items k)
     parallelBad =
       V.find (\(s : (String, Loc, TokenTree)) ->
@@ -388,24 +407,6 @@ checkedMore at items lang =
           "true",
           "false"
         ]))) (settingsOf items)
-  in if hasS "parts" and not (hasS "compilePart" and hasS "assemble")
-    then nowhere at "a build whose units are compiled in parts needs `compilePart`, which compiles a part, and `assemble`, which makes a unit's interface of its parts'"
-    else if not (hasS "parts") and (hasS "compilePart" or hasS "assemble")
-      then nowhere at "`compilePart` and `assemble` are for a build that says `parts`"
-      else if not (hasS "parts") and not (hasS "compile")
-        then nowhere at "a build needs `compile`, or `parts` with `compilePart` and `assemble`"
-        else if hasS "lock" and not (hasS "dependencies")
-          then nowhere at "a build with a `lock` fetches what its manifests depend on, and says how a manifest names it: `dependencies`, which answers each as a `Dep`"
-          else if (hasS "cache" or hasS "cacheEnv") and not (hasS "lock")
-            then nowhere at "`cache` and `cacheEnv` say where a build with a `lock` keeps what it fetches"
-            else case parallelBad of
-              Just s ->
-                Err (startOf (settingAt s), "`parallel` is `true` or `false`: whether units that do not depend on each other are compiled at once, which they are unless it says `false`")
-              Nothing ->
-                case optionsOf (M.withDefault V.empty (M.map (\(d : (Loc, Vector TokenTree)) ->
-                  snd d) (V.get (declaredOf items) 0))) 0 V.empty of
-                  Err e -> Err e
-                  Ok opts -> checkedProfiles at items lang opts
 
 checkedProfiles
    : Loc
@@ -413,8 +414,19 @@ checkedProfiles
   -> String
   -> Vector Opt
   -> Result (Int, String) (Vector Opt, Vector (String, Loc, Vector (String, Loc, Vector TokenTree)))
-checkedProfiles at items lang opts =
-  let
+checkedProfiles at items lang opts
+  | V.len declared > 1 =
+    Err (M.withDefault 0 (M.map (\(d : (Loc, Vector TokenTree)) ->
+      startOf (fst d)) (V.get declared 1)), "a build's options are one `options { … }`")
+  | V.isEmpty declared and not (V.isEmpty profiles) =
+    Err (M.withDefault 0 (M.map profileStart (V.get profiles 0)), "a profile sets a build's options, and this build has none: say them in `options { … }`")
+  | V.isEmpty declared and (M.isJust (given items "overrides") or M.isJust (given items "pinned")) =
+    nowhere at "`overrides` and `pinned` say what a unit's options are, and this build has none: say them in `options { … }`"
+  | otherwise =
+    case V.get unknown 0 of
+      Just e -> Err e
+      Nothing -> Ok (opts, profiles)
+  where
     declared = declaredOf items
     profiles = profilesOf items
     unknown =
@@ -425,16 +437,6 @@ checkedProfiles at items lang opts =
               if V.any (\(o : Opt) -> optName o == fn) opts
                 then V.empty
                 else V.singleton (startOf at, lang ++ " has no option `" ++ fn ++ "`: a profile sets the options the build has")) (profileFields pr)) profiles
-  in if V.len declared > 1
-    then Err (M.withDefault 0 (M.map (\(d : (Loc, Vector TokenTree)) ->
-      startOf (fst d)) (V.get declared 1)), "a build's options are one `options { … }`")
-    else if V.isEmpty declared and not (V.isEmpty profiles)
-      then Err (M.withDefault 0 (M.map profileStart (V.get profiles 0)), "a profile sets a build's options, and this build has none: say them in `options { … }`")
-      else if V.isEmpty declared and (M.isJust (given items "overrides") or M.isJust (given items "pinned"))
-        then nowhere at "`overrides` and `pinned` say what a unit's options are, and this build has none: say them in `options { … }`"
-        else case V.get unknown 0 of
-          Just e -> Err e
-          Nothing -> Ok (opts, profiles)
 
 profileFields
    : (String, Loc, Vector (String, Loc, Vector TokenTree))

@@ -808,30 +808,30 @@ buildStep l s p i =
 -- One field of typed node `y`, converted, and handed to the next step -- or
 -- -1, if it is missing.
 convert : Lang -> Field -> Int -> String -> String -> String
-convert l f i next vs =
-  let
-    lower = lowerOf l
-    acc = "(${fieldAccessor f} y)"
-    call = \(v : String) -> "${next} y${vs} ${v}"
-  in if fieldAccessor f == ""
-    then case fieldTy f of
+convert l f i next vs
+  | fieldAccessor f == "" =
+    case fieldTy f of
       Ty.Sort m ->
         "  let\n    v = ${lower}Of${m} y\n  in if v < 0 then 0 - 1 else ${next} y${vs} v\n"
       _ -> "  ${next} y${vs} y\n"
-    else if fieldIsToken f
-      then case fieldTy f of
-        Ty.Many _ -> "  ${next} y${vs} (LinguaV.map LinguaR.text ${acc})\n"
-        Ty.Opt _ -> "  ${next} y${vs} (LinguaM.map LinguaR.text ${acc})\n"
-        _ ->
-          "  case ${acc} of\n    Just t -> ${next} y${vs} (LinguaR.text t)\n    Nothing -> 0 - 1\n"
-      else case fieldTy f of
-        Ty.Many (Ty.Sort m) ->
-          "  let\n    v = LinguaV.map ${lower}Of${m} ${acc}\n  in if LinguaV.any (\\(z : Int) -> z < 0) v then 0 - 1 else ${next} y${vs} v\n"
-        Ty.Opt (Ty.Sort m) ->
-          "  case ${acc} of\n    Nothing -> ${next} y${vs} Nothing\n    Just z -> let\n      w = ${lower}Of${m} z\n    in if w < 0 then 0 - 1 else ${next} y${vs} (Just w)\n"
-        Ty.Sort m ->
-          "  case ${acc} of\n    Just z -> let\n      v = ${lower}Of${m} z\n    in if v < 0 then 0 - 1 else ${next} y${vs} v\n    Nothing -> 0 - 1\n"
-        _ -> "  ${next} y${vs} ${acc}\n"
+  | fieldIsToken f =
+    case fieldTy f of
+      Ty.Many _ -> "  ${next} y${vs} (LinguaV.map LinguaR.text ${acc})\n"
+      Ty.Opt _ -> "  ${next} y${vs} (LinguaM.map LinguaR.text ${acc})\n"
+      _ -> "  case ${acc} of\n    Just t -> ${next} y${vs} (LinguaR.text t)\n    Nothing -> 0 - 1\n"
+  | otherwise =
+    case fieldTy f of
+      Ty.Many (Ty.Sort m) ->
+        "  let\n    v = LinguaV.map ${lower}Of${m} ${acc}\n  in if LinguaV.any (\\(z : Int) -> z < 0) v then 0 - 1 else ${next} y${vs} v\n"
+      Ty.Opt (Ty.Sort m) ->
+        "  case ${acc} of\n    Nothing -> ${next} y${vs} Nothing\n    Just z -> let\n      w = ${lower}Of${m} z\n    in if w < 0 then 0 - 1 else ${next} y${vs} (Just w)\n"
+      Ty.Sort m ->
+        "  case ${acc} of\n    Just z -> let\n      v = ${lower}Of${m} z\n    in if v < 0 then 0 - 1 else ${next} y${vs} v\n    Nothing -> 0 - 1\n"
+      _ -> "  ${next} y${vs} ${acc}\n"
+  where
+    lower = lowerOf l
+    acc = "(${fieldAccessor f} y)"
+    call = \(v : String) -> "${next} y${vs} ${v}"
 
 -- --- reading a pass ----------------------------------------------------------
 
