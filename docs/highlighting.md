@@ -147,7 +147,9 @@ Nothing is configured on the prompt's side. The link is a compile-time binding
 `lsp!` leaves and `repl!` reads.
 
 The prompt colours a line at a time, so a token that runs over several lines
-does not colour the start of the next.
+does not colour the start of the next. `Lingua.Repl.painted theme text classes`
+colours any text the same way, given a theme (`Lingua.Repl.themeNamed "soft"`)
+and the classes that `tokensServer` answers.
 
 ## Formatting in the editor
 

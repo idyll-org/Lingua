@@ -2,8 +2,8 @@
 -- list or in an option -- and lists of truths and of lists, written and read
 -- back: each element is put where a single field of its type would be.
 --
--- This module imports nothing from `Std.Tuple`: what `lang!` writes imports
--- what it uses.
+-- This module imports nothing for `lang!`'s sake: what it writes brings no
+-- names in, and needs none.
 
 use Lingua (lang)
 use Lingua.Span (Span)

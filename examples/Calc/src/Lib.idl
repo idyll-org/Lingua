@@ -162,6 +162,16 @@ aNodeSaysWhereItIsAndWhatItIsIn u =
       _ = assertEq (spanCalc number) (Span 12 14) "all of it"
   in assertEq (M.map kindCalc (parentCalc number)) (Just Calc.NodeLiteral) "and the node it is in"
 
+@test
+aNodeIsTheSameTreeWhereverItStands : () -> () ! Test
+aNodeIsTheSameTreeWhereverItStands u =
+  let last src =
+        let file = src |> parseCalc |> fst |> rootCalc
+        in V.getOr file (nodes file) (V.len (nodes file) - 1)
+      moved = subtreeCalc (last "1;\n\nlet x = 2;")
+      _ = assertEq (whole moved) "let x = 2;" "its own text"
+  in assertEq (moved == subtreeCalc (last "let x = 2;")) True "and nothing of where it was"
+
 -- --- the typed AST -----------------------------------------------------------
 
 -- What a program's statements leave bound, reading only the typed AST.
@@ -391,7 +401,7 @@ anEditReRunsOnlyTheFileItIsIn u =
     SessionKey.Sum (vec #[1, 2])
   ]) "the first file untouched"
 
--- The comment is in the tree, and the program's `meta` covers it, so both
+-- The comment is in the tree, and the program's span covers it, so both
 -- change; what the file binds does not, so the sum is not run again.
 @test
 aCommentStopsWhereTheAnswersAreTheSame : () -> () ! {Test, Thread, Mut, Div}

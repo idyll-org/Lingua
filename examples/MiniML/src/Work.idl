@@ -234,7 +234,7 @@ anEditReCompilesOnlyItsFile u =
     ])
     "file 1 untouched, and its type too"
 
--- The comment is in the tree and inside the file's `meta`, so both are
+-- The comment is in the tree and inside the file's span, so both are
 -- worked out again, and the elaboration from them. But it is inside no
 -- expression: the elaborated program is the one it was, and nothing that
 -- reads it -- the type, the signatures -- runs again.

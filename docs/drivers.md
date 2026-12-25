@@ -38,6 +38,14 @@ answer with the one before to cut off early), so the types in a declaration
 have those; the key and value types written, `SessionKey` and `SessionValue`,
 derive `Debug` and `PartialEq` and hash by their `debug` text.
 
+A function that a query's body calls may ask queries itself. Its signature
+says so with `SessionFetch`:
+
+```idris
+lengthOf : (file : Int) -> Int ! SessionFetch
+lengthOf file = file |> querySource |> S.byteLength
+```
+
 ## A session
 
 `newSession ()` is the engine described in [DESIGN.md §6](DESIGN.md#6-queries-for-an-editor-and-for-a-build):

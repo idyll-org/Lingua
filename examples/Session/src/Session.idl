@@ -12,7 +12,11 @@ database! {
   | input source (file : Int) : String
   | input place (file : Int) : String
   | query size (file : Int) : Int =
-      S.byteLength (querySource file)
+      sizeOfSource file
   | persisted query total (files : Vector Int) : Int =
       V.sum (querySizeEach files)
 }
+
+-- A step of a query, in a function of its own: it asks a query too.
+sizeOfSource : Int -> Int ! SessionFetch
+sizeOfSource file = file |> querySource |> S.byteLength

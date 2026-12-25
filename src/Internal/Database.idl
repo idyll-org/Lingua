@@ -4,7 +4,7 @@
 --   database {
 --     pub Session
 --     | input source (file : Int) : String
---     | query tree (file : Int) : Green Calc =
+--     | query tree (file : Int) : CalcTree =
 --         fst (parseCalc (querySource file))
 --     | persisted query sum (files : Vector Int) : Int =
 --         V.sum (queryCountEach files)
@@ -23,6 +23,9 @@
 -- module, from a file of the declaration (`scripts/generate.sh`). What is
 -- written, for a database `Session`:
 --
+-- - `SessionDb`, a database of it, `SessionFetch`, what a query's body does --
+--   for the signature of a function that asks queries of its own -- and
+--   `logSession db`, the keys worked out since it was last asked;
 -- - `SessionKey` and `SessionValue`, a case per query (each `Debug`,
 --   `PartialEq` and `Hash`, so the types in them must be `Debug` and
 --   `PartialEq`);
@@ -219,7 +222,7 @@ databaseTexts pub db decls =
     V.map (\(i : Int) -> Text (accessor pub key value several (nameAt decls i) i)) each,
     V.singleton (Text "lingua${db}_compute : ${key} -> Maybe ${value} ! Lingua.Internal.Query.Fetch ${key} ${value}"),
     V.map (\(i : Int) -> Text (computeArm db key value decls i)) each,
-    V.singleton (Text "${pub}${db}Db : Type\n${db}Db = ${dbTy}\n${pub}log${db} : ${dbTy} -> Std.Collections.Vector.Vector ${key} ! {Thread, Mut, Div}\nlog${db} db = Lingua.Internal.Query.takeLog db"),
+    V.singleton (Text "${pub}${db}Db : Type\n${db}Db = ${dbTy}\n${pub}effect ${db}Fetch = {Lingua.Internal.Query.Fetch ${key} ${value}}\n${pub}log${db} : ${dbTy} -> Std.Collections.Vector.Vector ${key} ! {Thread, Mut, Div}\nlog${db} db = Lingua.Internal.Query.takeLog db"),
     V.singleton (Text "${pub}close${db} : ${dbTy} -> () ! {Thread, Mut, Div}\nclose${db} db = Lingua.Internal.Query.close db\n${pub}interrupt${db} : ${dbTy} -> () ! {Thread, Div}\ninterrupt${db} db = Lingua.Internal.Query.interrupt db\n${pub}allow${db} : ${dbTy} -> () ! {Thread, Div}\nallow${db} db = Lingua.Internal.Query.allow db\n${pub}new${db} : () -> ${dbTy} ! Thread\nnew${db} u = Lingua.Internal.Query.newDb lingua${db}_compute\n${pub}batch${db} : () -> ${dbTy} ! Mut\nbatch${db} u = Lingua.Internal.Query.newBatch lingua${db}_compute\n${pub}parallel${db} : ${dbTy} -> ${dbTy}\nparallel${db} db = Lingua.Internal.Query.parallel db\n${pub}shared${db} : ${dbTy} -> ${dbTy}\nshared${db} db = Lingua.Internal.Query.shared db"),
     V.map (\(i : Int) -> Text (outside pub db key value decls i)) each,
     if keeps then V.singleton (Text (codec pub db key value decls)) else V.empty

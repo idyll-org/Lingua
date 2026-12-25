@@ -91,6 +91,22 @@ pieceAt ts i =
         else V.empty
     _ -> V.empty
 
+-- What `syntax!` writes: the parser's `code`, and what reads the trees of the
+-- language `l` its grammar implies.
+@pub
+syntaxCode : String -> Lang -> String
+syntaxCode code l =
+  "${code}\n\nuse Lingua.Internal.Lang as LinguaL\nuse Lingua.Internal.Rewrite as LinguaW\n\n${treeReadersCode l}"
+
+-- The module a `syntax` declaration's text stands for, or the byte of it that
+-- is wrong and why.
+@pub
+generateSyntax : String -> Result (Int, String) String
+generateSyntax source =
+  case Gen.generateWith source of
+    Err e -> Err e
+    Ok (code, l) -> Ok (syntaxCode code l)
+
 -- Each declaration in turn, with the languages defined before it.
 @terminating
 run
@@ -110,7 +126,7 @@ run source prelude pieces i langs out =
         then case Gen.generateWith text of
           Err e -> Err e
           Ok (code, l) ->
-            run source prelude pieces (i + 1) (V.pushBack langs l) (V.pushBack out (dropHeader code))
+            run source prelude pieces (i + 1) (V.pushBack langs l) (V.pushBack out (syntaxCode (dropHeader code) l))
         else if kind == "lang"
           then case langDecl text langs of
             Err e -> Err e
@@ -1793,6 +1809,7 @@ treeTypesCode pub n =
     asked "Whether it is a token." "isToken" "${n}Node -> Bool" "lingua_x = LinguaR.isTokenOf lingua_x",
     asked "What it holds: nodes and tokens, space and comments among them." "children" "${n}Node -> LinguaV.Vector ${n}Node" "lingua_x = LinguaR.children lingua_x",
     asked "The node it is in; nothing, for the whole file." "parent" "${n}Node -> Maybe ${n}Node" "lingua_x = LinguaR.parent lingua_x",
+    asked "It as a tree of its own, whose text starts at 0: the same wherever in a file it\n-- stood, which is what a query of one declaration answers." "subtree" "${n}Node -> ${n}Tree" "lingua_x = LinguaR.green lingua_x",
     asked "The token over a byte of it, if any is." "tokenAt" "Int -> ${n}Node -> Maybe ${n}Node" "lingua_at lingua_x = LinguaR.tokenAt lingua_at lingua_x"
   ]
 
@@ -1955,6 +1972,10 @@ treeTreeSort tp to fnTy rebuild s =
                 |> S.concatAll
       in "${head}${arms}    Nothing -> ${rebuild}\n\n"
 
+-- Whether a case takes a field of this name.
+bindsField : String -> Vector (String, Int) -> Bool
+bindsField name binds = V.any (\(b : (String, Int)) -> fst b == name) binds
+
 -- A production's arm, to a tree: its case, the node made and covering the
 -- bytes the source's did; or, with none, the node kept.
 treeTreeArm : TreePass -> Lang -> String -> Sort -> Prod -> String
@@ -1967,7 +1988,7 @@ treeTreeArm tp to rebuild s p =
           let body = S.slice text a b
               inner = TreePass text pub "${pass} lingua_src" ctx starts fx from cases
               extras =
-                "${caseExtras body}${if S.contains "out" body then "        out = lingua_src\n" else ""}${if S.contains "kept" body then "        kept = LinguaW.kept {${langName from}} {${langName to}}\n" else ""}"
+                "${caseExtras body}${if S.contains "out" body then "        out = lingua_src\n" else ""}${if S.contains "kept" body and not (bindsField "kept" binds) then "        kept = LinguaW.kept {${langName from}} {${langName to}}\n" else ""}"
           in withFields p "${extras}${S.concatAll (V.toList (V.map (\(bd : (String, Int)) -> treeBind inner p bd) binds))}" "LinguaW.cover lingua_src (Std.Tuple.fst (LinguaR.textRange lingua_x)) (Std.Tuple.snd (LinguaR.textRange lingua_x)) (${rewrite text to (sortName s) a b})" rebuild
 
 -- --- a fold of tables ---

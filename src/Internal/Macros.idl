@@ -39,7 +39,7 @@ syntax ts =
     Err (at, why) -> M.failAt (placeOf (snd laid) at) why
     Ok (code, l) ->
       let _ = defineAs (langName l) (datumOf (D.toDatum l))
-      in M.code "${trimmed code}\n\nuse Lingua.Internal.Lang as LinguaL\nuse Lingua.Internal.Rewrite as LinguaW\n\n${Pass.treeReadersCode l}" :: Nil
+      in M.code (Pass.syntaxCode (trimmed code) l) :: Nil
 
 -- `lang! { … }`: a language, from a grammar's or by a change to another's.
 @pub

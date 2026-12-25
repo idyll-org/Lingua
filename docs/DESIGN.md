@@ -205,7 +205,7 @@ compile-time binding, a `Datum`, for `lang` and `pass` to read (§5).
   could go on or stop takes what it can, as a greedy loop does;
 - no left recursion is left over;
 - no rule is named `Tree` or `Node`, which the grammar's own are (§4), nor
-  `Program`, `Arena` or `Builder`, which the language's tables are named with
+  `Program`, `Arena` or `Writing`, which the language's tables are named with
   (§5).
 
 How far ahead a decision looks is found by walking configurations -- an
@@ -355,6 +355,7 @@ grammar, and what reads them:
 | `textCalc node`, `spanCalc node`    | what it covers, and the `Lingua.Span.Span` of it |
 | `childrenCalc node`, `parentCalc node` | the nodes and tokens in it, and what it is in |
 | `tokenAtCalc byte node`             | the token at a byte of it                      |
+| `subtreeCalc node`                  | it as a tree of its own, the same wherever it stood |
 | `drawCalc tree`                     | the tree as text, a line each, for a test      |
 
 A language that extends a grammar's (`Paired`, §5) has the same, `PairedTree`
@@ -363,7 +364,7 @@ and the rest.
 ## 4. Typed AST, from the labels
 
 Each **node** rule becomes a type wrapping a red node, and each **enum** a sum
-of its alternatives, with a checked cast from `Syntax` and the way back:
+of its alternatives, with a checked cast from `CalcNode` and the way back:
 
 ```idris
 data CalcLet = CalcLetNode (CalcNode)
@@ -403,9 +404,9 @@ on, so each is prefixed with its rule's type:
 | -------------------------- | ------------------------------------------------------ |
 | `name:Name`                | `calcLetName : CalcLet -> Maybe CalcName`              |
 | `value:Expr`               | `calcLetValue : CalcLet -> Maybe CalcExpr`             |
-| `'let'`                    | `calcLetLetToken : CalcLet -> Maybe Syntax`            |
+| `'let'`                    | `calcLetLetToken : CalcLet -> Maybe CalcNode`          |
 | `lhs:Expr` … `rhs:Expr`    | `calcBinLhs`, `calcBinRhs : CalcBin -> Maybe CalcExpr` |
-| `op:('+' \| …)`            | `calcBinOp : CalcBin -> Maybe Syntax`                  |
+| `op:('+' \| …)`            | `calcBinOp : CalcBin -> Maybe CalcNode`                |
 | `args:(Expr (',' Expr)*)?` | `calcArgListArgs : CalcArgList -> Vector CalcExpr`     |
 
 Every accessor is a `Maybe` or a list: the tree is lossless, so it holds
@@ -493,7 +494,7 @@ are, and the types say which pass a tree has been through.
 A language may also be written out whole, from nothing -- `lang! { pub Core
 Expr + Lam { param : Int, body : Expr } … }` -- its sorts all known before any
 field's type is read, so a field may name a sort written further down. `Program`,
-`Arena` and `Builder` are not sorts' names: the tables are named with them.
+`Arena` and `Writing` are not sorts' names: the tables are named with them.
 
 `Sort - Prod` removes a production; `Sort + Prod { field : Type, … }` adds one
 (to a new sort, if there is none by that name); `Sort * { field : Type, … }`

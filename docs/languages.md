@@ -165,7 +165,8 @@ so a query can answer one and compare it with the one before.
 
 `with set` writes a function per field, `setShapesExprVarName e "y"`, that
 gives a node written already another value for it, in place. (A field that is a
-list or a `Maybe` has none.) It is for what is
+list or a `Maybe` has none.) The value it had stays in the program's tables,
+so two programs that read the same may not be `==`. It is for what is
 only known once the node is made, a declaration's title say. Everything else
 is better said when the node is written.
 
@@ -187,8 +188,8 @@ lang! {
 
 It writes its kinds (`Paired.NodePair`, the grammar's tokens, `ErrorNode`,
 `Eof`, `Unknown`), `Display`, `pairedIsTrivia`, `pairedIsToken`, and a reader
-per production, `pairedPair : PairedNode -> Maybe (PairedNode, Syntax
-Paired)`, which reads the fields off the node's children. A tree language's
+per production, `pairedPair : PairedNode -> Maybe (PairedNode,
+PairedNode)`, which reads the fields off the node's children. A tree language's
 node kind is its rule's, so it keeps one production per name and is named
 flat. [examples/Calc](../examples/Calc/src/Grammar.idl) declares `Surface`,
 `Core`, `Paired`, `Shapes` and `Depths`, and tests each.

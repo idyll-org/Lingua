@@ -7,7 +7,12 @@ use Lingua.Internal.Repl (Reply, Spoken)
 
 -- The finder, for a language that searches for itself.
 @pub
-use Lingua.Internal.Repl (Hit, ranked)
+use Lingua.Internal.Repl (Hit, ranked, declared, finderPane)
+
+-- Text coloured as the prompt colours it, by the classes a language server's
+-- `tokensServer` answers.
+@pub
+use Lingua.Internal.Repl (Theme, themeNamed, painted)
 
 -- Panes: one of three functions over a state of its own, and pages to turn.
 @pub

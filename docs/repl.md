@@ -43,7 +43,7 @@ turns something on.
 | `eval`         | `db -> Int -> String`                        | what entering an entry prints; nothing, if it is empty |
 | `answer`       | `db -> Int -> Vector Spoken`                      | in place of `eval`: what entering it answers, a part at a time, each `ToOut` or `ToErr` |
 | `speak`        | `db -> Int -> (Spoken -> ()) -> ()`          | in place of `eval`: the same parts, each handed over as it comes and written then |
-| `tree`         | `db -> Int -> Green k`                       | colour, multi-line entries, indentation    |
+| `tree`         | `db -> Int -> MiniTree`                      | colour, multi-line entries, indentation    |
 | `errors`       | `db -> Int -> Vector Int`                         | where the parser's errors are, in bytes    |
 | `completion`   | `db -> Int -> Int -> Vector (String, String)`     | Tab: names and what each is, at a byte     |
 | `declarations` | `db -> Int -> Vector (String, String, String)`    | Ctrl-F: name, what it is, what is said of it |
@@ -52,7 +52,7 @@ turns something on.
 | `modes`        | `Vector (String, db -> String -> Maybe String)`   | the modes a command may enter: see [Modes](#modes) |
 | `status`       | `db -> Int -> String`                        | what is written above every line           |
 | `start`        | `db -> String -> String`                     | what beginning says: a mode's, given the text it was entered with; the prompt's own, given `""` |
-| `indent`       | `Green k -> String`                          | what a continuation line opens with        |
+| `indent`       | `MiniTree -> String`                         | what a continuation line opens with        |
 | `commands`     | `Vector (String, String, String, db -> String -> Reply)` | the language's own `:` lines        |
 | `unknown`      | `db -> String -> Reply`                      | a `:` line that is no command: what it does, given the whole line |
 | `prompt`       | text                                         | what a line starts with; `"> "` if omitted |
@@ -198,7 +198,9 @@ brings it in; the `use` is entered just before the line, when the line is
 entered.
 
 For names, `Lingua.Repl.ranked query textOf xs` is the finder's own ranking,
-which a `search` can use, and add what it finds by type.
+and `declared query decls` is what it does with `declarations`; a `search`
+can use either and add what it finds by type. `finderPane look text at` is the
+finder itself over a search `look`, for one of a language's own `panes`.
 
 The search runs on every key, so it should be quick: a query over an index of
 declarations the database keeps, not a walk over the program.

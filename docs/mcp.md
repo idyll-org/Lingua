@@ -84,7 +84,9 @@ transport. The server answers:
   instructions;
 - `tools/list` with each tool and its input schema;
 - `tools/call` with the handler's answer. If an argument is missing or has
-  the wrong type, or there's no such tool, it answers with error `-32602`;
+  the wrong type, or there's no such tool, it answers with error `-32602`.
+  A handler answers a `String`, a `Json`, or a type with an instance of
+  `Lingua.Mcp.Answer`;
 - `ping` with an empty result.
 
 Notifications, `notifications/initialized` among them, get no reply. Any other

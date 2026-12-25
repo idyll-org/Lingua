@@ -16,6 +16,8 @@ use Lingua.Internal.LspMacro (lsp)
 use Lingua.Internal.DapMacro (dap)
 use Lingua.Internal.Emit (expandedWith)
 use Std.String as S
+use Std.Collections.List as L
+use Std.Bool (not)
 use Lingua.Internal.Pass (langMacro)
 use Lingua.Internal.Macros (syntax)
 
@@ -136,12 +138,16 @@ aDebuggerHasOnlyTheFeaturesItHasAndNeedsItsMachine u =
         assertEq (failure (expanded dap "dap! { D \"l\" | launch = l | watch = w }")) (Err (28, "a debugger has no feature `watch`: the features are `launch`, `resume`, `run`, `breakpoints`, `frames`, `scopes`, `variables`, `evaluate`, `output`")) "at the feature"
   in assertEq (failure (expanded dap "dap! { D \"l\" | launch = l | resume = r }")) (Err (0, "a debugger needs `run`: see `Lingua.Dap`")) "the first it needs that it was not given"
 
--- What `lang!` writes for a language with a string field calls `snd`, and the
--- `use` lines it starts with bring it in: the calling module needs none.
+-- What `lang!` writes calls what it needs by whole names or by names of
+-- Lingua's own: the module it is called in gains none it did not ask for,
+-- and has to bring none in.
 @test
-whatLangWritesImportsTheTupleFunctionsItCalls : () -> () ! Test
-whatLangWritesImportsTheTupleFunctionsItCalls u =
+whatLangWritesBringsNoNamesIn : () -> () ! Test
+whatLangWritesBringsNoNamesIn u =
   case langMacro "lang { Probe Item + Item { name : String } }" V.empty of
     Ok (code, _) ->
-      assertEq (S.contains "(snd lingua_done)" code, S.contains "use Std.Tuple (fst, snd)\n" code) (True, True) "calls snd, and imports it"
+      let bringing l = S.startsWith "use " l and not (S.contains " as Lingua" l)
+          _ =
+            assertEq (S.contains "(Std.Tuple.snd lingua_done)" code) True "`snd`, by its whole name"
+      in assertEq (code |> S.split "\n" |> L.filter bringing) Nil "and every `use` under a name of Lingua's"
     Err (at, why) -> assertEq why "" "written"
