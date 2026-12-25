@@ -70,13 +70,13 @@ typeIn db file =
       Ok t -> t
       Err _ -> "")
 
-typeAsked : (db : [] SessionDb) -> (a : [] Asked) -> Json ! ServerEffects
+typeAsked : SessionDb -> Asked -> Json ! ServerEffects
 typeAsked db a = a |> askedFile |> typeIn db |> J.jString
 
-placeIn : (db : [] SessionDb) -> (a : [] Asked) -> Json ! ServerEffects
+placeIn : SessionDb -> Asked -> Json ! ServerEffects
 placeIn db a = J.jString (answered "" (\(u : ()) -> sessionPlace db (askedFile a)))
 
-hintsOf : (db : [] SessionDb) -> (a : [] Asked) -> Json ! ServerEffects
+hintsOf : SessionDb -> Asked -> Json ! ServerEffects
 hintsOf db a =
   let t = typeIn db (askedFile a)
   in if S.isEmpty t
@@ -88,7 +88,7 @@ hintsOf db a =
     ])))
 
 -- What MiniML's server will not do: make a name what no name can be.
-refusalOf : (db : [] SessionDb) -> (a : [] Asked) -> Maybe (Int, String) ! ServerEffects
+refusalOf : (db : [] SessionDb) -> Asked -> Maybe (Int, String) ! ServerEffects
 refusalOf db a =
   if askedMethod a != "textDocument/rename"
     then Nothing
@@ -110,7 +110,7 @@ isNameChar c = C.isAlphaNum c or c == '_' or c == '\''
 serverNotifications : Vector (String, SessionDb -> Asked -> Bool ! ServerEffects)
 serverNotifications = V.fromList #[("miniml/placed", placed)]
 
-placed : (db : [] SessionDb) -> (a : [] Asked) -> Bool ! ServerEffects
+placed : SessionDb -> Asked -> Bool ! ServerEffects
 placed db a =
   let p = a |> askedParams |> J.get "place" |> M.andThen J.asString |> M.withDefault ""
       u = setSessionPlace db (askedFile a) p
@@ -118,52 +118,36 @@ placed db a =
 
 -- Where a file the editor opened is on the disk: what a language whose
 -- files are checked with their package's would read the rest of it from.
-placeOf : (db : [] SessionDb) -> (file : [] Int) -> (uri : [] String) -> () ! ServerEffects
+placeOf : SessionDb -> Int -> String -> () ! ServerEffects
 placeOf db file uri = setSessionPlace db file (pathOf uri)
 
 -- The binder the editor is on and every use of it (`Editor`).
-referencesAt
-   : (db : [] SessionDb)
-  -> (file : [] Int)
-  -> (at : [] Int)
-  -> Vector (Int, Span) ! ServerEffects
+referencesAt : SessionDb -> Int -> Int -> Vector (Int, Span) ! ServerEffects
 referencesAt db file at = E.referencesAt db file at
 
-treeOf : (db : [] SessionDb) -> (file : [] Int) -> MiniTree ! ServerEffects
+treeOf : SessionDb -> Int -> MiniTree ! ServerEffects
 treeOf db file = E.treeOf db file
 
 -- The rest of what the server answers is `Editor`'s, over the session.
-diagnosticsOf : (db : [] SessionDb) -> (file : [] Int) -> Vector Diagnostic ! ServerEffects
+diagnosticsOf : SessionDb -> Int -> Vector Diagnostic ! ServerEffects
 diagnosticsOf db file = E.diagnosticsOf db file
 
-hoverAt
-   : (db : [] SessionDb)
-  -> (file : [] Int)
-  -> (at : [] Int)
-  -> Maybe (Span, String) ! ServerEffects
+hoverAt : SessionDb -> Int -> Int -> Maybe (Span, String) ! ServerEffects
 hoverAt db file at = E.hoverAt db file at
 
-definitionAt
-   : (db : [] SessionDb)
-  -> (file : [] Int)
-  -> (at : [] Int)
-  -> Vector (Int, Span) ! ServerEffects
+definitionAt : SessionDb -> Int -> Int -> Vector (Int, Span) ! ServerEffects
 definitionAt db file at = E.definitionAt db file at
 
-completionAt
-   : (db : [] SessionDb)
-  -> (file : [] Int)
-  -> (at : [] Int)
-  -> Vector (String, String) ! ServerEffects
+completionAt : SessionDb -> Int -> Int -> Vector (String, String) ! ServerEffects
 completionAt db file at = E.completionAt db file at
 
-symbolsOf : (db : [] SessionDb) -> (file : [] Int) -> Vector (String, String, Span) ! ServerEffects
+symbolsOf : SessionDb -> Int -> Vector (String, String, Span) ! ServerEffects
 symbolsOf db file = E.symbolsOf db file
 
-formattedOf : (db : [] SessionDb) -> (file : [] Int) -> String ! ServerEffects
+formattedOf : SessionDb -> Int -> String ! ServerEffects
 formattedOf db file = E.formattedOf db file
 
-resolvedOf : (db : [] SessionDb) -> (file : [] Int) -> Vector (Int, String) ! ServerEffects
+resolvedOf : SessionDb -> Int -> Vector (Int, String) ! ServerEffects
 resolvedOf db file = E.resolvedOf db file
 
 -- --- tests: the server, told what an editor would tell it ---------------------

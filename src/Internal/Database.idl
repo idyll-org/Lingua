@@ -100,10 +100,10 @@ isEqOrBar t = isEq t or isBar t
 declOf
    : (kept : [] Maybe Loc)
   -> (input : [] Bool)
-  -> (n : [] (String, Loc))
-  -> (pk : [] (String, (Int, Int)))
+  -> (String, Loc)
+  -> (String, (Int, Int))
   -> (vt : [] (Int, Int))
-  -> (body : [] Maybe (Int, Int))
+  -> Maybe (Int, Int)
   -> (Decl, Bool)
 declOf kept input n pk vt body =
   (Decl input (M.isJust kept) (fst n) (snd n) (fst pk) (snd pk) vt (M.withDefault (0, 0) body), M.isJust body)

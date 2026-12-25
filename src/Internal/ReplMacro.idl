@@ -92,7 +92,7 @@ featureP =
   keep (alt (map (\(s : (String, Loc)) -> (s, True)) stringLit) (map (\(w : (String, Loc)) ->
     (w, False)) named)) (skip (punct "=") (keep named (skip (punct "|") (pure featureOf))))
 
-featureOf : (n : [] (String, Loc)) -> (v : [] ((String, Loc), Bool)) -> ReplFeature
+featureOf : (n : [] (String, Loc)) -> ((String, Loc), Bool) -> ReplFeature
 featureOf n v = ReplFeature n (fst v) (snd v)
 
 -- `pub`, the prompt's name, the language's, the database's, whether it is a

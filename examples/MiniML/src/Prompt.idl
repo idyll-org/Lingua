@@ -60,23 +60,16 @@ repl! {
 
 -- What the prompt asks of the tree, the parser and the binders: `Editor`'s,
 -- over the session.
-treeOf : (db : [] SessionDb) -> (file : [] Int) -> MiniTree ! PromptEffects
+treeOf : SessionDb -> Int -> MiniTree ! PromptEffects
 treeOf db file = E.treeOf db file
 
-errorsOf : (db : [] SessionDb) -> (file : [] Int) -> Vector Int ! PromptEffects
+errorsOf : SessionDb -> Int -> Vector Int ! PromptEffects
 errorsOf db file = E.errorsOf db file
 
-completionAt
-   : (db : [] SessionDb)
-  -> (file : [] Int)
-  -> (at : [] Int)
-  -> Vector (String, String) ! PromptEffects
+completionAt : SessionDb -> Int -> Int -> Vector (String, String) ! PromptEffects
 completionAt db file at = E.completionAt db file at
 
-declarationsOf
-   : (db : [] SessionDb)
-  -> (file : [] Int)
-  -> Vector (String, String, String) ! PromptEffects
+declarationsOf : SessionDb -> Int -> Vector (String, String, String) ! PromptEffects
 declarationsOf db file = E.declarationsOf db file
 
 promptModes : Vector (String, SessionDb -> String -> Maybe String ! PromptEffects)
@@ -126,7 +119,7 @@ scratchCommands =
     ("drop", "", "leave, with nothing", dropAll)
   ]
 
-keepLast : (db : [] SessionDb) -> (rest : [] String) -> Reply ! ScratchEffects
+keepLast : SessionDb -> (rest : [] String) -> Reply ! ScratchEffects
 keepLast db rest = Reply.Back (answered "" (\(u : ()) -> sessionSource db keptFile))
 
 dropAll : (db : [] SessionDb) -> (rest : [] String) -> Reply ! ScratchEffects
@@ -142,7 +135,7 @@ promptCommands =
     ("scratch", "[NOTE]", "try things in a scratch prompt", scratchOne)
   ]
 
-typeOfEntry : (db : [] SessionDb) -> (rest : [] String) -> Reply ! PromptEffects
+typeOfEntry : SessionDb -> String -> Reply ! PromptEffects
 typeOfEntry db rest =
   let u = setSessionSource db 0 rest
   in case toResult (\(v : ()) -> sessionTyped db 0) of

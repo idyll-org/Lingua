@@ -98,11 +98,11 @@ fieldP =
     showInt (fst n)) number)))) (keep (kindP ()) (skip (punct ":") (keep named (pure fieldOf)))))))
 
 fieldOf
-   : (n : [] (String, Loc))
-  -> (k : [] Kind)
+   : (String, Loc)
+  -> Kind
   -> (d : [] Maybe String)
   -> (h : [] Maybe String)
-  -> (said : [] Vector (String, String))
+  -> Vector (String, String)
   -> Field
 fieldOf n k d h said =
   Field
@@ -129,7 +129,7 @@ commandP =
     V.pushFront more first)))))) (keep (group Brace (many fieldP)) (keep str (keep named (skip (punct "|") (pure declaredOf)))))
 
 declaredOf
-   : (n : [] (String, Loc))
+   : (String, Loc)
   -> (about : [] String)
   -> (fs : [] Vector Field)
   -> (sets : [] Maybe (Vector (String, Loc)))
@@ -146,7 +146,7 @@ partP =
       (snd n)
       (M.isJust unnamed))))) :: skipThen (keyword "options") (keep (group Brace (many fieldP)) (keep (optional named) (pure optionsOf))) :: Nil)
 
-optionsOf : (n : [] Maybe (String, Loc)) -> (fs : [] Vector Field) -> Part
+optionsOf : Maybe (String, Loc) -> (fs : [] Vector Field) -> Part
 optionsOf n fs =
   case n of
     Just at -> Shared (fst at) (snd at) fs
