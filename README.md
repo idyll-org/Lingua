@@ -9,7 +9,7 @@ every node came from, and the plumbing of each pass.
 
 ```idris
 use Lingua (syntax, lang, pass)
-use Scythe.Derive (deriveLexer)
+use Scythe (Lexer)
 use Std.Collections.Vector as V
 use Std.Collections.Vector (Vector)
 
