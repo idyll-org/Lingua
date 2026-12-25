@@ -68,15 +68,14 @@ lengths u =
 @test
 aLanguagesOwnRequestIsAnsweredOfTheFileAskedAbout : () -> () ! Test
 aLanguagesOwnRequestIsAnsweredOfTheFileAskedAbout u =
-  let
-    said =
-      told (vec #[
-        opening "file:///a" "let x = 1",
-        request 1 "test/length" (about "file:///a"),
-        request 2 "test/other" (about "file:///a")
-      ]) lengths
-    _ =
-      assertEq (M.andThen resultOf (V.get said 1)) (Just (J.jInt 9)) "after the file's diagnostics, the language's answer: the text is what was opened"
+  let said =
+        told (vec #[
+          opening "file:///a" "let x = 1",
+          request 1 "test/length" (about "file:///a"),
+          request 2 "test/other" (about "file:///a")
+        ]) lengths
+      _ =
+        assertEq (M.andThen resultOf (V.get said 1)) (Just (J.jInt 9)) "after the file's diagnostics, the language's answer: the text is what was opened"
   in assertEq (M.andThen (path #[
     "error",
     "code"
@@ -85,13 +84,13 @@ aLanguagesOwnRequestIsAnsweredOfTheFileAskedAbout u =
 @test
 aRequestAboutNoFileIsAskedOfTheLanguageOnlyIfItIsItsOwn : () -> () ! Test
 aRequestAboutNoFileIsAskedOfTheLanguageOnlyIfItIsItsOwn u =
-  let
-    said =
-      told (vec #[
-        request 1 "workspace/symbol" (J.jObject (vec #[("query", J.jString "x")])),
-        request 2 "textDocument/formatting" (about "file:///nowhere")
-      ]) lengths
-    _ = assertEq (M.andThen resultOf (V.get said 0)) (Just (J.jInt (0 - 1))) "its own, with file -1"
+  let said =
+        told (vec #[
+          request 1 "workspace/symbol" (J.jObject (vec #[("query", J.jString "x")])),
+          request 2 "textDocument/formatting" (about "file:///nowhere")
+        ]) lengths
+      _ =
+        assertEq (M.andThen resultOf (V.get said 0)) (Just (J.jInt (0 - 1))) "its own, with file -1"
   in assertEq (M.andThen resultOf (V.get said 1)) (Just (J.jNull ())) "and one of Lingua's, nothing"
 
 errorOf : Vector Json -> Int -> Maybe Json
@@ -110,47 +109,44 @@ unhandled m =
 @test
 aRequestNobodyAnswersIsUnhandledWhateverItIsAbout : () -> () ! Test
 aRequestNobodyAnswersIsUnhandledWhateverItIsAbout u =
-  let
-    said =
-      told (vec #[
-        request 1 "test/other" (about "file:///nowhere"),
-        request 2 "textDocument/hover" (about "file:///nowhere"),
-        opening "file:///a" "x",
-        request 3 "test/other" (about "file:///a")
-      ]) lengths
-    _ = assertEq (errorOf said 0) (unhandled "test/other") "of a file not open"
-    _ =
-      assertEq (errorOf said 1) (unhandled "textDocument/hover") "one of the protocol's this server lacks"
+  let said =
+        told (vec #[
+          request 1 "test/other" (about "file:///nowhere"),
+          request 2 "textDocument/hover" (about "file:///nowhere"),
+          opening "file:///a" "x",
+          request 3 "test/other" (about "file:///a")
+        ]) lengths
+      _ = assertEq (errorOf said 0) (unhandled "test/other") "of a file not open"
+      _ =
+        assertEq (errorOf said 1) (unhandled "textDocument/hover") "one of the protocol's this server lacks"
   in assertEq (errorOf said 3) (unhandled "test/other") "and of a file that is"
 
 @test
 aRequestRefusedIsAnErrorWithTheLanguagesReason : () -> () ! Test
 aRequestRefusedIsAnErrorWithTheLanguagesReason u =
-  let
-    said =
-      told (vec #[
-        request 1 "test/length" (about "file:///nowhere"),
-        opening "file:///a" "abc",
-        request 2 "test/length" (about "file:///a")
-      ]) lengths
-    _ =
-      assertEq (M.andThen (J.get "error") (V.get said 0)) (Just (J.jObject (vec #[
-        ("code", J.jInt invalidParams),
-        ("message", J.jString "no file is open")
-      ]))) "the code and the message the language gave"
+  let said =
+        told (vec #[
+          request 1 "test/length" (about "file:///nowhere"),
+          opening "file:///a" "abc",
+          request 2 "test/length" (about "file:///a")
+        ]) lengths
+      _ =
+        assertEq (M.andThen (J.get "error") (V.get said 0)) (Just (J.jObject (vec #[
+          ("code", J.jInt invalidParams),
+          ("message", J.jString "no file is open")
+        ]))) "the code and the message the language gave"
   in assertEq (M.andThen resultOf (V.get said 2)) (Just (J.jInt 3)) "and what it does not refuse, answered"
 
 @test
 aServerSaysItCanDoWhatTheLanguageAnswers : () -> () ! Test
 aServerSaysItCanDoWhatTheLanguageAnswers u =
-  let
-    said = told (vec #[request 1 "initialize" (J.jObject V.empty)]) lengths
-    _ =
-      assertEq (can said "workspaceSymbolProvider") (Just (J.jBool True)) "a method of the protocol's"
-    _ = assertEq (can said "experimental") (Just (J.jBool True)) "what else it says"
-    _ = assertEq (can said "hoverProvider") Nothing "and nothing it was not given"
-    _ =
-      assertEq (can said "positionEncoding") Nothing "nor the encoding every server has unless it says"
+  let said = told (vec #[request 1 "initialize" (J.jObject V.empty)]) lengths
+      _ =
+        assertEq (can said "workspaceSymbolProvider") (Just (J.jBool True)) "a method of the protocol's"
+      _ = assertEq (can said "experimental") (Just (J.jBool True)) "what else it says"
+      _ = assertEq (can said "hoverProvider") Nothing "and nothing it was not given"
+      _ =
+        assertEq (can said "positionEncoding") Nothing "nor the encoding every server has unless it says"
   in assertEq (M.andThen (path #["result", "serverInfo"]) (V.get said 0)) Nothing "nor a name"
 
 codeOf : Json -> Json
@@ -162,27 +158,26 @@ codeOf j =
 @test
 aRequestIsAnsweredOnlyWhileTheServerIsServing : () -> () ! Test
 aRequestIsAnsweredOnlyWhileTheServerIsServing u =
-  let
-    note = J.jObject (vec #[("jsonrpc", J.jString "2.0"), ("method", J.jString "initialized")])
-    said =
-      toldAsSent (vec #[
-        request 1 "workspace/symbol" (J.jObject V.empty),
-        request 2 "initialize" (J.jObject V.empty),
-        request 3 "workspace/symbol" (J.jObject V.empty),
-        note,
-        request 4 "workspace/symbol" (J.jObject V.empty),
-        request 5 "shutdown" (J.jNull ()),
-        request 6 "workspace/symbol" (J.jObject V.empty)
-      ]) lengths
-    _ =
-      assertEq (V.map codeOf said) (vec #[
-        J.jInt serverNotInitialized,
-        J.jString "answered",
-        J.jInt serverNotInitialized,
-        J.jString "answered",
-        J.jString "answered",
-        J.jInt invalidRequest
-      ]) "before `initialized` only `initialize`; after `shutdown` nothing"
+  let note = J.jObject (vec #[("jsonrpc", J.jString "2.0"), ("method", J.jString "initialized")])
+      said =
+        toldAsSent (vec #[
+          request 1 "workspace/symbol" (J.jObject V.empty),
+          request 2 "initialize" (J.jObject V.empty),
+          request 3 "workspace/symbol" (J.jObject V.empty),
+          note,
+          request 4 "workspace/symbol" (J.jObject V.empty),
+          request 5 "shutdown" (J.jNull ()),
+          request 6 "workspace/symbol" (J.jObject V.empty)
+        ]) lengths
+      _ =
+        assertEq (V.map codeOf said) (vec #[
+          J.jInt serverNotInitialized,
+          J.jString "answered",
+          J.jInt serverNotInitialized,
+          J.jString "answered",
+          J.jString "answered",
+          J.jInt invalidRequest
+        ]) "before `initialized` only `initialize`; after `shutdown` nothing"
   in assertEq (M.andThen (path #[
     "error",
     "message"
@@ -220,27 +215,26 @@ poked u =
 @test
 aClosedFileIsForgotten : () -> () ! Test
 aClosedFileIsForgotten u =
-  let
-    said =
-      told (vec #[
-        opening "file:///a" "x",
-        opening "file:///b" "y",
-        notice "textDocument/didClose" (about "file:///a"),
-        opening "file:///b" "z",
-        request 1 "test/length" (about "file:///a")
-      ]) lengths
-    looked =
-      told (vec #[
-        opening "file:///a" "x",
-        notice "textDocument/didClose" (about "file:///a"),
-        notice "test/poke" (J.jObject V.empty),
-        opening "file:///a" "y"
-      ]) poked
-    _ =
-      assertEq (M.andThen (path #[
-        "error",
-        "code"
-      ]) (V.last said)) (Just (J.jInt invalidParams)) "asked about as a file not open"
+  let said =
+        told (vec #[
+          opening "file:///a" "x",
+          opening "file:///b" "y",
+          notice "textDocument/didClose" (about "file:///a"),
+          opening "file:///b" "z",
+          request 1 "test/length" (about "file:///a")
+        ]) lengths
+      looked =
+        told (vec #[
+          opening "file:///a" "x",
+          notice "textDocument/didClose" (about "file:///a"),
+          notice "test/poke" (J.jObject V.empty),
+          opening "file:///a" "y"
+        ]) poked
+      _ =
+        assertEq (M.andThen (path #[
+          "error",
+          "code"
+        ]) (V.last said)) (Just (J.jInt invalidParams)) "asked about as a file not open"
   in assertEq (publishedOf "file:///a" looked) (vec #[
     1,
     0,
@@ -266,28 +260,26 @@ keeping kept u =
 @test
 aClosedFileTheLanguageForgetsHasTheRestLookedAtAgain : () -> () ! {Test, Mut}
 aClosedFileTheLanguageForgetsHasTheRestLookedAtAgain u =
-  let
-    said =
-      told (vec #[
-        opening "file:///a" "x",
-        opening "file:///b" "y",
-        notice "textDocument/didClose" (about "file:///a")
-      ]) (keeping (newRef V.empty))
-    _ = assertEq (publishedOf "file:///a" said) (vec #[1, 2, 0]) "the closed file, cleared"
+  let said =
+        told (vec #[
+          opening "file:///a" "x",
+          opening "file:///b" "y",
+          notice "textDocument/didClose" (about "file:///a")
+        ]) (keeping (newRef V.empty))
+      _ = assertEq (publishedOf "file:///a" said) (vec #[1, 2, 0]) "the closed file, cleared"
   in assertEq (publishedOf "file:///b" said) (vec #[2, 1]) "and the other, looked at without it"
 
 @test
 aNotificationTheLanguageHearsHasEveryOpenFileLookedAtAgain : () -> () ! Test
 aNotificationTheLanguageHearsHasEveryOpenFileLookedAtAgain u =
-  let
-    said =
-      told (vec #[
-        opening "file:///a" "x",
-        opening "file:///b" "y",
-        notice "test/poke" (J.jObject V.empty),
-        notice "test/unheard" (J.jObject V.empty)
-      ]) poked
-    _ = assertEq (publishedOf "file:///a" said) (vec #[1, 1, 1]) "at each opening, and when poked"
+  let said =
+        told (vec #[
+          opening "file:///a" "x",
+          opening "file:///b" "y",
+          notice "test/poke" (J.jObject V.empty),
+          notice "test/unheard" (J.jObject V.empty)
+        ]) poked
+      _ = assertEq (publishedOf "file:///a" said) (vec #[1, 1, 1]) "at each opening, and when poked"
   in assertEq (publishedOf "file:///b" said) (vec #[1, 1]) "and the other, once it is open"
 
 seenOwn : Ref (Vector String) -> Vector (String, () -> Asked -> Json ! Mut)
@@ -312,20 +304,19 @@ located seen u =
 @test
 aServerIsToldWhereAFileIsBeforeItsText : () -> () ! {Test, Mut}
 aServerIsToldWhereAFileIsBeforeItsText u =
-  let
-    change =
-      J.jObject (vec #[
-        ("jsonrpc", J.jString "2.0"),
-        ("method", J.jString "textDocument/didChange"),
-        ("params", J.jObject (vec #[
-          ("textDocument", J.jObject (vec #[("uri", J.jString "file:///w/a.idl")])),
-          ("contentChanges", J.jArray (vec #[J.jObject (vec #[("text", J.jString "two")])]))
-        ]))
-      ])
-    said =
-      told (vec #[
-        opening "file:///w/a.idl" "one",
-        change,
-        request 1 "test/seen" (about "file:///w/a.idl")
-      ]) (located (newRef V.empty))
+  let change =
+        J.jObject (vec #[
+          ("jsonrpc", J.jString "2.0"),
+          ("method", J.jString "textDocument/didChange"),
+          ("params", J.jObject (vec #[
+            ("textDocument", J.jObject (vec #[("uri", J.jString "file:///w/a.idl")])),
+            ("contentChanges", J.jArray (vec #[J.jObject (vec #[("text", J.jString "two")])]))
+          ]))
+        ])
+      said =
+        told (vec #[
+          opening "file:///w/a.idl" "one",
+          change,
+          request 1 "test/seen" (about "file:///w/a.idl")
+        ]) (located (newRef V.empty))
   in assertEq (M.andThen resultOf (V.last said)) (Just (J.jString "1 at /w/a.idl, 1 is one, 1 is two")) "where, once, when it is opened; its text then, and at each edit"

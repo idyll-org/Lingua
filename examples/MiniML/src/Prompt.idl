@@ -110,8 +110,7 @@ keptFile = 99
 
 keptIn : Db SessionKey SessionValue -> Int -> String ! {Thread, Mut, Div}
 keptIn db file =
-  let
-    u = setSessionSource db keptFile (answered "" (\(v : ()) -> sessionSource db file))
+  let u = setSessionSource db keptFile (answered "" (\(v : ()) -> sessionSource db file))
   in shownIn db file
 
 scratchStarted : Db SessionKey SessionValue -> String -> String
@@ -148,8 +147,7 @@ promptCommands =
 
 typeOfEntry : (db : [] Db SessionKey SessionValue) -> (rest : [] String) -> Reply ! PromptEffects
 typeOfEntry db rest =
-  let
-    u = setSessionSource db 0 rest
+  let u = setSessionSource db 0 rest
   in case toResult (\(v : ()) -> sessionTyped db 0) of
     Ok (Ok t) -> Reply.Said "${rest} : ${t}"
     Ok (Err ds) -> Reply.Said (renderAll "input.ml" rest ds)
@@ -178,10 +176,10 @@ pressed k = Event.Pressed k
 -- What the prompt writes, given `keys` and then no more.
 prompted : Vector Key -> String ! {Console, Fs, Mut, Thread, Div}
 prompted keys =
-  let
-    out =
-      snd (withOutput (\(u : ()) -> T.withEvents (V.map pressed keys) (\(v : ()) -> runPrompt ())))
-    w = removeFile ".miniml_history"
+  let out =
+        snd (withOutput (\(u : ()) ->
+          T.withEvents (V.map pressed keys) (\(v : ()) -> runPrompt ())))
+      w = removeFile ".miniml_history"
   in out
 
 @test
@@ -200,26 +198,24 @@ aThemeIsChosenAtThePrompt u =
   -- `:theme quiet` is for the prompt, not MiniML: it is not evaluated, and
   -- what is typed after it is shown as that theme shows it -- a number
   -- magenta, where it was orange.
-  let
-    out =
-      prompted (V.concat (V.fromList #[
-        typing "12",
-        enter,
-        typing ":theme quiet",
-        enter,
-        typing "34",
-        enter
-      ]))
-    a =
-      assertEq (S.contains "\u001b[38;5;215m12\u001b[0m" out) True "before, as the first theme has a number"
-    b = assertEq (S.contains "\u001b[35m34\u001b[0m" out) True "after, as `quiet` has it"
+  let out =
+        prompted (V.concat (V.fromList #[
+          typing "12",
+          enter,
+          typing ":theme quiet",
+          enter,
+          typing "34",
+          enter
+        ]))
+      a =
+        assertEq (S.contains "\u001b[38;5;215m12\u001b[0m" out) True "before, as the first theme has a number"
+      b = assertEq (S.contains "\u001b[35m34\u001b[0m" out) True "after, as `quiet` has it"
   in assertEq (S.contains "34 : Int" out and not (S.contains "Error" out)) True "and the line that chose it was no program"
 
 @test
 aCommandOfTheLanguagesIsRunWithTheRestOfItsLine : () -> () ! {Test, Console, Fs, Mut, Thread, Div}
 aCommandOfTheLanguagesIsRunWithTheRestOfItsLine u =
-  let
-    out = prompted (V.append (typing ":type 1 + 2") enter)
+  let out = prompted (V.append (typing ":type 1 + 2") enter)
   in assertEq (S.contains "1 + 2 : Int\n" out and not (S.contains "3 : Int" out)) True "what it is, and it was not run"
 
 @test
@@ -230,8 +226,7 @@ aCommandMayEnterAnEntry u =
 @test
 helpSaysTheLanguagesCommandsAndThePromptsOwn : () -> () ! {Test, Console, Fs, Mut, Thread, Div}
 helpSaysTheLanguagesCommandsAndThePromptsOwn u =
-  let
-    out = prompted (V.append (typing ":help") enter)
+  let out = prompted (V.append (typing ":help") enter)
   in assertEq (S.contains ":type EXPR" out and S.contains ":theme [NAME]" out and S.contains ":quit" out) True "each with what is written after it"
 
 @test
@@ -257,22 +252,21 @@ tabCompletesACommandAtThePrompt u =
 @test
 aModeIsEnteredWorkedInAndLeftWithWhatItKept : () -> () ! {Test, Console, Fs, Mut, Thread, Div}
 aModeIsEnteredWorkedInAndLeftWithWhatItKept u =
-  let
-    out =
-      prompted (V.concat (V.fromList #[
-        typing ":scratch",
-        enter,
-        typing "40 + 1",
-        enter,
-        typing "40 + 2",
-        enter,
-        typing ":keep",
-        enter,
-        enter
-      ]))
-    a =
-      assertEq (S.contains "scratch: try things" out and S.contains "-- scratch --" out) True "it says it began, and shows its status above its lines"
-    b = assertEq (S.contains "41 : Int" out) True "what is entered in it is run"
+  let out =
+        prompted (V.concat (V.fromList #[
+          typing ":scratch",
+          enter,
+          typing "40 + 1",
+          enter,
+          typing "40 + 2",
+          enter,
+          typing ":keep",
+          enter,
+          enter
+        ]))
+      a =
+        assertEq (S.contains "scratch: try things" out and S.contains "-- scratch --" out) True "it says it began, and shows its status above its lines"
+      b = assertEq (S.contains "41 : Int" out) True "what is entered in it is run"
   in assertEq (S.contains "scratch> " out and V.len (V.fromList (S.split "42 : Int" out)) == 3) True "under its own prompt; and what it kept begins the next line below, entered there too"
 
 @test
@@ -280,24 +274,22 @@ anUnfinishedEntryGoesOnIndented : () -> () ! {Test, Console, Fs, Mut, Thread, Di
 anUnfinishedEntryGoesOnIndented u =
   -- `let x =` is right as far as it goes: Enter starts a new line, a level
   -- in, and the entry is entered when it is whole.
-  let
-    out = prompted (V.concat (V.fromList #[typing "let x =", enter, typing "41 + 1 in x", enter]))
-    a = assertEq (S.contains "42 : Int" out) True "the whole of it, evaluated"
+  let out = prompted (V.concat (V.fromList #[typing "let x =", enter, typing "41 + 1 in x", enter]))
+      a = assertEq (S.contains "42 : Int" out) True "the whole of it, evaluated"
   in assertEq (S.contains "\n\r    \u001b[38;5;215m41" out) True "its second line after the prompt's width and a level in, the number coloured"
 
 @test
 aNameIsFoundAndPutWhereTheCursorWas : () -> () ! {Test, Console, Fs, Mut, Thread, Div}
 aNameIsFoundAndPutWhereTheCursorWas u =
   -- Ctrl-F, `tot` to find `total`, Enter to take it, Enter to enter the entry.
-  let
-    out =
-      prompted (V.concat (V.fromList #[
-        typing "let total = 7 in to",
-        V.singleton (T.ctrl "f"),
-        typing "tot",
-        enter,
-        enter
-      ]))
+  let out =
+        prompted (V.concat (V.fromList #[
+          typing "let total = 7 in to",
+          V.singleton (T.ctrl "f"),
+          typing "tot",
+          enter,
+          enter
+        ]))
   in assertEq (S.contains "7 : Int" out) True "`to` became `total`"
 
 @test
@@ -313,9 +305,8 @@ tabCompletesANameThatCanBeSeen u =
 
 editing : String -> Db SessionKey SessionValue ! {Thread, Mut, Div}
 editing src =
-  let
-    db = newSession ()
-    w = setSessionSource db 1 src
+  let db = newSession ()
+      w = setSessionSource db 1 src
   in db
 
 -- The classes of the tokens starting at byte `from`.
@@ -329,14 +320,13 @@ aNameIsColouredByWhatItResolvedTo : () -> () ! {Test, Thread, Mut, Div}
 aNameIsColouredByWhatItResolvedTo u =
   -- `f` is bound to a function and `x` is not: the same spelling of token,
   -- told apart where each is bound and where each is used.
-  let
-    classes = tokensServer (editing "let f = fun x -> x in f 1") 1
-    function = V.singleton (classOf "function")
-    a =
-      assertEq (classesAt classes 4, classesAt classes 22) (function, function) "`f`, bound and used"
-    variable = V.singleton (classOf "variable")
-    b =
-      assertEq (classesAt classes 12, classesAt classes 17) (variable, variable) "`x`, a parameter"
+  let classes = tokensServer (editing "let f = fun x -> x in f 1") 1
+      function = V.singleton (classOf "function")
+      a =
+        assertEq (classesAt classes 4, classesAt classes 22) (function, function) "`f`, bound and used"
+      variable = V.singleton (classOf "variable")
+      b =
+        assertEq (classesAt classes 12, classesAt classes 17) (variable, variable) "`x`, a parameter"
   in assertEq (classesAt classes 0, classesAt classes 24) (V.singleton (classOf "keyword"), V.singleton (classOf "number")) "and what a spelling says is as it was"
 
 @test
@@ -345,17 +335,16 @@ thePromptShowsAFunctionsNameAndAnotherNameApart u =
   -- `f` is a function's name and `x` is not. In the theme a prompt starts
   -- in, a function's name has a colour and another name is as it is; in
   -- `bright`, each has its own.
-  let
-    out = prompted (V.append (typing "let f = fun x -> x in f 1") enter)
-    a =
-      assertEq (S.contains "\u001b[38;5;117mf\u001b[0m" out, S.contains " x " out) (True, True) "the function's name coloured, the parameter's plain"
-    bright =
-      prompted (V.concat (V.fromList #[
-        typing ":theme bright",
-        enter,
-        typing "let f = fun x -> x in f 1",
-        enter
-      ]))
+  let out = prompted (V.append (typing "let f = fun x -> x in f 1") enter)
+      a =
+        assertEq (S.contains "\u001b[38;5;117mf\u001b[0m" out, S.contains " x " out) (True, True) "the function's name coloured, the parameter's plain"
+      bright =
+        prompted (V.concat (V.fromList #[
+          typing ":theme bright",
+          enter,
+          typing "let f = fun x -> x in f 1",
+          enter
+        ]))
   in assertEq (S.contains "\u001b[93mf\u001b[0m" bright, S.contains "\u001b[94mx\u001b[0m" bright) (True, True) "and in `bright`, a colour each"
 
 -- The names coloured as a function's in `src`, each with the byte it starts at.
@@ -374,15 +363,14 @@ anUnfinishedEntrysFunctionsAreColouredAsTheyAreWritten u =
   -- No `in` yet, so nothing is resolved: a `let` with parameters after its
   -- name, a `let rec`, and a `let` of a `fun` are functions by how they are
   -- written, and so is a use of one.
-  let
-    a = assertEq (functions "let foo a = a") (V.fromList #["foo@4"]) "parameters after the name"
-    b =
-      assertEq (functions "let rec f n = f n") (V.fromList #[
-        "f@8",
-        "f@14"
-      ]) "a `let rec`, and its use of itself"
-    c = assertEq (functions "let g = fun x ->") (V.fromList #["g@4"]) "a `fun` as the value"
-    d = assertEq (functions "let x = 1") V.empty "and a plain `let` is no function"
+  let a = assertEq (functions "let foo a = a") (V.fromList #["foo@4"]) "parameters after the name"
+      b =
+        assertEq (functions "let rec f n = f n") (V.fromList #[
+          "f@8",
+          "f@14"
+        ]) "a `let rec`, and its use of itself"
+      c = assertEq (functions "let g = fun x ->") (V.fromList #["g@4"]) "a `fun` as the value"
+      d = assertEq (functions "let x = 1") V.empty "and a plain `let` is no function"
   in assertEq (functions "let foo a = a in foo 1") (V.fromList #[
     "foo@4",
     "foo@17"

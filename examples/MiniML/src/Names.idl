@@ -137,8 +137,7 @@ kindOf src ids value =
 -- Where a `let`'s name is seen: its body, and its value too when it is `rec`.
 scopesOf : Bool -> ResolvedExpr -> ResolvedExpr -> Vector Meta ! ResolvedWriting
 scopesOf rec v b =
-  let
-    a = sofarResolved ()
+  let a = sofarResolved ()
   in if rec
     then V.fromList #[metaResolvedExpr a v, metaResolvedExpr a b]
     else V.singleton (metaResolvedExpr a b)

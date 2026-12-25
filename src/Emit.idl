@@ -207,9 +207,8 @@ unescapedFrom : String -> Int -> Int -> Int -> List String -> List String
 unescapedFrom s i n from acc
   | i >= n = L.reverse (S.slice s from n :: acc)
   | S.byteAt s i == Just 92 =
-    let
-      piece = S.slice s from i
-      next = S.slice s (i + 1) (i + 2)
+    let piece = S.slice s from i
+        next = S.slice s (i + 1) (i + 2)
     in unescapedFrom s (i + 2) n (i + 2) (escapeOf next :: piece :: acc)
   | otherwise = unescapedFrom s (i + 1) n from acc
 
@@ -241,9 +240,8 @@ templates : List (String, List M.TokenTree) -> List Piece -> List M.TokenTree ! 
 templates holes Nil = Nil
 templates holes (piece :: Nil) = pieceOf holes piece
 templates holes (piece :: rest) =
-  let
-    first = pieceOf holes piece
-    more = templates holes rest
+  let first = pieceOf holes piece
+      more = templates holes rest
   in L.append first (M.punct ";" :: more)
 
 pieceOf : List (String, List M.TokenTree) -> Piece -> List M.TokenTree ! Expand

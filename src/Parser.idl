@@ -169,20 +169,17 @@ cur u = State.get ()
 @pub
 nth : {k : Type} -> Int -> k ! State (Parser k)
 nth n =
-  let
-    p = cur {k} ()
-    f = p.pFuel
+  let p = cur {k} ()
+      f = p.pFuel
   in if f <= 0
     then (if f == 0
-      then (let
-        _ = State.put { p | pFuel = 0 - 1 }
-        _ = error {k} "the parser is stuck here"
-      in p.pEof)
+      then (let _ = State.put { p | pFuel = 0 - 1 }
+                _ = error {k} "the parser is stuck here"
+            in p.pEof)
       else p.pEof)
-    else let
-      _ = State.put { p | pFuel = f - 1 }
-      i = p.pPos + n
-    in arrayGetOr p.pEof p.pKinds i
+    else let _ = State.put { p | pFuel = f - 1 }
+             i = p.pPos + n
+         in arrayGetOr p.pEof p.pKinds i
 
 @pub
 at : {k : Type} -> {auto e : PartialEq k} -> k -> Bool ! State (Parser k)
@@ -201,21 +198,19 @@ atEnd u = let p = cur {k} () in p.pPos >= arrayLen p.pKinds
 @pub
 open : {k : Type} -> () -> Int ! State (Parser k)
 open u =
-  let
-    p = cur {k} ()
-    m = emit opOpen p.pErr 0
-    _ = deeper {k} 1
+  let p = cur {k} ()
+      m = emit opOpen p.pErr 0
+      _ = deeper {k} 1
   in m
 
 -- Close the node opened at `m`, as a `k`; its mark, for `openBefore`.
 @pub
 close : {k : Type} -> Int -> k -> Int ! State (Parser k)
 close m kd =
-  let
-    p = cur {k} ()
-    _ = State.put { p | pOpKinds = B.put p.pOpKinds m kd }
-    _ = emit opClose p.pErr 0
-    _ = deeper {k} (0 - 1)
+  let p = cur {k} ()
+      _ = State.put { p | pOpKinds = B.put p.pOpKinds m kd }
+      _ = emit opClose p.pErr 0
+      _ = deeper {k} (0 - 1)
   in m
 
 -- Open a node before the one closed at `m`, so that it holds it; the new
@@ -223,24 +218,24 @@ close m kd =
 @pub
 openBefore : {k : Type} -> Int -> Int ! State (Parser k)
 openBefore m =
-  let
-    p = cur {k} ()
-    here = B.len p.pOps
-    _ =
-      if B.at 0 p.pOps m == opOpen then State.put { p | pArgs = B.put p.pArgs m (here - m) } else ()
-    n = emit opOpen p.pErr 0
-    _ = deeper {k} 1
+  let p = cur {k} ()
+      here = B.len p.pOps
+      _ =
+        if B.at 0 p.pOps m == opOpen
+          then State.put { p | pArgs = B.put p.pArgs m (here - m) }
+          else ()
+      n = emit opOpen p.pErr 0
+      _ = deeper {k} 1
   in n
 
 -- Take the next token.
 @pub
 advance : {k : Type} -> () -> () ! State (Parser k)
 advance u =
-  let
-    p0 = cur {k} ()
-    _ = emit opAdvance p0.pErr 0
-    p = cur {k} ()
-    _ = State.put { p | pPos = p.pPos + 1, pFewest = p.pDepth }
+  let p0 = cur {k} ()
+      _ = emit opAdvance p0.pErr 0
+      p = cur {k} ()
+      _ = State.put { p | pPos = p.pPos + 1, pFewest = p.pDepth }
   in refill {k} ()
 
 -- Take the next token if it is a `k`.
@@ -261,23 +256,21 @@ expect want
 @pub
 error : {k : Type} -> String -> () ! State (Parser k)
 error msg =
-  let
-    p = cur {k} ()
-    i = B.len p.pMsgs
-    _ = State.put { p | pMsgs = B.push p.pMsgs msg }
-    _ = emit opError p.pErr i
+  let p = cur {k} ()
+      i = B.len p.pMsgs
+      _ = State.put { p | pMsgs = B.push p.pMsgs msg }
+      _ = emit opError p.pErr i
   in ()
 
 -- Take the next token into a node of errors, saying what is wrong with it.
 @pub
 advanceWithError : {k : Type} -> String -> () ! State (Parser k)
 advanceWithError msg =
-  let
-    m = open {k} ()
-    _ = error {k} msg
-    _ = advance {k} ()
-    p = cur {k} ()
-    _ = close m p.pErr
+  let m = open {k} ()
+      _ = error {k} msg
+      _ = advance {k} ()
+      p = cur {k} ()
+      _ = close m p.pErr
   in ()
 
 -- Everything it said, each node's `Open` in its place: a chain of forward
@@ -285,14 +278,13 @@ advanceWithError msg =
 @pub
 events : {k : Type} -> Parser k -> Events k
 events p =
-  let
-    ops = B.freeze p.pOps
-    kinds = B.freeze p.pOpKinds
-    args = B.freeze p.pArgs
-    n = arrayLen ops
-    absorbed = mark ops args 0 n (V.toArray (V.replicate n False))
-    laid =
-      lay ops kinds args absorbed 0 0 n (V.toArray (V.replicate n 0)) (V.toArray (V.replicate n p.pErr)) (V.toArray (V.replicate n 0))
+  let ops = B.freeze p.pOps
+      kinds = B.freeze p.pOpKinds
+      args = B.freeze p.pArgs
+      n = arrayLen ops
+      absorbed = mark ops args 0 n (V.toArray (V.replicate n False))
+      laid =
+        lay ops kinds args absorbed 0 0 n (V.toArray (V.replicate n 0)) (V.toArray (V.replicate n p.pErr)) (V.toArray (V.replicate n 0))
   in layEvents p.pErr laid (B.freeze p.pMsgs)
 
 layEvents : {k : Type} -> k -> (Array Int, Array k, Array Int) -> Array String -> Events k
@@ -303,8 +295,7 @@ mark : Array Int -> Array Int -> Int -> Int -> Array Bool -> Array Bool
 mark ops args i n absorbed
   | i >= n = absorbed
   | otherwise =
-    let
-      fp = if ai ops i == opOpen then ai args i else 0
+    let fp = if ai ops i == opOpen then ai args i else 0
     in mark ops args (i + 1) n (if fp > 0 then arraySet absorbed (i + fp) True else absorbed)
 
 -- Event `i` on, written from slot `o` on: an `Open` some chain took in is
@@ -327,13 +318,11 @@ lay ops kinds args absorbed i o n outOps outKinds outArgs
   | i >= n = (outOps, outKinds, outArgs)
   | arrayGetOr False absorbed i = lay ops kinds args absorbed (i + 1) o n outOps outKinds outArgs
   | otherwise =
-    let
-      op = ai ops i
+    let op = ai ops i
     in if op == opOpen
-      then let
-        len = chainLength args i 1
-        chained = layChain kinds args i (o + len - 1) outOps outKinds
-      in layNext ops kinds args absorbed (i + 1) (o + len) n chained outArgs
+      then let len = chainLength args i 1
+               chained = layChain kinds args i (o + len - 1) outOps outKinds
+           in layNext ops kinds args absorbed (i + 1) (o + len) n chained outArgs
       else lay ops kinds args absorbed (i + 1) (o + 1) n (arraySet outOps o op) outKinds (arraySet outArgs o (ai args i))
 
 @terminating
@@ -371,22 +360,20 @@ layChain
   -> Array k
   -> (Array Int, Array k)
 layChain kinds args i o outOps outKinds =
-  let
-    ops2 = arraySet outOps o opOpen
-    ks2 =
-      case arrayIndex kinds i of
-        Just ok -> arraySet outKinds o (arrayAt kinds i ok)
-        Nothing -> outKinds
-    fp = ai args i
+  let ops2 = arraySet outOps o opOpen
+      ks2 =
+        case arrayIndex kinds i of
+          Just ok -> arraySet outKinds o (arrayAt kinds i ok)
+          Nothing -> outKinds
+      fp = ai args i
   in if fp > 0 then layChain kinds args (i + fp) (o - 1) ops2 ks2 else (ops2, ks2)
 
 -- `by` more nodes open, or fewer; closing out past the fewest there have been
 -- since the last token is progress.
 deeper : {k : Type} -> Int -> () ! State (Parser k)
 deeper by =
-  let
-    p = cur {k} ()
-    now = p.pDepth + by
+  let p = cur {k} ()
+      now = p.pDepth + by
   in if now < p.pFewest
     then (let _ = State.put { p | pDepth = now, pFewest = now } in refill {k} ())
     else State.put { p | pDepth = now }
@@ -398,9 +385,8 @@ refill u = let p = cur {k} () in if p.pFuel >= 0 then State.put { p | pFuel = fu
 -- One more event; its index.
 emit : {k : Type} -> Int -> k -> Int -> Int ! State (Parser k)
 emit op kd arg =
-  let
-    p = cur {k} ()
-    i = B.len p.pOps
-    _ =
-      State.put { p | pOps = B.push p.pOps op, pOpKinds = B.push p.pOpKinds kd, pArgs = B.push p.pArgs arg }
+  let p = cur {k} ()
+      i = B.len p.pOps
+      _ =
+        State.put { p | pOps = B.push p.pOps op, pOpKinds = B.push p.pOpKinds kd, pArgs = B.push p.pArgs arg }
   in i

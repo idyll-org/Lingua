@@ -156,8 +156,7 @@ punctPiece
   -> Result (Int, String) (Vector Piece)
 punctPiece a p (Err e) i = Err e
 punctPiece a p (Ok xs) i =
-  let
-    c = S.slice p i (i + 1)
+  let c = S.slice p i (i + 1)
   in if c == "=" or c == "|" or c == "*" or c == "?" or c == ":"
     then Ok (V.pushBack xs (Piece.Punct c (a + i)))
     else Err (a + i, "`${c}` is not ungrammar")
@@ -171,8 +170,7 @@ unescapeFrom : String -> Int -> String -> String
 unescapeFrom x i acc
   | i >= S.byteLength x = acc
   | S.slice x i (i + 1) == "\\" =
-    let
-      c = S.slice x (i + 1) (i + 2)
+    let c = S.slice x (i + 1) (i + 2)
     in unescapeFrom x (i + 2) (acc ++ (if c == "n" then "\n" else if c == "t" then "\t" else c))
   | otherwise = unescapeFrom x (i + 1) (acc ++ S.slice x i (i + 1))
 
@@ -240,8 +238,7 @@ altLoop ls i stop acc =
   case seqLoop ls i stop V.empty of
     Err e -> Err e
     Ok (s, j) ->
-      let
-        acc2 = V.pushBack acc s
+      let acc2 = V.pushBack acc s
       in if isPunct "|" (V.get ls j)
         then altLoop ls (j + 1) stop acc2
         else Ok (if V.len acc2 == 1 then (V.getOr (Seq V.empty) acc2 0, j) else (Alt acc2, j))
