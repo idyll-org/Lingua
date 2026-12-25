@@ -89,7 +89,7 @@ scratchCommands =
     ("drop", "", "leave, with nothing", dropAll)
   ]
 
-keepLast : (db : [] Db SessionKey SessionValue) -> (rest : [] String) -> Reply ! ScratchEffects
+keepLast : Db SessionKey SessionValue -> (rest : [] String) -> Reply ! ScratchEffects
 keepLast db rest = Reply.Back (answered "" (\(u : ()) -> sessionSource db keptFile))
 
 dropAll : (db : [] Db SessionKey SessionValue) -> (rest : [] String) -> Reply ! ScratchEffects
@@ -106,7 +106,7 @@ promptCommands =
     ("scratch", "[NOTE]", "try things in a scratch prompt", scratchOne)
   ]
 
-sizeOfEntry : (db : [] Db SessionKey SessionValue) -> (rest : [] String) -> Reply ! PromptEffects
+sizeOfEntry : Db SessionKey SessionValue -> String -> Reply ! PromptEffects
 sizeOfEntry db rest =
   let u = setSessionSource db 0 rest
   in Reply.Said "${rest} : ${answered "no text" (\(v : ()) -> showInt (sessionSize db 0))}"
