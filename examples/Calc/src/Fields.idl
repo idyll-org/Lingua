@@ -5,8 +5,9 @@
 -- This module imports nothing from `Std.Tuple`: what `lang!` writes imports
 -- what it uses.
 
-use Lingua.Macros (lang)
-use Lingua.Lang (noMeta)
+use Lingua (lang)
+use Lingua.Span (Span)
+use Lingua.Span.Span.*
 use Std.Collections.Vector as V
 use Std.Collections.Vector (Vector)
 use Std.Test (assertEq)
@@ -17,21 +18,18 @@ lang! {
 }
 
 lang! {
-  Named
-  Thing + Thing { name : String }
+  Named with set
+  Thing + Thing { name : String, parts : Vector String }
 }
 
 leaf : String -> Vector String -> Maybe String -> Vector Float -> Int ! FieldsWriting
-leaf name tags note weights = newFieldsItem noMeta name tags note weights V.empty
+leaf name tags note weights = newFieldsItem name tags note weights V.empty
 
 two : () -> Int ! FieldsWriting
 two u =
   let a = leaf "first" (V.fromList #["a", "b"]) (Just "noted") (V.fromList #[1.5, 2.5])
       b = leaf "second" (V.fromList #["c"]) Nothing (V.fromList #[3.25, 4.0, 5.0])
-  in newFieldsItem noMeta "root" (V.fromList #["x", "y", "z"]) (Just "top") V.empty (V.fromList #[
-    a,
-    b
-  ])
+  in newFieldsItem "root" (V.fromList #["x", "y", "z"]) (Just "top") V.empty (V.fromList #[a, b])
 
 -- The two children of the root, in order.
 children : FieldsProgram -> Vector Int
@@ -88,8 +86,26 @@ aStringBesideListsOfStringsReadsBack u =
 @test
 aStringFieldNeedsNoUseLinesOfItsOwn : () -> () ! Test
 aStringFieldNeedsNoUseLinesOfItsOwn u =
-  let p = writtenNamed (\(u2 : ()) -> newNamedThing noMeta "it")
+  let p = writtenNamed (\(u2 : ()) -> newNamedThing "it" V.empty)
   in assertEq (namedThingName (namedArena p) (namedRoot p)) "it" "the name written"
+
+-- A node written from a place, and its fields given again once it is made.
+renamed : () -> Int ! NamedWriting
+renamed u =
+  let thing = newNamedThingAt (Span 3 8) "it" (V.fromList #["a", "b"])
+      kind = kindNewNamedThing thing
+      _ = case kind of NamedThingKind.Thing -> setNamedThingName thing "that"
+  in thing
+
+@test
+aNodeJustWrittenIsChangedInPlace : () -> () ! Test
+aNodeJustWrittenIsChangedInPlace u =
+  let p = writtenNamed renamed
+      a = namedArena p
+      it = namedRoot p
+      _ = assertEq (namedThingName a it) "that" "its name, given again"
+      _ = assertEq (namedThingParts a it) (V.fromList #["a", "b"]) "and the rest as it was"
+  in assertEq (spanNamedThing a it) (Span 3 8) "from where it was written from"
 
 -- Lists inside lists, truths, and options inside lists.
 lang! {
@@ -99,15 +115,14 @@ lang! {
 
 nestedRow : () -> Int ! NestedWriting
 nestedRow u =
-  newNestedRow noMeta (V.fromList #[
-    V.fromList #["a", "b"],
-    V.empty,
-    V.fromList #["c"]
-  ]) (V.fromList #[True, False, True]) (V.fromList #[
-    Just "g",
-    Nothing,
-    Just "h"
-  ]) (Just 0.5) (V.fromList #[V.fromList #[1, 2], V.fromList #[3]])
+  newNestedRow (V.fromList #[V.fromList #["a", "b"], V.empty, V.fromList #["c"]]) (V.fromList #[
+    True,
+    False,
+    True
+  ]) (V.fromList #[Just "g", Nothing, Just "h"]) (Just 0.5) (V.fromList #[
+    V.fromList #[1, 2],
+    V.fromList #[3]
+  ])
 
 @test
 listsInsideListsReadBack : () -> () ! Test

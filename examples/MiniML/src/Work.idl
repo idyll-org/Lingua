@@ -8,12 +8,10 @@
 -- command that reads its files once asks the same queries of a batch
 -- (`batchSession`), which runs each pass once and keeps nothing else.
 
-use Lingua.Database (database)
-use Lingua.Green (Green)
+use Lingua (database)
 use Lingua.Diagnostic (Diagnostic, message, parseErrors, collect, renderAll)
 use Lingua.Table (tabled)
-use Lingua.Query as Q
-use Lingua.Query (Db, QueryError)
+use Lingua.Query (QueryError)
 use MiniLanguage.Syntax
 use MiniLanguage.Names
 use MiniLanguage.Desugar
@@ -32,7 +30,7 @@ database! {
   pub Session
     | input source (file : Int) : String
     | input place (file : Int) : String
-    | query parsed (file : Int) : (Green Mini, Vector (Int, String)) = parseMini (querySource file)
+    | query parsed (file : Int) : (MiniTree, Vector (Int, String)) = parseMini (querySource file)
     | query program (file : Int) : (Maybe CoreProgram, Vector Binder, Vector Diagnostic) =
         compile V.empty (queryParsed file)
     | query elaborated (file : Int) : Result (Vector Diagnostic) TypedProgram =
@@ -66,7 +64,7 @@ bindersOf (_, bs, _) = bs
 @pub
 compile
    : Vector String
-  -> (Green Mini, Vector (Int, String))
+  -> (MiniTree, Vector (Int, String))
   -> (Maybe CoreProgram, Vector Binder, Vector Diagnostic)
 compile imports (g, errs) =
   if V.isEmpty errs
@@ -81,10 +79,7 @@ compiled
 compiled ((p, bs), ds) = (if V.isEmpty ds then Just p else Nothing, bs, ds)
 
 -- A file's type, with what the units it depends on export in scope.
-linkedOf
-   : Vector (String, Ty)
-  -> (Green Mini, Vector (Int, String))
-  -> Result (Vector Diagnostic) Ty
+linkedOf : Vector (String, Ty) -> (MiniTree, Vector (Int, String)) -> Result (Vector Diagnostic) Ty
 linkedOf imports parsed =
   case compile (V.map (\(i : (String, Ty)) -> fst i) imports) parsed of
     (Just f, _, _) ->
@@ -196,24 +191,22 @@ annotatedSource src =
 vec : {a : Type} -> List a -> Vector a
 vec xs = V.fromList xs
 
-signaturesOf
-   : Db SessionKey SessionValue
-  -> Result (QueryError SessionKey) (Vector String) ! {Thread, Mut, Div}
+signaturesOf : SessionDb -> Result (QueryError SessionKey) (Vector String) ! {Thread, Mut, Div}
 signaturesOf db = toResult (\(u : ()) -> sessionSignatures db (vec #[1, 2]))
 
 resultOf2
-   : Db SessionKey SessionValue
+   : SessionDb
   -> Result (QueryError SessionKey) (Result (Vector Diagnostic) String) ! {Thread, Mut, Div}
 resultOf2 db = toResult (\(u : ()) -> sessionResult db 2)
 
-twoFiles : () -> Db SessionKey SessionValue ! {Thread, Mut, Div}
+twoFiles : () -> SessionDb ! {Thread, Mut, Div}
 twoFiles u =
   let db = newSession ()
       _ = setSessionSource db 1 "let id = fun x -> x in id"
       _ = setSessionSource db 2 "let rec fact n = if n < 2 then 1 else n * fact (n - 1) in fact 5"
       _ = signaturesOf db
       _ = resultOf2 db
-      _ = Q.takeLog db
+      _ = logSession db
   in db
 
 @test
@@ -222,7 +215,7 @@ eachFileIsCompiledOnce u =
   let db = twoFiles ()
       _ = assertEq (signaturesOf db) (Ok (vec #["(t0 -> t0)", "Int"])) "both typed"
       _ = assertEq (resultOf2 db) (Ok (Ok "120 : Int")) "and the second run"
-  in assertEq (Q.takeLog db) V.empty "nothing ran again"
+  in assertEq (logSession db) V.empty "nothing ran again"
 
 @test
 anEditReCompilesOnlyItsFile : () -> () ! {Test, Thread, Mut, Div}
@@ -231,7 +224,7 @@ anEditReCompilesOnlyItsFile u =
       _ = setSessionSource db 2 "let rec fact n = if n < 2 then 1 else n * fact (n - 1) in fact 6"
       _ = assertEq (resultOf2 db) (Ok (Ok "720 : Int")) "the new answer"
   in assertEq
-    (Q.takeLog db)
+    (logSession db)
     (vec #[
       SessionKey.Parsed 2,
       SessionKey.Program 2,
@@ -252,6 +245,6 @@ aCommentStopsAtTheElaboration u =
       _ = setSessionSource db 1 "let id = fun x -> x in id -- the identity"
       _ = assertEq (signaturesOf db) (Ok (vec #["(t0 -> t0)", "Int"])) "the same types"
   in assertEq
-    (Q.takeLog db)
+    (logSession db)
     (vec #[SessionKey.Parsed 1, SessionKey.Program 1, SessionKey.Elaborated 1])
     "cut off at the elaboration"

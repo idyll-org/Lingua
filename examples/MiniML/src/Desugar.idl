@@ -2,9 +2,9 @@
 -- `Resolved` to it -- declared as what changes (`lang!`), and the pass as only
 -- its cases (`pass!`). Every name is an id by now (`Names`).
 
-use Lingua.Macros (lang, pass)
+use Lingua (lang, pass)
 use Lingua.Diagnostic (Report, Diagnostic, errorAt, withNote, say)
-use Lingua.Lang (Meta)
+use Lingua.Span (Span)
 use MiniLanguage.Syntax
 use MiniLanguage.Names
 use Std.Collections.Vector as V
@@ -51,7 +51,7 @@ pass! {
            _ -> Let { id, value = lambdas here params value, body } })
 }
 
-needsAnArgument : Meta -> Diagnostic
+needsAnArgument : Span -> Diagnostic
 needsAnArgument at =
   withNote
     "a recursive value that is not a function has nothing to stand on: write `let rec f x = …`"
@@ -59,22 +59,21 @@ needsAnArgument at =
 
 -- `fun` of each of `params` in turn, around `body`: each where the node that
 -- took them was, `at`.
-lambdas : Meta -> Vector Int -> CoreExpr -> CoreExpr ! CoreWriting
+lambdas : Span -> Vector Int -> CoreExpr -> CoreExpr ! CoreWriting
 lambdas at params body =
-  V.foldr (\(p : Int) (acc : CoreExpr) -> newCoreExprLam at p acc) body params
+  V.foldr (\(p : Int) (acc : CoreExpr) -> newCoreExprLamAt at p acc) body params
 
 -- An atom, as the expression it is: read off the source's atom, and written
 -- where it was.
 @terminating
 atomExpr : ResolvedArena -> ResolvedAtom -> CoreExpr ! {Report, CoreWriting}
 atomExpr src a =
-  let s = resolvedStart src a
-      e = resolvedEnd src a
+  let at = spanResolvedAtom src a
   in case kindResolvedAtom src a of
     ResolvedAtomKind.Literal ->
-      resolvedAtomLiteralNumber src a |> S.toInt |> M.withDefault 0 |> newCoreExprIntSpan s e
-    ResolvedAtomKind.BoolLit -> newCoreExprBoolSpan s e (resolvedAtomBoolLitValue src a == "true")
-    ResolvedAtomKind.NameRef -> newCoreExprVarSpan s e (resolvedAtomNameRefId src a)
+      resolvedAtomLiteralNumber src a |> S.toInt |> M.withDefault 0 |> newCoreExprIntAt at
+    ResolvedAtomKind.BoolLit -> newCoreExprBoolAt at (resolvedAtomBoolLitValue src a == "true")
+    ResolvedAtomKind.NameRef -> newCoreExprVarAt at (resolvedAtomNameRefId src a)
     ResolvedAtomKind.Paren -> desugarExpr src (resolvedAtomParenExpr src a)
 
 -- The expression a program is.

@@ -1,4 +1,4 @@
--- The original's tests of `Lingua.Repl`.
+-- The original's tests of `Lingua.Internal.Repl`.
 
 use Std.Test (assertEq)
 use Std.Collections.Vector as V
@@ -11,12 +11,12 @@ use Std.Tuple (fst, snd)
 use Std.Console (withOutput, withInput)
 use Std.Terminal as T
 use Std.Terminal (Key, Event, Code)
-use Lingua.Green as G
-use Lingua.Lsp (classOf)
+use Lingua.Internal.Green as G
+use Lingua.Internal.Lsp (classOf)
 use LineEditor (Editor)
 use Doodle as D
 use Doodle (Buffer)
-use Lingua.Repl (Theme, Reply, Spoken, Hit, Finder, Found, Step, Opened, Manner, Paging, unfinished, candidates, byteAt, finder, finderOf, findKey, shownIn, findDrawn, find, hitName, painted, themeOr, themeName, command, commandOf, commandNames, helped, commandCandidates, editorOf, run, runMode, saying, spoke, plainManner, manner, quittingManner, pane, paging, pagingShown, pagingAt, pagesKey, pagesDrawn)
+use Lingua.Internal.Repl (Theme, Reply, Spoken, Hit, Finder, Found, Step, Opened, Manner, Paging, unfinished, candidates, byteAt, finder, finderOf, findKey, shownIn, findDrawn, find, hitName, painted, themeOr, themeName, command, commandOf, commandNames, helped, commandCandidates, editorOf, run, runMode, saying, spoke, plainManner, manner, quittingManner, pane, paging, pagingShown, pagingAt, pagesKey, pagesDrawn)
 
 -- What the prompts in these tests do: what a prompt does, and nothing more.
 effect Here = {Console, Terminal, Fs, Mut}

@@ -3,10 +3,8 @@
 -- and a typed AST of (`syntax!`), the language the grammar implies
 -- (`lang!`), and how a program is set out (`format!`).
 
-use Lingua.Macros (syntax, lang)
-use Lingua.FormatMacro (format)
+use Lingua (syntax, lang, format)
 use MiniLanguage.Tokens (Token, foldToken)
-use Lingua.Green (Green, dump, text)
 use Std.Collections.Vector as V
 use Std.Collections.Vector (Vector)
 use Std.String as S
@@ -93,7 +91,7 @@ format! {
 -- The tree of `input`, drawn.
 @pub
 drawn : String -> String
-drawn input = input |> parseMini |> fst |> dump displayMini
+drawn input = input |> parseMini |> fst |> drawMini
 
 -- --- tests -------------------------------------------------------------------
 
@@ -102,10 +100,10 @@ everyProgramComesBackByteForByte : () -> () ! Test
 everyProgramComesBackByteForByte u =
   let _ =
         assertEq
-          (text (fst (parseMini "let rec f n = f n in f 1 -- loops\n")))
+          (textMini (rootMini (fst (parseMini "let rec f n = f n in f 1 -- loops\n"))))
           "let rec f n = f n in f 1 -- loops\n"
           "a comment kept"
-  in assertEq (text (fst (parseMini "let x = in (1"))) "let x = in (1" "and a broken one"
+  in assertEq (textMini (rootMini (fst (parseMini "let x = in (1")))) "let x = in (1" "and a broken one"
 
 -- `f x + 1` is `(f x) + 1`: the argument is an atom, and application binds
 -- tighter than any operator.

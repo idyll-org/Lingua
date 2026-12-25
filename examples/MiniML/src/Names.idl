@@ -11,8 +11,8 @@
 -- and `amend`s it as it learns more. The table is the editor's: going to a
 -- definition, references, completion and symbols all read it.
 
-use Lingua.Macros (lang, pass)
-use Lingua.Lang (Meta, noMeta)
+use Lingua (lang, pass)
+use Lingua.Span (Span, nowhere)
 use Lingua.Diagnostic (Report, errorAt, say, collect)
 use Lingua.Table (Table, enter, amend, tabled)
 use MiniLanguage.Syntax
@@ -42,14 +42,14 @@ lang! {
 -- functions below.)
 @pub
 @derive(Debug, PartialEq)
-data Binder = Binder String Meta String (Vector Meta) (Vector Meta)
+data Binder = Binder String Span String (Vector Span) (Vector Span)
 
 @pub
 binderName : Binder -> String
 binderName (Binder n _ _ _ _) = n
 
 @pub
-binderAt : Binder -> Meta
+binderAt : Binder -> Span
 binderAt (Binder _ m _ _ _) = m
 
 @pub
@@ -57,11 +57,11 @@ binderKind : Binder -> String
 binderKind (Binder _ _ k _ _) = k
 
 @pub
-binderScopes : Binder -> Vector Meta
+binderScopes : Binder -> Vector Span
 binderScopes (Binder _ _ _ s _) = s
 
 @pub
-binderUses : Binder -> Vector Meta
+binderUses : Binder -> Vector Span
 binderUses (Binder _ _ _ _ u) = u
 
 -- The id of a name bound nowhere. It has no entry: it was reported.
@@ -83,42 +83,42 @@ pass! {
     | Lam { raw params, later body } ->
         (let ids = declareAll src params in
          let b = body (bindAll src params ids env) in
-         let u = seenIn ids (V.singleton (metaResolvedExpr (sofarResolved ()) b)) in
+         let u = seenIn ids (V.singleton (spanResolvedExpr (sofarResolved ()) b)) in
          Lam { params = ids, body = b })
     | Let { recursive, raw name, raw params, raw value, later body } ->
         (let rec = M.isJust recursive in
-         let self = declare (surfaceNameIdent src name) (metaSurfaceName src name) "variable" in
+         let self = declare (surfaceNameIdent src name) (spanSurfaceName src name) "variable" in
          let outer = (surfaceNameIdent src name, self) :: env in
          let ids = declareAll src params in
          let v = resolveExpr src (bindAll src params ids (if rec then outer else env)) value in
          let b = body outer in
          let u = amend self (kindAndScopes (kindOf src ids value) (scopesOf rec v b)) in
-         let w = seenIn ids (V.singleton (metaResolvedExpr (sofarResolved ()) v)) in
+         let w = seenIn ids (V.singleton (spanResolvedExpr (sofarResolved ()) v)) in
          Let { recursive = rec, id = self, params = ids, value = v, body = b })
 }
 
 lookupName : String -> Env -> Maybe Int
 lookupName n env = M.map snd (L.find (\(p : (String, Int)) -> fst p == n) env)
 
-usedAt : Meta -> Binder -> Binder
+usedAt : Span -> Binder -> Binder
 usedAt m (Binder n at k s us) = Binder n at k s (V.pushBack us m)
 
-kindAndScopes : String -> Vector Meta -> Binder -> Binder
+kindAndScopes : String -> Vector Span -> Binder -> Binder
 kindAndScopes kind scopes (Binder n at _ _ us) = Binder n at kind scopes us
 
-scopedTo : Vector Meta -> Binder -> Binder
+scopedTo : Vector Span -> Binder -> Binder
 scopedTo scopes (Binder n at k _ us) = Binder n at k scopes us
 
 -- A new binder, seen nowhere and used nowhere yet.
-declare : String -> Meta -> String -> Int ! Table Binder
+declare : String -> Span -> String -> Int ! Table Binder
 declare name at kind = enter (Binder name at kind V.empty V.empty)
 
 declareAll : SurfaceArena -> Vector SurfaceParam -> Vector Int ! Table Binder
 declareAll src params =
   V.foldl (\(acc : Vector Int) (p : SurfaceParam) ->
-    V.pushBack acc (declare (surfaceParamIdent src p) (metaSurfaceParam src p) "parameter")) V.empty params
+    V.pushBack acc (declare (surfaceParamIdent src p) (spanSurfaceParam src p) "parameter")) V.empty params
 
-seenIn : Vector Int -> Vector Meta -> () ! Table Binder
+seenIn : Vector Int -> Vector Span -> () ! Table Binder
 seenIn ids scopes = V.foldl (\(u : ()) (id : Int) -> amend id (scopedTo scopes)) () ids
 
 -- The parameters, each bound to its id, in front of `env`.
@@ -135,15 +135,15 @@ kindOf src ids value =
     else "variable"
 
 -- Where a `let`'s name is seen: its body, and its value too when it is `rec`.
-scopesOf : Bool -> ResolvedExpr -> ResolvedExpr -> Vector Meta ! ResolvedWriting
+scopesOf : Bool -> ResolvedExpr -> ResolvedExpr -> Vector Span ! ResolvedWriting
 scopesOf rec v b =
   let a = sofarResolved ()
   in if rec
-    then V.fromList #[metaResolvedExpr a v, metaResolvedExpr a b]
-    else V.singleton (metaResolvedExpr a b)
+    then V.fromList #[spanResolvedExpr a v, spanResolvedExpr a b]
+    else V.singleton (spanResolvedExpr a b)
 
 declareImport : Env -> String -> Env ! Table Binder
-declareImport acc n = (n, declare n noMeta "import") :: acc
+declareImport acc n = (n, declare n nowhere "import") :: acc
 
 -- A program resolved, with `imports` -- names another unit exports -- in
 -- scope. Each import is a binder too, entered first: the `i`th is id `i`.

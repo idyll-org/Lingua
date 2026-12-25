@@ -4,4 +4,4 @@ version = "0.1.0"
 
 [dependencies]
 Lingua = { path = "../.." }
-FormatGrammar = { path = "Grammar" }
+Scythe = { git = "https://github.com/idyll-org/Scythe", branch = "main" }

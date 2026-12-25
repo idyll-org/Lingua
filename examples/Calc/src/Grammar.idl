@@ -1,19 +1,16 @@
 -- A calculator's syntax, from its ungrammar; the languages it implies; and a
 -- pass between them.
 
-use Lingua.Macros (syntax, lang, pass)
+use Lingua (syntax, lang, pass, database)
 use Calculator.Tokens (Token, foldToken)
 use Std.Collections.Vector as V
-use Std.State (get, put)
+use Std.State (State, get, put)
 use Std.String as S
-use Lingua.Red as R
 use Std.Tuple (fst, snd)
 use Std.Maybe as M
 use Std.Collections.Vector (Vector)
-use Lingua.Green (Green)
-use Lingua.Database (database)
-use Lingua.Lang (noMeta)
 use Lingua.Data as D
+use Lingua.Span (spanStart)
 use Std.Test (assertEq)
 
 syntax! {
@@ -108,7 +105,7 @@ pass! {
 pass! {
   pub onlyExprs : Calc -> Core from Expr
     | Bin { lhs, op, rhs } -> Prim { op, args = V.fromList #[lhs, rhs] }
-    | Literal { number } -> Literal { number = number ++ "@" ++ S.fromInt (R.offset node) }
+    | Literal { number } -> Literal { number = number ++ "@" ++ S.fromInt (spanStart (spanCalc node)) }
 }
 
 -- From a tree: the names a program refers to, in the order written -- a
@@ -145,8 +142,8 @@ lang! {
 pass! {
   pub pairUp : Calc -> Paired
     | Bin { lhs, raw op, rhs } ->
-        (if R.text op == "+" then Pair { left = lhs, right = rhs }
-         else Bin { lhs, op = LinguaW.kept op, rhs })
+        (if textCalc op == "+" then Pair { left = lhs, right = rhs }
+         else Bin { lhs, op = kept op, rhs })
 }
 
 -- A case answers what its sort's function answers, and that need not be one
@@ -217,7 +214,7 @@ evalPrim op xs = apply op (V.getOr 0 xs 0) (V.getOr 0 xs 1)
 database! {
   pub Session
     | input source (file : Int) : String
-    | query tree (file : Int) : Green Calc = fst (parseCalc (querySource file))
+    | query tree (file : Int) : CalcTree = fst (parseCalc (querySource file))
     | query program (file : Int) : Maybe CoreProgram =
         M.map lower (surfaceFromCalc (queryTree file))
     | query bindings (file : Int) : Vector (String, Int) =
@@ -265,11 +262,11 @@ nested u = writtenShapes (\(u2 : ()) -> nestedRoot ())
 
 nestedRoot : () -> Int ! ShapesWriting
 nestedRoot u =
-  let x = newShapesPatVar noMeta "x"
-      wild = newShapesPatWild noMeta
-      seen = newShapesExprVar noMeta "x"
-      inner = newShapesExprLam noMeta wild seen
-  in newShapesExprLam noMeta x inner
+  let x = newShapesPatVar "x"
+      wild = newShapesPatWild ()
+      seen = newShapesExprVar "x"
+      inner = newShapesExprLam wild seen
+  in newShapesExprLam x inner
 
 -- Every name an expression binds or uses, outermost first: a `case` with an
 -- arm for each production of a sort, each by its sort's name and its own, is
@@ -387,9 +384,9 @@ openOne u = writtenShapes (\(u2 : ()) -> openRoot ())
 
 openRoot : () -> Int ! ShapesWriting
 openRoot u =
-  let wild = newShapesPatWild noMeta
-      y = newShapesExprVar noMeta "y"
-  in newShapesExprLam noMeta wild y
+  let wild = newShapesPatWild ()
+      y = newShapesExprVar "y"
+  in newShapesExprLam wild y
 
 @test
 aFoldAnswersItsChildrenPutTogetherWhereItHasNoCase : () -> () ! Test

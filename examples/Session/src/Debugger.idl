@@ -7,7 +7,7 @@ use Std.Maybe as M
 use Std.Json as J
 use Std.Json (Json)
 use Lingua.Dap (Mode, Stop, Frame, Scope, Variable)
-use Lingua.DapMacro (dap)
+use Lingua (dap)
 
 dap! {
   pub Toy "toy"

@@ -1,4 +1,4 @@
--- The original's tests of `Lingua.Resolve`: those that need no git, and
+-- The original's tests of `Lingua.Internal.Resolve`: those that need no git, and
 -- those that make repositories on the spot (git, and no network).
 
 use Std.Test (assertEq)
@@ -6,12 +6,12 @@ use Std.Collections.Vector as V
 use Std.Collections.Vector (Vector)
 use Std.Maybe as M
 use Std.String as S
-use Lingua.Resolve (Version, Req, GitRef, Locked, Dep, versionOf, showVersion, compareVersions, reqOf, allows, bestOf, lockText, lockOf, sourceOf, safeUrl, slugOf, resolver, resolve, settle, movedBy, lockedVersion, gitIn)
+use Lingua.Internal.Resolve (Version, Req, GitRef, Locked, Dep, versionOf, showVersion, compareVersions, reqOf, allows, bestOf, lockText, lockOf, sourceOf, safeUrl, slugOf, resolver, resolve, settle, movedBy, lockedVersion, gitIn)
 use Std.Path as Path
 use Std.Process as P
-use Lingua.Resolve.Version.*
-use Lingua.Resolve.Req.*
-use Lingua.Resolve.Locked.*
+use Lingua.Internal.Resolve.Version.*
+use Lingua.Internal.Resolve.Req.*
+use Lingua.Internal.Resolve.Locked.*
 
 vec : {a : Type} -> List a -> Vector a
 vec xs = V.fromList xs

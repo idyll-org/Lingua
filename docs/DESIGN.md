@@ -21,6 +21,15 @@ beside it: [drivers](drivers.md), [build](build.md), [languages](languages.md),
 [passes](passes.md), [format](format.md), [repl](repl.md) and
 [highlighting](highlighting.md).
 
+**What a program sees** is the macros. A compiler imports `syntax!`, `lang!`,
+`pass!` and the rest from `Lingua`, and works with the names they write for
+it: `parseCalc`, `CalcTree`, `calcLetName`, `lower`, `SessionDb`. How a parse
+goes and how a tree and a language's tables are kept (§2, §3, and the end of
+§5) is under them, in `Lingua.Internal`, described here because it is the
+design and not because a compiler ever says it. The macros' own code has to
+reach those modules from the program it is written into, so they are not
+hidden by the compiler; they change without notice.
+
 ## This port: what Idyll changes
 
 Lingua's design is the same here as it was written: lossless trees,
@@ -44,11 +53,11 @@ are written as this port's macros accept them:
   a language's names are its flat ones (`newShapesExprLam`).
 - **No `runSt`.** The tables a pass writes are an effect of the language's
   own (`CoreWriting`, run by `writtenCore`), and the parser's state is the
-  effect `State (Parser k)`.
+  effect too.
 - **No `Std.Compact`.** What crosses threads is a copy: `sharedSession` is
   `parallelSession`, and a unit's interface is held as the value it is.
 - **No compiler-wide `Reflect`.** `Lingua.Data` has `Datum` and the trait
-  `Reflect`; a type gives its instance by hand (or `lang! { … with reflect }`
+  `Reflect`; a type gives its own instance (or `lang! { … with reflect }`
   writes it). A query's keys are `Std.Hash.Hash` and its answers `PartialEq`.
 - **Records.** A record per command, per group of options, per build's
   options; where two records in scope share a field's name, it is read as
@@ -58,7 +67,7 @@ are written as this port's macros accept them:
   through `Lingua.Make.Files`: the prelude's `Fs` takes its paths linearly,
   so a handler cannot look at a path and pass the operation on.
 
-Not in the port yet: `with set`, `Sort * { … }`, `subCoreExpr`, languages
+Not in the port yet: `Sort * { … }`, `subCoreExpr`, languages
 with type parameters, a pass of tables rooted at a sort (`from` is for a
 pass from a tree), the `context` and fixed-text token sections of `syntax!`,
 and string holes in a pass's case. The examples are `Calc`, `Session`,
@@ -166,7 +175,7 @@ place it was written, so a mistake is reported at the token it is about --
 grammar is written _there_, too:
 
 - a rule's name is where its type and cast are, so hovering `Let` shows
-  `asCalcLet : Syntax Calc -> Maybe CalcLet`, and going to the definition of
+  `asCalcLet : CalcNode -> Maybe CalcLet`, and going to the definition of
   `CalcLet` anywhere in the program arrives at the rule;
 - a label is where its accessor is: hovering `name:` shows
   `calcLetName : CalcLet -> Maybe CalcName`;
@@ -195,8 +204,9 @@ compile-time binding, a `Datum`, for `lang` and `pass` to read (§5).
   apart are an error naming both and the tokens they share; a `*` or `?` that
   could go on or stop takes what it can, as a greedy loop does;
 - no left recursion is left over;
-- no rule is named `Program`, `Arena` or `Builder`, which the language's
-  tables are named with (§5).
+- no rule is named `Tree` or `Node`, which the grammar's own are (§4), nor
+  `Program`, `Arena` or `Builder`, which the language's tables are named with
+  (§5).
 
 How far ahead a decision looks is found by walking configurations -- an
 alternative and the rules still to finish after it -- a token at a time,
@@ -219,10 +229,10 @@ data Event = Open Kind | Close | Advance | Error String
 
 kept not as a list of `Event`s but as tables (`Events`): what each event is,
 the kind of each `Open`, and each `Error`'s message, a slot per event in
-arrays that grow as the parse goes (`Lingua.Buf`). The lexer's output is
+arrays that grow as the parse goes. The lexer's output is
 tables too — each token's kind, where it ends and whether it is trivia — so
 a parse makes no value per token or event that is counted and freed one by
-one. The runtime, written once in Lingua:
+one. The runtime, written once under `Lingua.Internal`:
 
 | operation                      | what it does                                                                        |
 | ------------------------------ | ----------------------------------------------------------------------------------- |
@@ -319,7 +329,7 @@ costs what it did; a slot without an origin (-1) stands where it is. The
 context rules (`context`) read the given tokens as they read lexed ones, and
 an error is said where the token it was said at stands. `subtree` and
 `Green.node` carry origins along, so a pass that rewrites a tree
-(`Lingua.Rewrite`) keeps them.
+keeps them.
 
 The **red view** is where positions and parents live: a cursor over the green
 tree, made on demand and never stored. The tables already say where each slot
@@ -333,18 +343,35 @@ data Syntax k = Syntax (Green k) Int
 kind, text, range, textRange, children, parent, ancestors, tokenAt, nodeAt
 ```
 
+A program meets neither by name. `syntax!` writes a type of each for the
+grammar, and what reads them:
+
+| for the grammar `Calc`              | is                                             |
+| ----------------------------------- | ---------------------------------------------- |
+| `CalcTree`                          | a parse's tree, what `parseCalc` answers       |
+| `CalcNode`                          | a node of it, or a token, with its place       |
+| `rootCalc tree`                     | the file's node                                |
+| `kindCalc node`, `isTokenCalc node` | what it is: `Calc.NodeLet`, `Calc.TokenLet`    |
+| `textCalc node`, `spanCalc node`    | what it covers, and the `Lingua.Span.Span` of it |
+| `childrenCalc node`, `parentCalc node` | the nodes and tokens in it, and what it is in |
+| `tokenAtCalc byte node`             | the token at a byte of it                      |
+| `drawCalc tree`                     | the tree as text, a line each, for a test      |
+
+A language that extends a grammar's (`Paired`, §5) has the same, `PairedTree`
+and the rest.
+
 ## 4. Typed AST, from the labels
 
 Each **node** rule becomes a type wrapping a red node, and each **enum** a sum
 of its alternatives, with a checked cast from `Syntax` and the way back:
 
 ```idris
-data CalcLet = CalcLetNode (Syntax Calc)
-asCalcLet : Syntax Calc -> Maybe CalcLet
-syntaxCalcLet : CalcLet -> Syntax Calc
+data CalcLet = CalcLetNode (CalcNode)
+asCalcLet : CalcNode -> Maybe CalcLet
+nodeCalcLet : CalcLet -> CalcNode
 
 data CalcExpr = Literal CalcLiteral | NameRef CalcNameRef | Bin CalcBin | …
-asCalcExpr : Syntax Calc -> Maybe CalcExpr
+asCalcExpr : CalcNode -> Maybe CalcExpr
 ```
 
 **Names.** Everything `syntax! { Calc … }` makes is named after `Calc`, so a
@@ -355,7 +382,7 @@ built-in type is -- and meet nothing of the program's, or of another grammar's:
 | --------------------- | ----------------------------------------------------------------------------------------- |
 | the kinds             | `Calc`: `Calc.NodeLet`, `Calc.TokenLet`, and `Calc.ErrorNode`, `Calc.Eof`, `Calc.Unknown` |
 | a rule's type         | `CalcLet`, `CalcExpr`                                                                     |
-| its cast and way back | `asCalcLet`, `syntaxCalcLet`                                                              |
+| its cast and way back | `asCalcLet`, `nodeCalcLet`                                                              |
 | an accessor           | `calcLetName`                                                                             |
 | the entry points      | `parseCalc`, `parseCalcTokens`, `astCalc`                                                 |
 | the parser's own      | `linguaCalc_<x>`, `x` lower case where a rule's is upper                                  |
@@ -364,7 +391,7 @@ A node rule and a token of one name are two kinds, and none of them is one of
 the three a tree needs. A kind displays as its rule's or token's own name --
 `Let` -- which is what a dump of the tree and an editor's colours read. The
 other macros name what they make the same way, after what they declare:
-`CoreExpr`, `metaCoreExpr`; `SessionKey`, `newSession`, `sessionTree`,
+`CoreExpr`, `spanCoreExpr`; `SessionKey`, `newSession`, `sessionTree`,
 `linguaSession_<x>`; `askCli`; `serveServer`; `buildBuild`.
 
 Accessors come from the rule's elements, named by their labels — ungrammar's
@@ -392,7 +419,7 @@ since counting `Atom`s would find `func` again whenever it is one.
 
 **Readers.** Each node rule also has a reader over the tree, named as its
 type is, in lower case: `calcBin s` answers a `Bin` node's children, each a
-`Syntax Calc` to read further, or `Nothing` for any other node --
+`CalcNode` to read further, or `Nothing` for any other node --
 
 ```idris
 case calcLet s of
@@ -417,7 +444,7 @@ and one that may be several as a list.
 
 A language is a set of **sorts** — `Expr`, `Stmt` — each a choice of
 **productions** — `Bin`, `Literal` — each a record of **fields**. They
-cross between the macros as `Lingua.Lang` values, stored as compile-time
+cross between the macros as values, stored as compile-time
 bindings.
 
 `syntax!` leaves the language its grammar implies, under the grammar's name.
@@ -454,7 +481,7 @@ lang! {
 }
 ```
 
-`groupedInfix s` reads an `Infix` node of a `Syntax Grouped`. A node's
+`groupedInfix s` reads an `Infix` node, a `GroupedNode`. A node's
 fields are its children in order, trivia passed over, and so is any child no
 field there or later could hold -- the brackets and commas a rule writes and
 nothing names. A production a tree language adds holds nodes of sorts, or
@@ -473,7 +500,7 @@ field's type is read, so a field may name a sort written further down. `Program`
 adds the fields to every production the sort has -- what an elaboration's
 target wants, `Expr * { ty : Type }` being `Core` with a type on every
 expression. A field every production of a sort has gets an accessor like
-`meta`'s, `tyTypedExpr`. A language may take **type parameters** -- `lang! {
+`span`'s, `tyTypedExpr`. A language may take **type parameters** -- `lang! {
 pub Inferring s extends Core … }` -- which its types take in turn, and a field
 may be of a type applied to them, `MType s`; a language extending it takes
 them too. A field's type is a sort of
@@ -490,7 +517,7 @@ case viewCoreExpr a e of
   coreExprLam!{param, body} -> …          -- a production, as a pattern
   coreExprVar!{id} -> …
 
-newCoreExprLam meta param body           -- a node of it, written
+newCoreExprLam param body                -- a node of it, written
 coreExprLamBody a e                      -- a field of it, read
 corePatVarName a p                       -- and a pattern's `Var`, not this one
 kindCoreExpr a e                         -- the sort's
@@ -528,19 +555,18 @@ reference-counted language needs of its trees. For `Core` the code has:
 | --------------------------------------------- | ------------------------------------------------------------ |
 | `CoreProgram`, `coreArena`, `coreRoot`        | a program: its tables, and its root's row                    |
 | `CoreWriting`, `writtenCore`, `writingCore`   | the tables being written, as an effect, and run to a program |
-| `newCoreExprLam meta param body`              | a node, written: its row                                     |
+| `newCoreExprLam param body`, `newCoreExprLamAt span …` | a node, written: its row; and one from a place      |
 | `CoreExprKind`, `kindCoreExpr a e`            | which production a node is -- a constructor with no fields   |
-| `coreExprLamBody a e`, `metaCoreExpr a e`     | a field of a node, and where it came from                    |
+| `coreExprLamBody a e`, `spanCoreExpr a e`     | a field of a node, and where it came from                    |
 | `CoreExprView`, `viewCoreExpr a e`            | a node as a value to `match` on, its nodes rows still        |
 | `coreExprLam!{param, body}`, on the view      | a production as a pattern: a pattern macro over the view     |
 
 Each reading function reads a finished program, an arena; a pass's case
-reads the nodes it has just made through the language's effect. (The
-original also wrote setters, `with set`, for a pass that fixes up what it
-wrote; not in this port yet.)
+reads the nodes it has just made through the language's effect. `with
+set` writes setters too, for a front end that fixes up what it wrote.
 
 Every language keeps its rows the same way, so what reads and writes them is
-written once, in `Lingua.Lang` -- a node's tag and where it came from, a
+written once, under `Lingua.Internal` -- a node's tag and where it came from, a
 field's slot, a list's, a node written with its fields -- and a language's
 own functions are a line each over those, with its own types: `coreExprLamBody a
 e` is the second slot of `e` in `a`'s rows. A language that extends another
@@ -562,9 +588,9 @@ eval a env e =
 ```
 
 The view holds a node's fields and not where it came from, so nothing in a
-match names meta. A language read off
+match names that. A language read off
 a grammar also gets its conversion from the typed AST, `surfaceFromCalc :
-Green Calc -> Maybe SurfaceProgram` — `Nothing` when the tree has something
+CalcTree -> Maybe SurfaceProgram` — `Nothing` when the tree has something
 missing in it, since only an error-free tree is a program.
 
 A **`pass!`** is a function from one language to another, written as the
@@ -584,7 +610,7 @@ and a copy of every production the target kept as it was. A case names the
 fields it wants, bound already translated: rows of the target. In its body, a
 production of the target written with a record — `Prim { … }` — is that node
 written into the target's tables, where the node the case replaces came from;
-the target's reading functions — `metaCoreExpr`, `tyTypedExpr` — read what
+the target's reading functions — `spanCoreExpr`, `tyTypedExpr` — read what
 has been written so far. The target's tables are the effect `CoreWriting`:
 `lower` runs it and answers a program; a pass rooted at a sort writes into
 the caller's.
@@ -686,9 +712,9 @@ tree may write one, of the same language or another tree language: a node no
 case is for is kept, its kind the target's of the same name -- nothing is
 copied that nothing changed under -- and a case's `Infix { lhs, op, rhs }` is
 a node built of its fields, with the tokens the source had between them, so
-the tree written is as lossless as the one read (`Lingua.Rewrite`). A kind
-the target lacks needs a case. In such a case `out` is the tree being read,
-which `Lingua.Rewrite`'s functions take.
+the tree written is as lossless as the one read. A kind
+the target lacks needs a case. In such a case a token taken by a
+name, `op`, is written with `kept op`: as it was, with what was around it.
 
 `enter` records what is known about something and answers its id -- its
 place in the table, from 0 -- `entry` reads one back, and `amend` rewrites it
@@ -717,7 +743,7 @@ recording what it read, re-run only when something it read has changed.
 database! {
   pub Session
   | input source (file : Int) : String
-  | query tree (file : Int) : Green Calc = fst (parseCalc (querySource file))
+  | query tree (file : Int) : CalcTree = fst (parseCalc (querySource file))
   | query program (file : Int) : Maybe CoreProgram = M.map lower (surfaceFromCalc (queryTree file))
   | query bindings (file : Int) : Vector (String, Int) = evaluate (queryProgram file)
   | query sum (files : Vector Int) : Int = V.foldl (\(acc : Int) (f : Int) -> acc + total (queryBindings f)) 0 files
@@ -738,7 +764,7 @@ database! {
   still stands. If it does re-run and answers what it answered before -- equal
   as values, structurally, so any type will do -- it has not changed: **early
   cutoff**, and what read it is still right. A comment added to a file changes
-  its tree, and the program whose `meta` covers the comment, but not what the
+  its tree, and the program whose spans cover the comment, but not what the
   file binds; the sum over the files is not run again.
 - A query may perform no effect but `fetch`: it is a function of its key and
   of what it read, which is what makes its answer reusable. The type says so,
@@ -748,14 +774,14 @@ database! {
   set, or queries that read each other in a circle, named key by key. The
   database is usable after either.
 
-**What is generated.** A database is `Lingua.Query.Db k v`: one type of key
+**What is generated.** `SessionDb` is the database: one type of key
 and one of value, each a choice with a case per query -- `SessionKey`,
 `SessionValue` -- since Idyll has no dynamic type to hold a table of
 anything. `database!` writes both, a function per query for bodies to call,
 the dispatch from a key to the body that computes it, `newSession`, a setter
-per input and an asker per query. `Lingua.Query` is the engine underneath --
+per input and an asker per query. The engine underneath is written once --
 revisions, validation, cutoff, cycles, and a log of what ran, which is how the
-tests say what an edit cost -- and can be used by hand the same way.
+tests say what an edit cost (`logSession db`).
 
 This is where the design first said that `syntax!` and each `pass` would make
 queries of their own. They do not, and need not: the key and value types are
@@ -822,7 +848,7 @@ inputs' keys, are `Reflect`.
 ## 7. Diagnostics
 
 What a compiler says about a program is a value, `Lingua.Diagnostic`: how
-serious, what it says, the `Meta` it is about -- the bytes every node carries
+serious, what it says, the `Span` it is about -- the bytes every node carries
 -- and further labelled spans and notes. It is drawn by
 [Nettle](https://github.com/idyll-org/Nettle), the port of ariadne, only when
 someone asks: `renderAll path text diagnostics`.
@@ -837,7 +863,7 @@ someone asks: `renderAll path text diagnostics`.
   the diagnostics as part of its value -- which also means they are
   remembered, and cut off, like any other answer.
 - **Anything else** -- a checker, an evaluator -- makes diagnostics the same
-  way, from the `meta` of the node it is looking at.
+  way, from the span of the node it is looking at.
 
 ## 8. Tooling: the command line, the editor, the build
 
@@ -1020,7 +1046,7 @@ writes through `Lingua.Make.Files`, answered by a handler through which it
 can read its unit's sources and its own directory and write only in the
 latter (the prelude's `Fs`, asked directly, is refused), so a read the build system did not
 know about is an error, not a stale answer. The build's own graph is not
-`Lingua.Query`'s: a query may perform only `Fetch`, and a compiler inside a
+a database's: a query may perform only `Fetch`, and a compiler inside a
 unit may want threads and a cache of its own.
 
 ## Milestones
@@ -1035,8 +1061,7 @@ unit may want threads and a cache of its own.
    `Core` without binary expressions, a pass between them; tree languages and
    passes from a tree to a tree; folds, contexts, `later`, `from`.
 4. **Queries** (§6), in a session: inputs, derived queries, validation, early
-   cutoff, cycles; `database!` declaring them. Done: `Lingua.Query`,
-   `Lingua.Database`, and the calculator as a database of files.
+   cutoff, cycles; `database!` declaring them. Done, with the calculator as a database of files.
 5. **Parallel and persistent**: threads over independent keys, and the memo
    table written between runs. Done: `fetchAll`, `persisted`,
    `saveSession`/`loadSession`, the calculator using them. And the batch:

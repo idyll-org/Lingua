@@ -1,4 +1,4 @@
--- The original's tests of `Lingua.Mcp`.
+-- The original's tests of `Lingua.Internal.Mcp`.
 
 use Std.Test (assertEq)
 use Std.Collections.Vector as V
@@ -6,7 +6,7 @@ use Std.Collections.Vector (Vector)
 use Std.Maybe as M
 use Std.Json as J
 use Std.Json (Json)
-use Lingua.Mcp (Tool, Param, tool, param, andArg, stringArg, intArg, maybeBoolArg, done, serve, told)
+use Lingua.Internal.Mcp (Tool, Param, tool, param, andArg, stringArg, intArg, maybeBoolArg, done, serve, told)
 
 vec : {a : Type} -> List a -> Vector a
 vec xs = V.fromList xs

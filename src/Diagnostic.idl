@@ -2,11 +2,11 @@
 -- by Nettle, the port of ariadne.
 --
 -- A `Diagnostic` is a value: how serious it is, what it says, the bytes of the
--- source it is about -- a `Meta`, what every node of a language carries -- and
+-- source it is about -- a `Span`, what every node of a language carries -- and
 -- any further spans it points at, and notes. It says nothing about files or
 -- terminals until it is drawn:
 --
---   renderAll "main.ml" text (V.fromList #[errorAt meta "cannot unify Bool with Int"])
+--   renderAll "main.ml" text (V.fromList #[errorAt span "cannot unify Bool with Int"])
 --
 -- `renderAll` draws without colour, as a test or a log wants; `renderToOutput`
 -- in colour when the output is a terminal and `NO_COLOR` is not set.
@@ -21,11 +21,11 @@ use Std.Collections.Vector as V
 use Std.Collections.Vector (Vector)
 use Std.String as S
 use Std.Tuple (fst, snd)
-use Lingua.Lang (Meta, noMeta, showMeta)
-use Lingua.Lang.Meta.*
-use Lingua.Green (Green)
-use Lingua.Red as R
-use Lingua.Red (Syntax)
+use Lingua.Span (Span, nowhere, showSpan)
+use Lingua.Span.Span.*
+use Lingua.Internal.Green (Green)
+use Lingua.Internal.Red as R
+use Lingua.Internal.Red (Syntax)
 use Nettle.Report as N
 use Nettle.Report (ReportKind, IndexType)
 use Nettle.Source as NS
@@ -45,12 +45,12 @@ severityName Severity.Advice = "Advice"
 
 -- What it is, what it says, where, what else it points at, and notes.
 @pub
-data Diagnostic = Diagnostic Severity String Meta (Vector (Meta, String)) (Vector String)
+data Diagnostic = Diagnostic Severity String Span (Vector (Span, String)) (Vector String)
 
 use Diagnostic.*
 
 -- Two diagnostics are the same when all they say is. (Written out rather
--- than derived: a derived instance here cannot see `Meta`'s when the tests
+-- than derived: a derived instance here cannot see `Span`'s when the tests
 -- are built.)
 instance PartialEq Diagnostic where
   (==) l r = debugDiagnostic l == debugDiagnostic r
@@ -58,30 +58,30 @@ instance PartialEq Diagnostic where
 instance Debug Diagnostic where
   debug d = debugDiagnostic d
 
-metaText : Meta -> String
-metaText m = showMeta m
+whereText : Span -> String
+whereText m = showSpan m
 
 debugDiagnostic : Diagnostic -> String
 debugDiagnostic (Diagnostic s m w ls ns) =
-  "Diagnostic ${severityName s} ${m:?} (${metaText w}) ${V.showWith (\(l : (Meta, String)) -> "(${metaText (fst l)}, ${snd l:?})") ls} ${ns:?}"
+  "Diagnostic ${severityName s} ${m:?} (${whereText w}) ${V.showWith (\(l : (Span, String)) -> "(${whereText (fst l)}, ${snd l:?})") ls} ${ns:?}"
 
 -- --- making them -------------------------------------------------------------
 
 @pub
-errorAt : Meta -> String -> Diagnostic
+errorAt : Span -> String -> Diagnostic
 errorAt at message = Diagnostic Severity.Error message at V.empty V.empty
 
 @pub
-warningAt : Meta -> String -> Diagnostic
+warningAt : Span -> String -> Diagnostic
 warningAt at message = Diagnostic Severity.Warning message at V.empty V.empty
 
 @pub
-adviceAt : Meta -> String -> Diagnostic
+adviceAt : Span -> String -> Diagnostic
 adviceAt at message = Diagnostic Severity.Advice message at V.empty V.empty
 
 -- `d`, pointing at `at` as well, with `message` beside it.
 @pub
-withLabel : Meta -> String -> Diagnostic -> Diagnostic
+withLabel : Span -> String -> Diagnostic -> Diagnostic
 withLabel at message (Diagnostic s m w ls ns) = Diagnostic s m w (V.pushBack ls (at, message)) ns
 
 -- `d`, with a note under it.
@@ -98,7 +98,7 @@ message : Diagnostic -> String
 message (Diagnostic _ m _ _ _) = m
 
 @pub
-whereAt : Diagnostic -> Meta
+whereAt : Diagnostic -> Span
 whereAt (Diagnostic _ _ w _ _) = w
 
 @pub
@@ -120,7 +120,7 @@ parseError g (at, msg) =
         case R.tokenAt at (R.root g) of
           Just t -> R.range t
           Nothing -> (at, at)
-  in errorAt (Meta (fst span) (snd span)) msg
+  in errorAt (Span (fst span) (snd span)) msg
 
 -- --- from a pass -------------------------------------------------------------
 
@@ -184,13 +184,13 @@ drawn color path text ds =
     |> V.toList
     |> S.concatAll
 
-spanOf : String -> Meta -> NS.Span String
-spanOf path (Meta a b) = NS.spanIn path a b
+spanOf : String -> Span -> NS.Span String
+spanOf path (Span a b) = NS.spanIn path a b
 
 -- The Nettle report for `d`: its message at the top, its span underlined --
 -- with the message beside it too when nothing else is labelled, since Nettle,
 -- as ariadne, draws no line under a span nobody says anything about -- its
--- other labels with theirs, and its notes. Offsets are bytes, as a `Meta`'s
+-- other labels with theirs, and its notes. Offsets are bytes, as a `Span`'s
 -- are.
 nettle : Bool -> String -> Diagnostic -> N.Report String
 nettle color path (Diagnostic s msg at labels notes) =
@@ -199,7 +199,7 @@ nettle color path (Diagnostic s msg at labels notes) =
           then at |> spanOf path |> N.label |> N.labelMessage msg
           else N.label (spanOf path at)
       others =
-        V.map (\(l : (Meta, String)) ->
+        V.map (\(l : (Span, String)) ->
           N.labelMessage (snd l) (N.label (spanOf path (fst l)))) labels
   in N.withNotes (V.toList notes) (N.withLabels (V.toList others) (N.withLabel primary (N.withMessage msg (N.withConfig (N.withIndexType IndexType.Byte (N.withColor color N.config)) (N.build (kindOf s) (spanOf path at))))))
 

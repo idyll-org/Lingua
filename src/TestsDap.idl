@@ -1,4 +1,4 @@
--- The original's tests of `Lingua.Dap`: an adapter told what an editor
+-- The original's tests of `Lingua.Internal.Dap`: an adapter told what an editor
 -- would tell it, over a toy machine.
 
 use Std.Test (assertEq)
@@ -8,7 +8,7 @@ use Std.Maybe as M
 use Std.String as S
 use Std.Json as J
 use Std.Json (Json)
-use Lingua.Dap (Machine, Mode, Stop, Frame, Scope, Variable, machine, debugged)
+use Lingua.Internal.Dap (Machine, Mode, Stop, Frame, Scope, Variable, machine, debugged)
 
 effect Plain = {}
 

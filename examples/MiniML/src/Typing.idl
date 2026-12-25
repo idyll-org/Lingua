@@ -17,8 +17,9 @@
 --            inference holds it, cells and all
 --   settle   `Inferring` to `Typed`, reading every cell once all are written
 
-use Lingua.Macros (lang, pass)
-use Lingua.Lang (Meta, metaStart, metaEnd, Blank)
+use Lingua (lang, pass)
+use Lingua.Data (Blank)
+use Lingua.Span (Span, spanStart, spanEnd)
 use Lingua.Diagnostic (Diagnostic, errorAt)
 use MiniLanguage.Desugar
 use MiniLanguage.Types
@@ -117,11 +118,11 @@ holding r v = let _ = setCell (r, Bound v) in v
 -- Make `a` and `b` one type, by writing into their variables, or say why not
 -- -- about the node at `at`.
 @terminating
-unify : Meta -> MType -> MType -> () ! {Cells, Exn Diagnostic}
+unify : Span -> MType -> MType -> () ! {Cells, Exn Diagnostic}
 unify at a b = unifyRepr at (repr a) (repr b)
 
 @terminating
-unifyRepr : Meta -> MType -> MType -> () ! {Cells, Exn Diagnostic}
+unifyRepr : Span -> MType -> MType -> () ! {Cells, Exn Diagnostic}
 unifyRepr at x y =
   case (x, y) of
     (MType.Int, MType.Int) -> ()
@@ -135,7 +136,7 @@ unifyRepr at x y =
 -- made no deeper than `r`: a `let` that cannot generalize `r` cannot
 -- generalize what `r` now is either.
 @terminating
-bindVar : Meta -> Int -> MType -> () ! {Cells, Exn Diagnostic}
+bindVar : Span -> Int -> MType -> () ! {Cells, Exn Diagnostic}
 bindVar at r t =
   case cellAt r of
     Unbound level -> if isVar r t then () else let _ = adjust at r level t in setCell (r, Bound t)
@@ -148,7 +149,7 @@ isVar r t =
     _ -> False
 
 @terminating
-adjust : Meta -> Int -> Int -> MType -> () ! {Cells, Exn Diagnostic}
+adjust : Span -> Int -> Int -> MType -> () ! {Cells, Exn Diagnostic}
 adjust at id level t =
   case repr t of
     MType.Var r ->
@@ -262,8 +263,8 @@ pass! {
          let b = body (bind ctx id tf) in
          LetRec { id, param, value = v, body = b, ty = tyOf b })
     | If { cond, yes, no } ->
-        (let u = unify (metaOf cond) (tyOf cond) MType.Bool in
-         let w = unify (metaOf no) (tyOf yes) (tyOf no) in
+        (let u = unify (spanOf cond) (tyOf cond) MType.Bool in
+         let w = unify (spanOf no) (tyOf yes) (tyOf no) in
          If { cond, yes, no, ty = tyOf yes })
     | Prim { op, args } ->
         (if V.len args != 2 then throw (errorAt here ("`" ++ op ++ "` wants two operands"))
@@ -274,8 +275,8 @@ pass! {
 tyOf : InferringExpr -> MType ! InferringWriting
 tyOf e = tyAt (sofarInferring ()) e
 
-metaOf : InferringExpr -> Meta ! InferringWriting
-metaOf e = metaInferringExpr (sofarInferring ()) e
+spanOf : InferringExpr -> Span ! InferringWriting
+spanOf e = spanInferringExpr (sofarInferring ()) e
 
 -- Every production of `Inferring`'s `Expr` has `ty`: each production's
 -- reader, by the node's kind.
@@ -309,7 +310,7 @@ typedTy a e =
 -- Each operand an `Int`, each said about where it is.
 operands : Vector InferringExpr -> () ! {Cells, Exn Diagnostic, InferringWriting}
 operands args =
-  V.foldl (\(u : ()) (a : InferringExpr) -> unify (metaOf a) (tyOf a) MType.Int) () args
+  V.foldl (\(u : ()) (a : InferringExpr) -> unify (spanOf a) (tyOf a) MType.Int) () args
 
 primType : String -> MType
 primType op = if op == "+" or op == "-" or op == "*" or op == "/" then MType.Int else MType.Bool
@@ -429,5 +430,5 @@ annotated src t =
 
 annotation : String -> TypedArena -> TypedExpr -> String
 annotation src a x =
-  let m = metaTypedExpr a x
-  in "${S.trim (S.slice src (metaStart m) (metaEnd m))} : ${typeName (typedTy a x)}"
+  let m = spanTypedExpr a x
+  in "${S.trim (S.slice src (spanStart m) (spanEnd m))} : ${typeName (typedTy a x)}"

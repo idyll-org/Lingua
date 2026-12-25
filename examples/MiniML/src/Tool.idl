@@ -13,7 +13,7 @@ use Std.Collections.List as L
 use Std.Maybe as M
 use Std.String as S
 use Std.Test (assertEq)
-use Lingua.CliMacro (cli)
+use Lingua (cli)
 use Lingua.Cli (Asked)
 use Lingua.Cli.Asked.*
 use Lingua.Diagnostic (message)

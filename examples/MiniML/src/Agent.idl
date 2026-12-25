@@ -11,8 +11,8 @@ use Std.Json as J
 use Std.Json (Json)
 use Std.Exn (Exn)
 use Std.Test (assertEq)
-use Lingua.Query (Db, QueryError)
-use Lingua.McpMacro (mcp)
+use Lingua.Query (QueryError)
+use Lingua (mcp)
 use Lingua.Mcp (told)
 use MiniLanguage.Work
 
@@ -28,7 +28,7 @@ mcp! {
 -- The type of a file's program, as a tool asks the session: a file nobody
 -- set the text of raises, which the agent is told as the tool's error.
 typeInTool
-   : Db SessionKey SessionValue
+   : SessionDb
   -> Int
   -> Result String String ! {Thread, Mut, Div, Exn (QueryError SessionKey)}
 typeInTool db file =
@@ -38,13 +38,13 @@ typeInTool db file =
 
 -- A handler that asks nothing, and so raises nothing.
 echoTool
-   : Db SessionKey SessionValue
+   : SessionDb
   -> String
   -> Result String String ! {Thread, Mut, Div, Exn (QueryError SessionKey)}
 echoTool db text = Ok text
 
 typeTool
-   : Db SessionKey SessionValue
+   : SessionDb
   -> String
   -> Result String String ! {Thread, Mut, Div, Exn (QueryError SessionKey)}
 typeTool db source =
@@ -54,7 +54,7 @@ typeTool db source =
     Err _ -> Err "the program has no type: it has a mistake in it"
 
 describeTool
-   : Db SessionKey SessionValue
+   : SessionDb
   -> String
   -> Maybe Int
   -> Result String Json ! {Thread, Mut, Div, Exn (QueryError SessionKey)}

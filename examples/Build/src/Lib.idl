@@ -11,7 +11,7 @@ use Std.Tuple (fst, snd)
 use Std.Path as Path
 use Std.Result as Res
 use Std.Test (assertEq)
-use Lingua.MakeMacro (make)
+use Lingua (make)
 use Std.Maybe as M
 use Std.Bool (not)
 use Lingua.Make (Part, partSources, Building, Given, Linking, linkOut, linkUnits, writeFile, unitOut, unitSources, unitImports, appendFile)
@@ -228,7 +228,7 @@ importedBy app =
     Err e -> Err e
 
 -- Checked only to build: a build with a lock file, and overrides and pinned.
-depsLocked : String -> String -> String -> Result String (Vector Lingua.Resolve.Dep) ! Runtime
+depsLocked : String -> String -> String -> Result String (Vector Lingua.Make.Dep) ! Runtime
 depsLocked root dir text = Ok V.empty
 
 overridesOf : String -> String -> String -> String -> Vector (String, String)

@@ -30,17 +30,17 @@ lsp! {
 
 ## The classes
 
-In the order the protocol indexes them (`Lingua.Lsp.tokenTypes`):
+In the order the protocol indexes them:
 
 `keyword`, `type`, `enumMember`, `function`, `variable`, `number`, `string`,
 `operator`, `namespace`, `comment`
 
-`classOf "function"` answers a class's index, or `-1` for a name that is not
+`Lingua.Lsp.classOf "function"` answers a class's index, or `-1` for a name that is not
 one.
 
 ## Step 1: how a token is classified
 
-`Lingua.Lsp.tokenClass kindName text` decides, first match wins:
+From the kind's name and the token's text, first match wins:
 
 | the kind's name contains…, or the text is…          | class      |
 | --------------------------------------------------- | ---------- |
@@ -77,7 +77,7 @@ A language's reads the side table its name resolution pass filled (a
 bound and at every use:
 
 ```idris
-resolvedOf : Db SessionKey SessionValue -> Int -> Vector (Int, String) ! ServerEffects
+resolvedOf : SessionDb -> Int -> Vector (Int, String) ! ServerEffects
 resolvedOf db file =
   let
     binders = bindersOf db file
@@ -86,7 +86,7 @@ resolvedOf db file =
 
 functionUses : Binder -> Vector (Int, String)
 functionUses b = if b.kind != "function" then V.empty
-  else V.map (\(m : Meta) -> (metaStart m, "function")) (V.pushFront b.uses b.at)
+  else V.map (\(at : Span) -> (spanStart at, "function")) (V.pushFront b.uses b.at)
 ```
 
 For `let f = fun x -> x in f 1`, both occurrences of `f` are `function` and
@@ -117,7 +117,7 @@ to copy is "resolved if there is anything resolved, otherwise by syntax".
 A server with a `tree` writes:
 
 ```idris
-tokensServer : Db SessionKey SessionValue -> Int -> Vector (Int, Int, Int) ! ServerEffects
+tokensServer : SessionDb -> Int -> Vector (Int, Int, Int) ! ServerEffects
 ```
 
 Each triple is a coloured token's start byte, end byte and class index, in
@@ -146,21 +146,7 @@ Requirements for the shared path:
 Nothing is configured on the prompt's side. The link is a compile-time binding
 `lsp!` leaves and `repl!` reads.
 
-## Using the pieces directly
-
-| function (`Lingua.Lsp`)          | answers                                               |
-| -------------------------------- | ----------------------------------------------------- |
-| `tokenClass kindName text`       | a token's class from step 1, or `Nothing`             |
-| `classified name tree`           | every coloured token: start, end, class               |
-| `refined classes resolved`       | those, with resolved occurrences overriding           |
-| `tokensReply text classes`       | the protocol's encoding                               |
-
-| function (`Lingua.Repl`)         | answers                                               |
-| -------------------------------- | ----------------------------------------------------- |
-| `painted theme text classes`     | `text` with each token shown as the theme shows its class |
-| `coloured theme name tree`       | `painted` over `classified`                           |
-
-`painted` colours a line at a time, so a token that runs over several lines
+The prompt colours a line at a time, so a token that runs over several lines
 does not colour the start of the next.
 
 ## Formatting in the editor

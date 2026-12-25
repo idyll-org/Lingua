@@ -14,8 +14,8 @@
 
 use Std.Collections.Vector as V
 use Std.Collections.Vector (Vector)
-use Lingua.Buf as B
-use Lingua.Buf (Buf)
+use Lingua.Internal.Buf as B
+use Lingua.Internal.Buf (Buf)
 
 @pub
 effect Table (v : Type) where
@@ -32,7 +32,7 @@ amend id f =
     Just x -> revise (id, f x)
     Nothing -> ()
 
--- Run `act`, keeping the table it fills: a buffer (`Lingua.Buf`), each entry
+-- Run `act`, keeping the table it fills: a buffer (`Lingua.Internal.Buf`), each entry
 -- written where it is and each revision written over it.
 @pub
 tabled : {v a : Type} -> (() -> a ! {Table v | e}) -> (a, Vector v) ! e

@@ -1,4 +1,4 @@
--- Tests of the port's own for `Lingua.Cli`, which the original tested only
+-- Tests of the port's own for `Lingua.Internal.Cli`, which the original tested only
 -- through the programs its `cli!` wrote: a command line of each kind read
 -- over two specs, and what was asked for written out -- compared with what
 -- the original wrote for the same specs and arguments.
@@ -9,8 +9,8 @@ use Std.Collections.Vector (Vector)
 use Std.String as S
 use Std.String (concatAll)
 use Std.Tuple (fst, snd)
-use Lingua.Cli as Cli
-use Lingua.Cli (Value, Asked, Spec)
+use Lingua.Internal.Cli as Cli
+use Lingua.Internal.Cli (Value, Asked, Spec)
 use Lingua.Diagnostic (renderAll)
 
 vec : {a : Type} -> List a -> Vector a

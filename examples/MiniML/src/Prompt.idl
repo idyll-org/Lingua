@@ -20,15 +20,14 @@ use Std.Console (withOutput)
 use Std.Terminal as T
 use Std.Terminal (Event, Key, Code)
 use Std.Char as C
-use Lingua.Query (Db, QueryError)
+use Lingua.Query (QueryError)
 use Lingua.Repl (Reply)
-use Lingua.ReplMacro (repl)
+use Lingua (repl)
 use Lingua.Diagnostic (renderAll)
 use MiniLanguage.Work
 use MiniLanguage.Server (tokensServer)
-use MiniLanguage.Syntax (Mini, indentStyle)
+use MiniLanguage.Syntax (MiniTree, indentStyle)
 use MiniLanguage.Editor as E
-use Lingua.Green (Green)
 use Lingua.Lsp (classOf)
 
 repl! {
@@ -61,26 +60,26 @@ repl! {
 
 -- What the prompt asks of the tree, the parser and the binders: `Editor`'s,
 -- over the session.
-treeOf : (db : [] Db SessionKey SessionValue) -> (file : [] Int) -> Green Mini ! PromptEffects
+treeOf : (db : [] SessionDb) -> (file : [] Int) -> MiniTree ! PromptEffects
 treeOf db file = E.treeOf db file
 
-errorsOf : (db : [] Db SessionKey SessionValue) -> (file : [] Int) -> Vector Int ! PromptEffects
+errorsOf : (db : [] SessionDb) -> (file : [] Int) -> Vector Int ! PromptEffects
 errorsOf db file = E.errorsOf db file
 
 completionAt
-   : (db : [] Db SessionKey SessionValue)
+   : (db : [] SessionDb)
   -> (file : [] Int)
   -> (at : [] Int)
   -> Vector (String, String) ! PromptEffects
 completionAt db file at = E.completionAt db file at
 
 declarationsOf
-   : (db : [] Db SessionKey SessionValue)
+   : (db : [] SessionDb)
   -> (file : [] Int)
   -> Vector (String, String, String) ! PromptEffects
 declarationsOf db file = E.declarationsOf db file
 
-promptModes : Vector (String, Db SessionKey SessionValue -> String -> Maybe String ! PromptEffects)
+promptModes : Vector (String, SessionDb -> String -> Maybe String ! PromptEffects)
 promptModes = V.fromList #[("scratch", modeScratch)]
 
 -- A query's answer, or `fallback` if it has none: an input never set.
@@ -96,7 +95,7 @@ answered fallback act =
 
 -- What entering a program prints: its value and type, or its diagnostics
 -- drawn against it.
-shownIn : Db SessionKey SessionValue -> Int -> String ! {Thread, Mut, Div}
+shownIn : SessionDb -> Int -> String ! {Thread, Mut, Div}
 shownIn db file =
   case toResult (\(u : ()) -> sessionResult db file) of
     Ok (Ok out) -> out
@@ -108,36 +107,34 @@ shownIn db file =
 keptFile : Int
 keptFile = 99
 
-keptIn : Db SessionKey SessionValue -> Int -> String ! {Thread, Mut, Div}
+keptIn : SessionDb -> Int -> String ! {Thread, Mut, Div}
 keptIn db file =
   let u = setSessionSource db keptFile (answered "" (\(v : ()) -> sessionSource db file))
   in shownIn db file
 
-scratchStarted : Db SessionKey SessionValue -> String -> String
+scratchStarted : SessionDb -> String -> String
 scratchStarted db arg =
   if S.isEmpty arg then "scratch: try things, and :keep the last" else "scratch: ${arg}"
 
-scratchStatus : Db SessionKey SessionValue -> Int -> String
+scratchStatus : SessionDb -> Int -> String
 scratchStatus db file = "-- scratch --"
 
-scratchCommands
-   : Vector (String, String, String, Db SessionKey SessionValue -> String -> Reply ! ScratchEffects)
+scratchCommands : Vector (String, String, String, SessionDb -> String -> Reply ! ScratchEffects)
 scratchCommands =
   V.fromList #[
     ("keep", "", "leave, with the last entry for the line below", keepLast),
     ("drop", "", "leave, with nothing", dropAll)
   ]
 
-keepLast : (db : [] Db SessionKey SessionValue) -> (rest : [] String) -> Reply ! ScratchEffects
+keepLast : (db : [] SessionDb) -> (rest : [] String) -> Reply ! ScratchEffects
 keepLast db rest = Reply.Back (answered "" (\(u : ()) -> sessionSource db keptFile))
 
-dropAll : (db : [] Db SessionKey SessionValue) -> (rest : [] String) -> Reply ! ScratchEffects
+dropAll : (db : [] SessionDb) -> (rest : [] String) -> Reply ! ScratchEffects
 dropAll db rest = Reply.Leave ""
 
 -- MiniML's own lines at the prompt: `:type`, what an expression is without
 -- running it, `:try`, which enters one to see, and `:scratch`.
-promptCommands
-   : Vector (String, String, String, Db SessionKey SessionValue -> String -> Reply ! PromptEffects)
+promptCommands : Vector (String, String, String, SessionDb -> String -> Reply ! PromptEffects)
 promptCommands =
   V.fromList #[
     ("type", "EXPR", "what an expression is, without running it", typeOfEntry),
@@ -145,7 +142,7 @@ promptCommands =
     ("scratch", "[NOTE]", "try things in a scratch prompt", scratchOne)
   ]
 
-typeOfEntry : (db : [] Db SessionKey SessionValue) -> (rest : [] String) -> Reply ! PromptEffects
+typeOfEntry : (db : [] SessionDb) -> (rest : [] String) -> Reply ! PromptEffects
 typeOfEntry db rest =
   let u = setSessionSource db 0 rest
   in case toResult (\(v : ()) -> sessionTyped db 0) of
@@ -153,10 +150,10 @@ typeOfEntry db rest =
     Ok (Err ds) -> Reply.Said (renderAll "input.ml" rest ds)
     Err e -> Reply.Said "miniml: a query could not be answered"
 
-tryOne : (db : [] Db SessionKey SessionValue) -> (rest : [] String) -> Reply ! PromptEffects
+tryOne : (db : [] SessionDb) -> (rest : [] String) -> Reply ! PromptEffects
 tryOne db rest = Reply.Entry "let double = fun x -> x + x in double 21"
 
-scratchOne : (db : [] Db SessionKey SessionValue) -> (rest : [] String) -> Reply ! PromptEffects
+scratchOne : (db : [] SessionDb) -> (rest : [] String) -> Reply ! PromptEffects
 scratchOne db rest = Reply.Mode "scratch" rest
 
 -- --- tests: the prompt, given keys -------------------------------------------
@@ -303,7 +300,7 @@ tabCompletesANameThatCanBeSeen u =
 
 -- Colour: by spelling, and by what a name resolved to.
 
-editing : String -> Db SessionKey SessionValue ! {Thread, Mut, Div}
+editing : String -> SessionDb ! {Thread, Mut, Div}
 editing src =
   let db = newSession ()
       w = setSessionSource db 1 src

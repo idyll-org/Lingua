@@ -6,7 +6,7 @@ function that reads the arguments into it, help, a bash completion script, and
 every mistake drawn against the command line.
 
 ```idris
-use Lingua.CliMacro (cli)
+use Lingua (cli)
 
 cli! {
   pub Cli "miniml" "MiniML, typed and run by a compiler written with Lingua"
@@ -30,7 +30,6 @@ For a type `Cli` this writes:
 | `record CliCheckArgs` | what a command holds: a record per command with fields (Idyll has no anonymous records) |
 | `argsCli ()`       | the command the process was started with; help and completions are printed and a mistake drawn, and each ends the process (a mistake with status 2) |
 | `askCli args`      | the same for any arguments (a `Vector String`), as a `Result Lingua.Cli.Asked`, ending nothing: `Help`, `Complete` or `Wrong` in place of a command |
-| `cliSpecCli`       | the command line as data, which `Lingua.Cli` reads one with      |
 
 A field is read as `r.files`. Where two of the records in scope have a field
 of one name, Idyll asks which: `CliRunArgs.file r`.
@@ -242,10 +241,3 @@ all of the above and tests each part of it (11 tests), and
 - **Help's layout is Lingua's.** It says what a `clap` program's does, in a
   different arrangement.
 - **A command has no commands of its own.**
-
-## By hand
-
-`cli!` writes a `Lingua.Cli.Spec` and calls `ask` on it. Both can be used
-directly: `spec`, `specWith`, `command`, `arg`, `argWritten`, `ask`, `usage`,
-`commandUsage`, `bashCompletion`, and `field`, `text`, `num`, `flag`, `maybe`,
-`many` to read a `Ran` command's values back.

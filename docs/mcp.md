@@ -7,7 +7,7 @@ language offers. The tools are the same functions a language's `lsp!` and
 `repl!` call, over the same `database!` session.
 
 ```idris
-use Lingua.McpMacro (mcp)
+use Lingua (mcp)
 
 mcp! {
   pub Agent "miniml" for Session
@@ -42,7 +42,7 @@ two things:
   it as text, and also as structured data when it is an object.
 
 ```idris
-typeTool : Db SessionKey SessionValue -> String -> Result String String ! {Thread, Mut, Div, Exn (QueryError SessionKey)}
+typeTool : SessionDb -> String -> Result String String ! {Thread, Mut, Div, Exn (QueryError SessionKey)}
 typeTool db source =
   let
     u = setSessionSource db 1 source
@@ -72,7 +72,7 @@ For a server `Agent` over a database `Session`:
 | -------- | ---------- |
 | `serveAgent ()` | the server: a new session, then every message read from standard input answered on standard output, until the input ends |
 | `answerAgent db message` | the reply to one message, or `Nothing` for a notification: for a test, or another transport |
-| `toolsAgent ()` | the tools, as `Lingua.Mcp.tool` builds them |
+| `toolsAgent ()` | the tools |
 
 ## The protocol
 
@@ -104,5 +104,4 @@ in …
 
 [examples/Session](../examples/Session/src/Agent.idl) has an `Agent` over a
 database of files' sizes, with tests that list its tools and call them
-through `answerAgent`. `src/TestsMcp.idl` has a server built by hand from
-`Lingua.Mcp.tool`, and tests of the protocol.
+through `answerAgent`.

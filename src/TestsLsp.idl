@@ -1,4 +1,4 @@
--- The original's tests of `Lingua.Lsp` that need no server loop.
+-- The original's tests of `Lingua.Internal.Lsp` that need no server loop.
 
 use Std.Test (assertEq)
 use Std.Collections.Vector as V
@@ -6,11 +6,11 @@ use Std.Collections.Vector (Vector)
 use Std.Maybe as M
 use Std.Json as J
 use Std.Json (Json)
-use Lingua.Lang (Meta)
-use Lingua.Lang.Meta.*
+use Lingua.Span (Span)
+use Lingua.Span.Span.*
 use Lingua.Diagnostic (Diagnostic, Severity)
 use Lingua.Diagnostic.Diagnostic.*
-use Lingua.Lsp (lineStarts, position, offsetOf, tokenClass, encode, pathOf, diagnosticJson)
+use Lingua.Internal.Lsp (lineStarts, position, offsetOf, tokenClass, encode, pathOf, diagnosticJson)
 
 vec : {a : Type} -> List a -> Vector a
 vec xs = V.fromList xs
@@ -73,15 +73,15 @@ aFileUriIsThePathOnTheDisk u =
     (vec #["c:/Users/Chris M/a.idl", "/home/x/café.idl", "C:/x.idl", "untitled:1"])
     "a drive's path without its `/`, escapes as what they are, and any other uri as it is"
 
-related : Vector (Meta, String) -> Maybe Json
+related : Vector (Span, String) -> Maybe Json
 related labels =
   let t = "let x = 1"
-  in J.get "relatedInformation" (diagnosticJson "test" "file:///a" t (lineStarts t) (Diagnostic Severity.Error "no" (Meta 4 5) labels V.empty))
+  in J.get "relatedInformation" (diagnosticJson "test" "file:///a" t (lineStarts t) (Diagnostic Severity.Error "no" (Span 4 5) labels V.empty))
 
 @test
 aDiagnosticSaysOtherPlacesOnlyIfItHasAny : () -> () ! Test
 aDiagnosticSaysOtherPlacesOnlyIfItHasAny u =
   let _ = assertEq (related V.empty) Nothing "none, and nothing said"
   in assertEq (M.map (\(j : Json) -> V.len (M.withDefault V.empty (J.asArray j))) (related (vec #[
-    (Meta 8 9, "here")
+    (Span 8 9, "here")
   ]))) (Just 1) "one, and it"

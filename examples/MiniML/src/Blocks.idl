@@ -16,9 +16,7 @@
 --
 -- The tests are in `TestsBlocks`.
 
-use Lingua.Macros (syntax)
-use Lingua.FormatMacro (format)
-use Lingua.Green (Green)
+use Lingua (syntax, format)
 use Scythe (Error)
 use Std.Collections.Vector as V
 use Std.Collections.Vector (Vector)

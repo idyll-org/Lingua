@@ -8,20 +8,20 @@ use Std.Json as J
 use Std.Json (Json)
 use Std.Exn (Exn)
 use Std.Test (assertEq)
-use Lingua.Query (Db, QueryError)
-use Lingua.McpMacro (mcp)
+use Lingua.Query (QueryError)
+use Lingua (mcp)
 use SessionExample.Session
 
 -- How many bytes a file has.
 sizeTool
-   : Db SessionKey SessionValue
+   : SessionDb
   -> Int
   -> Result String String ! {Thread, Mut, Div, Exn (QueryError SessionKey)}
 sizeTool db file = Ok "${sessionSize db file} bytes"
 
 -- The bytes of the files from `first` up to `last`, or of `first` alone.
 totalTool
-   : Db SessionKey SessionValue
+   : SessionDb
   -> Int
   -> Maybe Int
   -> Result String Json ! {Thread, Mut, Div, Exn (QueryError SessionKey)}

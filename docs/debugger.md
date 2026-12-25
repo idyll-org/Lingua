@@ -9,7 +9,7 @@ language; those are Lingua's.
 
 ```idris
 use Lingua.Dap (Mode, Stop, Frame, Scope, Variable)
-use Lingua.DapMacro (dap)
+use Lingua (dap)
 
 dap! {
   pub Debugger "miniml"
@@ -28,11 +28,9 @@ This writes `debugDebugger ()`, the adapter on standard input and output until
 the editor disconnects, and `DebuggerRunning`, the effects it runs with
 (`{Console, Stdin, Thread, Div}`; features that need more say so after the
 language: `pub Debugger "miniml" ! { Fs }`). A language gives it a command,
-so `miniml debug` is what an editor runs. The machine as a
-`Lingua.Dap.Machine` is built inside `debugDebugger` and not written as a
-value of its own: a top-level value needs a signature, and the macro is not
-told the machine's type. Build one by hand with `Lingua.Dap.machine` to test
-it.
+so `miniml debug` is what an editor runs. A test
+builds the same machine with `Lingua.Dap.machine` (see
+[Testing a debugger](#testing-a-debugger)).
 
 ## The machine
 
@@ -155,7 +153,7 @@ the four tests of it: run to its end it comes to what the evaluator does; a
 breakpoint in `fact` stops at each call, with `n` 3 and then 2; a step into a
 call stops on its first line, a frame deeper; and a failure stops the
 program where it failed, still to be looked at. Its tests build the machine
-by hand (`machineDebugger = machine launched resumed ran …`), and the
+(`machineDebugger = machine launched resumed ran …`), and the
 machine's effect is named (`effect Launching = {Fs}`): a row written in
 place, `Machine Cek {Fs}`, is read as an implicit argument.
 
