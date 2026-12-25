@@ -182,8 +182,7 @@ apply op a b =
 @pub
 bindingsOf : CoreProgram -> Vector (String, Int)
 bindingsOf p =
-  let
-    a = coreArena p
+  let a = coreArena p
   in case viewCoreFile a (coreRoot p) of
     CoreFileView.File stmts -> V.foldl (stepCore a) V.empty stmts
 
@@ -266,11 +265,10 @@ nested u = writtenShapes (\(u2 : ()) -> nestedRoot ())
 
 nestedRoot : () -> Int ! ShapesWriting
 nestedRoot u =
-  let
-    x = newShapesPatVar noMeta "x"
-    wild = newShapesPatWild noMeta
-    seen = newShapesExprVar noMeta "x"
-    inner = newShapesExprLam noMeta wild seen
+  let x = newShapesPatVar noMeta "x"
+      wild = newShapesPatWild noMeta
+      seen = newShapesExprVar noMeta "x"
+      inner = newShapesExprLam noMeta wild seen
   in newShapesExprLam noMeta x inner
 
 -- Every name an expression binds or uses, outermost first: a `case` with an
@@ -292,15 +290,14 @@ patNames a p =
 @test
 aProductionIsNamedByItsSortsModule : () -> () ! Test
 aProductionIsNamedByItsSortsModule u =
-  let
-    p = nested ()
-    a = shapesArena p
-    _ =
-      assertEq (names a (shapesRoot p)) (V.fromList #[
-        "x",
-        "_",
-        "x"
-      ]) "the patterns' and the expressions', each by its own"
+  let p = nested ()
+      a = shapesArena p
+      _ =
+        assertEq (names a (shapesRoot p)) (V.fromList #[
+          "x",
+          "_",
+          "x"
+        ]) "the patterns' and the expressions', each by its own"
   in case viewShapesExpr a (shapesRoot p) of
     shapesExprLam!{param, _} ->
       assertEq (shapesPatVarName a param) "x" "a field, read by its flat name"
@@ -317,29 +314,26 @@ aProgramSurvivesItsTripThroughADatum u =
   case backOf (D.toDatum (nested ())) of
     Err why -> assertEq why "" "read back"
     Ok q ->
-      let
-        _ =
-          assertEq (names (shapesArena q) (shapesRoot q)) (V.fromList #[
-            "x",
-            "_",
-            "x"
-          ]) "the same names"
-        wrong =
-          case backOf (D.Datum.Int 1) of
-            Err e -> True
-            Ok _ -> False
+      let _ =
+            assertEq (names (shapesArena q) (shapesRoot q)) (V.fromList #[
+              "x",
+              "_",
+              "x"
+            ]) "the same names"
+          wrong =
+            case backOf (D.Datum.Int 1) of
+              Err e -> True
+              Ok _ -> False
       in assertEq wrong True "and a number is no program"
 
 @test
 twoSortsEachHaveAProductionOfOneName : () -> () ! Test
 twoSortsEachHaveAProductionOfOneName u =
-  let
-    p = nested ()
-    a = shapesArena p
+  let p = nested ()
+      a = shapesArena p
   in case viewShapesExpr a (shapesRoot p) of
     shapesExprLam!{param, body} ->
-      let
-        _ = assertEq (kindShapesPat a param) ShapesPatKind.Var "the pattern's"
+      let _ = assertEq (kindShapesPat a param) ShapesPatKind.Var "the pattern's"
       in case viewShapesExpr a body of
         shapesExprLam!{_, inner} ->
           assertEq (kindShapesExpr a inner) ShapesExprKind.Var "the expression's"
@@ -349,14 +343,13 @@ twoSortsEachHaveAProductionOfOneName u =
 @test
 aCaseSaysWhichSortsProductionItIsFor : () -> () ! Test
 aCaseSaysWhichSortsProductionItIsFor u =
-  let
-    q = deepen 0 (nested ())
-    a = depthsArena q
+  let q = deepen 0 (nested ())
+      a = depthsArena q
   in case viewDepthsExpr a (depthsRoot q) of
     depthsExprLam!{param, body} ->
       let -- The pattern's `Var` was copied as it was; the expression's, two
       -- functions down, was written by the case.
-        _ = assertEq (depthsPatVarName a param) "x" "the pattern, copied"
+      _ = assertEq (depthsPatVarName a param) "x" "the pattern, copied"
       in case viewDepthsExpr a body of
         depthsExprLam!{_, inner} ->
           assertEq (depthsExprVarName a inner, depthsExprVarDepth a inner) ("x", 2) "the variable, and how deep"
@@ -394,21 +387,19 @@ openOne u = writtenShapes (\(u2 : ()) -> openRoot ())
 
 openRoot : () -> Int ! ShapesWriting
 openRoot u =
-  let
-    wild = newShapesPatWild noMeta
-    y = newShapesExprVar noMeta "y"
+  let wild = newShapesPatWild noMeta
+      y = newShapesExprVar noMeta "y"
   in newShapesExprLam noMeta wild y
 
 @test
 aFoldAnswersItsChildrenPutTogetherWhereItHasNoCase : () -> () ! Test
 aFoldAnswersItsChildrenPutTogetherWhereItHasNoCase u =
-  let
-    _ =
-      assertEq (namesIn (nested ())) (V.fromList #[
-        "x",
-        "_",
-        "x"
-      ]) "the same as the `case` by hand, `names`"
+  let _ =
+        assertEq (namesIn (nested ())) (V.fromList #[
+          "x",
+          "_",
+          "x"
+        ]) "the same as the `case` by hand, `names`"
   in assertEq (freeIn V.empty (nested ()), freeIn V.empty (openOne ())) (V.empty, V.fromList #[
     "y"
   ]) "a `fun` binds its name in its body"

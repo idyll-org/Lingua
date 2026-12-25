@@ -31,7 +31,7 @@ toyLaunch path args =
   if path == "/p.toy"
     then Ok (Toy {
       tAt = 1,
-      tLimit = M.withDefault 5 (M.andThen J.asInt (J.get "lines" args)),
+      tLimit = args |> J.get "lines" |> M.andThen J.asInt |> M.withDefault 5,
       tStops = V.empty,
       tMode = Mode.Continue,
       tFrom = 1
@@ -70,10 +70,9 @@ toyRun t budget =
     then (t, Nothing)
     else if t.tLimit > 0 and t.tAt >= t.tLimit
       then (t, Just (Stop.Exited "done"))
-      else (let
-        next = { t | tAt = t.tAt + 1 }
-      in if t.tMode != Mode.Continue
-        then (next, Just Stop.Step)
-        else if V.any (\(s : Int) -> s == next.tAt) t.tStops
-          then (next, Just Stop.Breakpoint)
-          else toyRun next (budget - 1))
+      else (let next = { t | tAt = t.tAt + 1 }
+            in if t.tMode != Mode.Continue
+              then (next, Just Stop.Step)
+              else if V.any (\(s : Int) -> s == next.tAt) t.tStops
+                then (next, Just Stop.Breakpoint)
+                else toyRun next (budget - 1))

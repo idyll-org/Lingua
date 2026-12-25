@@ -188,9 +188,8 @@ slice = 20000
 -- `msg`, sent as the next message.
 said : {m : Type} -> Adapter m -> Json -> Adapter m ! Wire
 said st msg =
-  let
-    u =
-      transmit (J.jObject (V.pushBack (M.withDefault V.empty (J.asObject msg)) ("seq", J.jInt st.adSeq)))
+  let u =
+        transmit (J.jObject (V.pushBack (M.withDefault V.empty (J.asObject msg)) ("seq", J.jInt st.adSeq)))
   in { st | adSeq = st.adSeq + 1 }
 
 event : {m : Type} -> Adapter m -> String -> Json -> Adapter m ! Wire
@@ -213,13 +212,12 @@ respond st req body =
 
 refuse : {m : Type} -> Adapter m -> Json -> String -> Adapter m ! Wire
 refuse st req message =
-  let
-    error =
-      J.jObject (V.fromList #[
-        ("id", J.jInt 1),
-        ("format", J.jString message),
-        ("showUser", J.jBool True)
-      ])
+  let error =
+        J.jObject (V.fromList #[
+          ("id", J.jInt 1),
+          ("format", J.jString message),
+          ("showUser", J.jBool True)
+        ])
   in said st (J.jObject (V.fromList #[
     ("type", J.jString "response"),
     ("request_seq", M.withDefault (J.jNull ()) (J.get "seq" req)),
@@ -266,8 +264,7 @@ flushed mach st =
     Just m ->
       case mach.mOutput m of
         (m2, text) ->
-          let
-            st2 = { st | adMachine = Just m2 }
+          let st2 = { st | adMachine = Just m2 }
           in if S.isEmpty text
             then st2
             else event st2 "output" (J.jObject (V.fromList #[
@@ -285,16 +282,15 @@ stopped st reason extra =
 
 ended : {m : Type} -> Adapter m -> String -> Int -> Adapter m ! Wire
 ended st text code =
-  let
-    a =
-      if S.isEmpty text
-        then st
-        else event st "output" (J.jObject (V.fromList #[
-          ("category", J.jString (if code == 0 then "console" else "stderr")),
-          ("output", J.jString "${text}\n")
-        ]))
-    b = event a "exited" (J.jObject (V.singleton ("exitCode", J.jInt code)))
-    c = event b "terminated" (J.jObject V.empty)
+  let a =
+        if S.isEmpty text
+          then st
+          else event st "output" (J.jObject (V.fromList #[
+            ("category", J.jString (if code == 0 then "console" else "stderr")),
+            ("output", J.jString "${text}\n")
+          ]))
+      b = event a "exited" (J.jObject (V.singleton ("exitCode", J.jInt code)))
+      c = event b "terminated" (J.jObject V.empty)
   in { c | adFinished = True }
 
 -- Why it stopped, told: an end is the program's end; anything else a stop
@@ -307,12 +303,11 @@ reported st stop =
     Stop.Step -> stopped st "step" V.empty
     Stop.Pause -> stopped st "pause" V.empty
     Stop.Exception why ->
-      let
-        s =
-          stopped st "exception" (V.fromList #[
-            ("description", J.jString "Runtime error"),
-            ("text", J.jString why)
-          ])
+      let s =
+            stopped st "exception" (V.fromList #[
+              ("description", J.jString "Runtime error"),
+              ("text", J.jString why)
+            ])
       in { s | adFinished = True }
     Stop.Exited value -> ended st (if S.isEmpty value or value == "()" then "" else "=> ${value}") 0
     Stop.Failed why -> ended st why 1
@@ -397,8 +392,7 @@ answered mach st req
   | command == "setBreakpoints" = breakpointsSet mach st req args
   | command == "setExceptionBreakpoints" = respond st req (J.jObject V.empty)
   | command == "configurationDone" =
-    let
-      st2 = respond st req (J.jObject V.empty)
+    let st2 = respond st req (J.jObject V.empty)
     in case st2.adMachine of
       Nothing -> st2
       Just m ->
@@ -411,42 +405,38 @@ answered mach st req
       ("name", J.jString "main")
     ]))))))
   | command == "stackTrace" =
-    let
-      start = numberAt args #["startFrame"] 0
-      levels = numberAt args #["levels"] 0
-      frames =
-        case st.adMachine of
-          Just m -> mach.mFrames m
-          Nothing -> V.empty
-      shown = V.take (V.drop frames start) (if levels <= 0 then V.len frames else levels)
+    let start = numberAt args #["startFrame"] 0
+        levels = numberAt args #["levels"] 0
+        frames =
+          case st.adMachine of
+            Just m -> mach.mFrames m
+            Nothing -> V.empty
+        shown = V.take (V.drop frames start) (if levels <= 0 then V.len frames else levels)
     in respond st req (J.jObject (V.fromList #[
       ("stackFrames", J.jArray (V.map (\(i : Int) ->
         frameJson st (start + i) (V.getOr (Frame "" "" 0 0) shown i)) (V.range 0 (V.len shown)))),
       ("totalFrames", J.jInt (V.len frames))
     ]))
   | command == "scopes" =
-    let
-      frame = numberAt args #["frameId"] 0
-      scopes =
-        case st.adMachine of
-          Just m -> mach.mScopes m frame
-          Nothing -> V.empty
+    let frame = numberAt args #["frameId"] 0
+        scopes =
+          case st.adMachine of
+            Just m -> mach.mScopes m frame
+            Nothing -> V.empty
     in respond st req (J.jObject (V.singleton ("scopes", J.jArray (V.map scopeJson scopes))))
   | command == "variables" =
-    let
-      reference = numberAt args #["variablesReference"] 0
-      vars =
-        case st.adMachine of
-          Just m -> mach.mVariables m reference
-          Nothing -> V.empty
+    let reference = numberAt args #["variablesReference"] 0
+        vars =
+          case st.adMachine of
+            Just m -> mach.mVariables m reference
+            Nothing -> V.empty
     in respond st req (J.jObject (V.singleton ("variables", J.jArray (V.map variableJson vars))))
   | command == "evaluate" =
-    let
-      expr = M.withDefault "" (textAt args #["expression"])
-      found =
-        case st.adMachine of
-          Just m -> mach.mEvaluate m (numberAt args #["frameId"] 0) expr
-          Nothing -> Nothing
+    let expr = M.withDefault "" (textAt args #["expression"])
+        found =
+          case st.adMachine of
+            Just m -> mach.mEvaluate m (numberAt args #["frameId"] 0) expr
+            Nothing -> Nothing
     in case found of
       Just v -> respond st req (evaluatedJson v)
       Nothing -> refuse st req "`${expr}` is not something that can be shown here"
@@ -460,18 +450,16 @@ answered mach st req
             then J.jObject (V.singleton ("allThreadsContinued", J.jBool True))
             else J.jObject V.empty)
   | command == "pause" =
-    let
-      st2 = respond st req (J.jObject V.empty)
+    let st2 = respond st req (J.jObject V.empty)
     in if st2.adRunning then reported (flushed mach { st2 | adRunning = False }) Stop.Pause else st2
   | command == "disconnect" or command == "terminate" =
-    let
-      st2 = respond st req (J.jObject V.empty)
-      st3 = if command == "terminate" then event st2 "terminated" (J.jObject V.empty) else st2
+    let st2 = respond st req (J.jObject V.empty)
+        st3 = if command == "terminate" then event st2 "terminated" (J.jObject V.empty) else st2
     in { st3 | adRunning = False, adDone = command == "disconnect" }
   | otherwise = refuse st req "`${command}` is not something this debugger does"
   where
     args = M.withDefault (J.jObject V.empty) (J.get "arguments" req)
-    command = M.withDefault "" (M.andThen J.asString (J.get "command" req))
+    command = req |> J.get "command" |> M.andThen J.asString |> M.withDefault ""
 
 launched
    : {m : Type}
@@ -492,14 +480,13 @@ launched mach st req args =
             ("output", J.jString "${why}\n")
           ]))) req why
         Ok begun ->
-          let
-            placed =
-              V.foldl (\(acc : m) (p : (String, Vector Int)) ->
-                placedOn mach acc p) begun st.adPending
-            st2 =
-              { st | adMachine = Just placed, adPending = V.empty, adEntry = flagAt args #[
-                "stopOnEntry"
-              ] False }
+          let placed =
+                V.foldl (\(acc : m) (p : (String, Vector Int)) ->
+                  placedOn mach acc p) begun st.adPending
+              st2 =
+                { st | adMachine = Just placed, adPending = V.empty, adEntry = flagAt args #[
+                  "stopOnEntry"
+                ] False }
           in event (respond st2 req (J.jObject V.empty)) "initialized" (J.jObject V.empty)
 
 breakpointsSet
@@ -514,26 +501,24 @@ breakpointsSet mach st req args =
   case textAt args #["source", "path"] of
     Nothing -> respond st req (J.jObject (V.singleton ("breakpoints", J.jArray V.empty)))
     Just path ->
-      let
-        lines =
-          V.map (\(l : Int) ->
-            lineIn st l) (V.concatMap lineOf (M.withDefault V.empty (M.andThen J.asArray (J.get "breakpoints" args))))
-        after =
-          case st.adMachine of
-            Just m ->
-              (case mach.mBreakpoints m path lines of
-                (m2, ls) -> ({ st | adMachine = Just m2 }, ls))
-            Nothing ->
-              ({ st | adPending = V.pushBack (V.filter (\(p : (String, Vector Int)) ->
-                fst p != path) st.adPending) (path, lines) }, V.map (\(l : Int) -> Just l) lines)
+      let lines =
+            V.map (\(l : Int) ->
+              lineIn st l) (V.concatMap lineOf (M.withDefault V.empty (M.andThen J.asArray (J.get "breakpoints" args))))
+          after =
+            case st.adMachine of
+              Just m ->
+                (case mach.mBreakpoints m path lines of
+                  (m2, ls) -> ({ st | adMachine = Just m2 }, ls))
+              Nothing ->
+                ({ st | adPending = V.pushBack (V.filter (\(p : (String, Vector Int)) ->
+                  fst p != path) st.adPending) (path, lines) }, V.map (\(l : Int) -> Just l) lines)
       in respond (fst after) req (J.jObject (V.singleton ("breakpoints", J.jArray (V.map (\(l
          : Maybe Int) ->
         landedJson st l) (snd after)))))
 
 baseName : String -> String
 baseName path =
-  let
-    parts = V.fromList (S.split "/" (S.join "/" (S.split "\\" path)))
+  let parts = path |> S.split "\\" |> S.join "/" |> S.split "/" |> V.fromList
   in V.getOr path parts (V.len parts - 1)
 
 -- The machine run one slice: on, or stopped and said so.
@@ -544,8 +529,7 @@ sliced mach st =
     Just m ->
       case mach.mRun m slice of
         (m2, stop) ->
-          let
-            st2 = flushed mach { st | adMachine = Just m2 }
+          let st2 = flushed mach { st | adMachine = Just m2 }
           in case stop of
             Nothing -> st2
             Just s -> reported { st2 | adRunning = False } s
@@ -562,9 +546,8 @@ taken queue =
 waited : TVar (Vector Arrived) -> Vector Arrived ! {Thread, Div}
 waited queue =
   Stm.atomically (\(u : ()) ->
-    let {
-      got = Stm.readTVar queue; c = Stm.check (not (V.isEmpty got)); w =
-        Stm.writeTVar queue V.empty }
+    let { got = Stm.readTVar queue; c = got |> V.isEmpty |> not |> Stm.check; w =
+            Stm.writeTVar queue V.empty }
     in got)
 
 -- What has arrived, answered in order: the state after, and whether the
@@ -627,11 +610,10 @@ reading queue =
       Stm.atomically (\(u : ()) ->
         Stm.modifyTVar queue (\(q : Vector Arrived) -> V.pushBack q Arrived.NoMore))
     Just msg ->
-      let
-        u =
-          Stm.atomically (\(v : ()) ->
-            Stm.modifyTVar queue (\(q : Vector Arrived) -> V.pushBack q (Arrived.Got msg)))
-        w = Thread.yieldNow ()
+      let u =
+            Stm.atomically (\(v : ()) ->
+              Stm.modifyTVar queue (\(q : Vector Arrived) -> V.pushBack q (Arrived.Got msg)))
+          w = Thread.yieldNow ()
       in if M.andThen J.asString (J.get "command" msg) == Just "disconnect"
         then ()
         else reading queue
@@ -641,9 +623,8 @@ reading queue =
 @pub
 serve : {m : Type} -> {e : Effect} -> Machine m e -> () ! {Console, Stdin, Thread, Div | e}
 serve mach =
-  let
-    queue = Stm.newTVarIO V.empty
-    reader = Thread.spawn (\(u : ()) -> reading queue)
+  let queue = Stm.newTVarIO V.empty
+      reader = Thread.spawn (\(u : ()) -> reading queue)
   in writtenOut (\(v : ()) -> attending mach queue (fresh ()))
 
 -- --- an adapter, without an editor -----------------------------------------------
@@ -669,8 +650,7 @@ settling mach messages slices st =
   case V.get messages 0 of
     Nothing -> ()
     Just msg ->
-      let
-        st2 = answered mach st msg
+      let st2 = answered mach st msg
       in if st2.adDone then () else settling mach (V.drop messages 1) slices (ran mach st2 slices)
 
 @terminating

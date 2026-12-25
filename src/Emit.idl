@@ -151,7 +151,7 @@ atLeast lo n
 declared : String -> List D.TokenTree -> Bool -> List D.TokenTree
 declared text Nil first = Nil
 declared text (t :: rest) first
-  | not first and startsLine text (D.startOf (D.spanOf t)) =
+  | not first and (t |> D.spanOf |> D.startOf |> startsLine text) =
     Lingua.Decl.TokenTree.Punct ";" Lingua.Decl.Loc.Nowhere :: t :: declared text rest False
   | otherwise = t :: declared text rest False
 
@@ -207,9 +207,8 @@ unescapedFrom : String -> Int -> Int -> Int -> List String -> List String
 unescapedFrom s i n from acc
   | i >= n = L.reverse (S.slice s from n :: acc)
   | S.byteAt s i == Just 92 =
-    let
-      piece = S.slice s from i
-      next = S.slice s (i + 1) (i + 2)
+    let piece = S.slice s from i
+        next = S.slice s (i + 1) (i + 2)
     in unescapedFrom s (i + 2) n (i + 2) (escapeOf next :: piece :: acc)
   | otherwise = unescapedFrom s (i + 1) n from acc
 
@@ -241,9 +240,8 @@ templates : List (String, List M.TokenTree) -> List Piece -> List M.TokenTree ! 
 templates holes Nil = Nil
 templates holes (piece :: Nil) = pieceOf holes piece
 templates holes (piece :: rest) =
-  let
-    first = pieceOf holes piece
-    more = templates holes rest
+  let first = pieceOf holes piece
+      more = templates holes rest
   in L.append first (M.punct ";" :: more)
 
 pieceOf : List (String, List M.TokenTree) -> Piece -> List M.TokenTree ! Expand
@@ -265,7 +263,7 @@ declarations (d :: rest) = L.append d (M.punct ";" :: declarations rest)
 -- on.
 @pub
 toMacro : Vector D.TokenTree -> List M.TokenTree
-toMacro ts = L.map toTree (dotted (V.toList ts))
+toMacro ts = ts |> V.toList |> dotted |> L.map toTree
 
 @terminating
 toTree : D.TokenTree -> M.TokenTree
@@ -309,7 +307,7 @@ startOfLoc Std.Macro.Loc.Nowhere = 0
 -- Tokens written out, a declaration to a line.
 @pub
 rendered : List M.TokenTree -> String
-rendered ts = S.join "\n" (L.map M.spaced (M.splitOn ";" ts)) ++ "\n"
+rendered ts = (ts |> M.splitOn ";" |> L.map M.spaced |> S.join "\n") ++ "\n"
 
 -- --- compile-time bindings ---------------------------------------------------
 

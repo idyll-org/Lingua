@@ -151,8 +151,7 @@ budgetNow u = (cells ()).cBudget
 
 setEnds : HashMap String (Vector Item) -> () ! State Cells
 setEnds e =
-  let
-    c = cells ()
+  let c = cells ()
   in put (Cells {
     cEnds = e,
     cCut = c.cCut,
@@ -164,8 +163,7 @@ setEnds e =
 
 setCut : Bool -> () ! State Cells
 setCut b =
-  let
-    c = cells ()
+  let c = cells ()
   in put (Cells {
     cEnds = c.cEnds,
     cCut = b,
@@ -177,8 +175,7 @@ setCut b =
 
 setSteps : Int -> () ! State Cells
 setSteps n =
-  let
-    c = cells ()
+  let c = cells ()
   in put (Cells {
     cEnds = c.cEnds,
     cCut = c.cCut,
@@ -190,8 +187,7 @@ setSteps n =
 
 setBudget : Int -> () ! State Cells
 setBudget n =
-  let
-    c = cells ()
+  let c = cells ()
   in put (Cells {
     cEnds = c.cEnds,
     cCut = c.cCut,
@@ -205,8 +201,7 @@ setBudget n =
 @pub
 noteProblem : (Int, String) -> () ! State Cells
 noteProblem p =
-  let
-    c = cells ()
+  let c = cells ()
   in put (Cells {
     cEnds = c.cEnds,
     cCut = c.cCut,
@@ -224,8 +219,7 @@ problemsNoted u = (cells ()).cProblems
 @pub
 noteShared : (String, String, String) -> () ! State Cells
 noteShared p =
-  let
-    c = cells ()
+  let c = cells ()
   in put (Cells {
     cEnds = c.cEnds,
     cCut = c.cCut,
@@ -257,12 +251,11 @@ wholeMark = " whole"
 @pub
 grammar : Vector (String, Rule) -> Vector (String, Vector (String, List Rule)) -> String -> Grammar
 grammar models uses root =
-  let
-    ms = H.fromVec models
-    us = H.fromVec uses
-    names = V.map (\(m : (String, Rule)) -> fst m) models
-    toks = tokensIn (V.map (\(m : (String, Rule)) -> snd m) models)
-    fs = firstsOf toks ms names
+  let ms = H.fromVec models
+      us = H.fromVec uses
+      names = V.map (\(m : (String, Rule)) -> fst m) models
+      toks = tokensIn (V.map (\(m : (String, Rule)) -> snd m) models)
+      fs = firstsOf toks ms names
   in Grammar {
     gModels = ms,
     gUses = us,
@@ -289,9 +282,9 @@ stepsTaken g = (cells ()).cSteps
 
 tokensIn : Vector Rule -> Tokens
 tokensIn bodies =
-  let
-    names =
-      V.foldl (\(acc : Vector String) (r : Rule) -> quotedIn r acc) (V.singleton endOfInput) bodies
+  let names =
+        V.foldl (\(acc : Vector String) (r : Rule) ->
+          quotedIn r acc) (V.singleton endOfInput) bodies
   in Tokens {
     tNames = names,
     tIndex = H.fromVec (V.map (\(i : Int) -> (V.getOr "" names i, i)) (V.range 0 (V.len names))),
@@ -367,8 +360,7 @@ joinFirst (a, ae) (b, be) = (orBits a b, ae or be)
 firstOfAll : Tokens -> HashMap String (Vector Int, Bool) -> List Rule -> (Vector Int, Bool)
 firstOfAll toks fs Nil = (noBits toks, True)
 firstOfAll toks fs (r :: rest) =
-  let
-    f = firstOf toks fs r
+  let f = firstOf toks fs r
   in if snd f
     then (let more = firstOfAll toks fs rest in (orBits (fst f) (fst more), snd more))
     else f
@@ -385,10 +377,9 @@ settleFirsts
   -> Int
   -> HashMap String (Vector Int, Bool)
 settleFirsts toks ms names fs n =
-  let
-    next =
-      V.foldl (\(acc : HashMap String (Vector Int, Bool)) (name : String) ->
-        H.insert name (firstOf toks fs (H.getOr (Rule.Seq V.empty) name ms)) acc) H.empty names
+  let next =
+        V.foldl (\(acc : HashMap String (Vector Int, Bool)) (name : String) ->
+          H.insert name (firstOf toks fs (H.getOr (Rule.Seq V.empty) name ms)) acc) H.empty names
   in if n > 200 or sizeOf next names == sizeOf fs names
     then next
     else settleFirsts toks ms names next (n + 1)
@@ -422,11 +413,10 @@ settleFollows
   -> Int
   -> HashMap String (Vector Int)
 settleFollows toks us fs root names fl n =
-  let
-    eof = bitOf toks endOfInput
-    next =
-      V.foldl (\(acc : HashMap String (Vector Int)) (name : String) ->
-        H.insert name (followHere toks us fs root fl eof name) acc) H.empty names
+  let eof = bitOf toks endOfInput
+      next =
+        V.foldl (\(acc : HashMap String (Vector Int)) (name : String) ->
+          H.insert name (followHere toks us fs root fl eof name) acc) H.empty names
   in if n > 200 or followSize next names == followSize fl names
     then next
     else settleFollows toks us fs root names next (n + 1)
@@ -441,8 +431,7 @@ followHere
   -> String
   -> Vector Int
 followHere toks us fs root fl eof name =
-  let
-    uses = H.getOr V.empty name us
+  let uses = H.getOr V.empty name us
   in if V.isEmpty uses
     then eof
     else V.foldl (\(ts : Vector Int) (u : (String, List Rule)) ->
@@ -456,8 +445,7 @@ useFollow
   -> (String, List Rule)
   -> Vector Int
 useFollow toks fs fl ts (owner, rest) =
-  let
-    f = firstOfAll toks fs rest
+  let f = firstOfAll toks fs rest
   in orBits ts (if snd f then orBits (fst f) (H.getOr (noBits toks) owner fl) else fst f)
 
 followSize : HashMap String (Vector Int) -> Vector String -> Int
@@ -467,8 +455,7 @@ followSize fl names =
 -- What `c` can begin with, reading on past its rule's end.
 firstOfConfig : Grammar -> Config -> Vector Int
 firstOfConfig g (Config _ pending owner) =
-  let
-    f = firstOfAll g.gToks g.gFirsts pending
+  let f = firstOfAll g.gToks g.gFirsts pending
   in if snd f then orBits (fst f) (followOf g owner) else fst f
 
 followOf : Grammar -> String -> Vector Int
@@ -488,8 +475,7 @@ closureFor g want c = close g (Just (bitsOf g.gToks want)) c V.empty 0
 @terminating
 close : Grammar -> Maybe (Vector Int) -> Config -> Vector String -> Int -> Vector Item ! State Cells
 close g want (Config alt pending owner) seen depth =
-  let
-    _ = setSteps ((cells ()).cSteps + 1)
+  let _ = setSteps ((cells ()).cSteps + 1)
   in if depth > 256
     then V.empty
     else case pending of
@@ -546,21 +532,20 @@ ended g want alt owner seen
         | hasName owner seen -> let _ = setCut True in V.empty
         | not (couldFollow g want owner) -> V.empty
         | otherwise ->
-          let
-            outer = cutNow ()
-            _ = setCut False
-            os = H.getOr V.empty owner g.gUses
-            items =
-              if V.isEmpty os
-                then V.singleton (Item 0 endOfInput Nil owner)
-                else distinctItems (V.concatMap (\(o : (String, List Rule)) ->
-                  close g Nothing (Config 0 (snd o) (fst o)) (V.pushBack seen owner) 0) os)
-            cutHere = cutNow ()
-            _ =
-              if not cutHere or V.isEmpty seen
-                then setEnds (H.insert owner items (endsNow ()))
-                else ()
-            _ = setCut (outer or cutHere)
+          let outer = cutNow ()
+              _ = setCut False
+              os = H.getOr V.empty owner g.gUses
+              items =
+                if V.isEmpty os
+                  then V.singleton (Item 0 endOfInput Nil owner)
+                  else distinctItems (V.concatMap (\(o : (String, List Rule)) ->
+                    close g Nothing (Config 0 (snd o) (fst o)) (V.pushBack seen owner) 0) os)
+              cutHere = cutNow ()
+              _ =
+                if not cutHere or V.isEmpty seen
+                  then setEnds (H.insert owner items (endsNow ()))
+                  else ()
+              _ = setCut (outer or cutHere)
           in V.map (\(i : Item) -> retag alt i) items
 
 -- Whether what follows `owner` could be one of `want`.
@@ -603,8 +588,7 @@ metOnce
   -> a
   -> (Vector a, HashMap String ())
 metOnce (ys, met) x =
-  let
-    key = debug x
+  let key = debug x
   in if H.member key met then (ys, met) else (V.pushBack ys x, H.insert key () met)
 
 distinctInts : Vector Int -> Vector Int
@@ -630,13 +614,12 @@ distinctNames xs =
 @pub
 decide : Grammar -> Vector Config -> Int -> Bool -> Tree ! State Cells
 decide g choices k greedy =
-  let
-    _ = setBudget budgetDefault
-    sets = V.map (\(c : Config) -> (configAlt c, firstOfConfig g c)) choices
-    tokens =
-      namesOf g.gToks (V.foldl (\(acc : Vector Int) (s : (Int, Vector Int)) ->
-        orBits acc (snd s)) (noBits g.gToks) sets)
-    arms = V.map (\(t : String) -> decideArm g choices k greedy sets t) tokens
+  let _ = setBudget budgetDefault
+      sets = V.map (\(c : Config) -> (configAlt c, firstOfConfig g c)) choices
+      tokens =
+        namesOf g.gToks (V.foldl (\(acc : Vector Int) (s : (Int, Vector Int)) ->
+          orBits acc (snd s)) (noBits g.gToks) sets)
+      arms = V.map (\(t : String) -> decideArm g choices k greedy sets t) tokens
   in Branch 0 (grouped arms)
 
 altsOf : Grammar -> Vector (Int, Vector Int) -> String -> Vector Int
@@ -646,8 +629,11 @@ altsOf g sets t =
 
 pastToken : Grammar -> String -> Vector Config -> Vector Config ! State Cells
 pastToken g t cs =
-  distinctConfigs (V.map (\(i : Item) -> itemNext i) (V.filter (\(i : Item) ->
-    itemTok i == t) (V.concatMap (\(c : Config) -> closureFor g (V.singleton t) c) cs)))
+  cs
+    |> V.concatMap (\(c : Config) -> closureFor g (V.singleton t) c)
+    |> V.filter (\(i : Item) -> itemTok i == t)
+    |> V.map (\(i : Item) -> itemNext i)
+    |> distinctConfigs
 
 decideArm
    : Grammar
@@ -661,8 +647,7 @@ decideArm g choices k greedy sets t
   | V.len alts == 1 = (t, Leaf (V.getOr 0 alts 0))
   | t == endOfInput or k <= 1 = (t, Clash (V.singleton t) alts)
   | otherwise =
-    let
-      zero = pastToken g t (V.filter (\(c : Config) -> configAlt c == 0) choices)
+    let zero = pastToken g t (V.filter (\(c : Config) -> configAlt c == 0) choices)
     in if greedy and wholeIn g zero
       then (t, Leaf 0)
       else (t, step g greedy (distinctConfigs (V.append zero (pastToken g t (V.filter (\(c
@@ -687,19 +672,18 @@ step g greedy configs depth k prefix
   | budgetNow () <= 0 = Clash prefix (distinctInts (V.map (\(c : Config) -> configAlt c) configs))
   | greedy and wholeIn g first = Leaf 0
   | otherwise =
-    let
-      _ = setBudget (budgetNow () - 1)
-      firstItems = distinctItems (V.concatMap (\(c : Config) -> closure g c) first)
-      others =
-        if greedy
-          then distinctItems (V.concatMap (\(c : Config) ->
-            closureFor g (distinctNames (V.map (\(i : Item) -> itemTok i) firstItems)) c) rest)
-          else distinctItems (V.concatMap (\(c : Config) -> closure g c) rest)
-      reading = V.filter (\(i : Item) -> itemTok i != wholeMark) (V.append firstItems others)
-      arms =
-        V.map (\(t : String) ->
-          stepArm g greedy depth k prefix reading t) (distinctNames (V.map (\(i : Item) ->
-          itemTok i) reading))
+    let _ = setBudget (budgetNow () - 1)
+        firstItems = distinctItems (V.concatMap (\(c : Config) -> closure g c) first)
+        others =
+          if greedy
+            then distinctItems (V.concatMap (\(c : Config) ->
+              closureFor g (distinctNames (V.map (\(i : Item) -> itemTok i) firstItems)) c) rest)
+            else distinctItems (V.concatMap (\(c : Config) -> closure g c) rest)
+        reading = V.filter (\(i : Item) -> itemTok i != wholeMark) (V.append firstItems others)
+        arms =
+          V.map (\(t : String) ->
+            stepArm g greedy depth k prefix reading t) (distinctNames (V.map (\(i : Item) ->
+            itemTok i) reading))
     in Branch depth (grouped arms)
   where
     first = V.filter (\(c : Config) -> configAlt c == 0) configs
@@ -762,8 +746,7 @@ treeCode : (String -> String) -> Tree -> String -> String
 treeCode kindOf (Leaf a) otherwise = "${a}"
 treeCode kindOf (Clash _ alts) otherwise = "${V.getOr 0 alts 0}"
 treeCode kindOf (Branch d arms) otherwise =
-  let
-    k = "lingua_k${d}"
+  let k = "lingua_k${d}"
   in "(let ${k} = LinguaP.nth ${d} in "
     ++ V.foldr (\(arm : (Vector String, Tree)) (acc : String) ->
       "if ${S.join " or " (V.toList (V.map (\(tk : String) -> "${k} == ${kindOf tk}") (fst arm)))} then ${treeCode kindOf (snd arm) otherwise} else ${acc}") otherwise arms
@@ -782,8 +765,10 @@ depthOf (Branch _ arms) =
 @pub
 spelled : Vector String -> String
 spelled ts =
-  S.join " " (V.toList (V.map (\(t : String) ->
-    if t == endOfInput then "the end of the input" else "`${t}`") ts))
+  ts
+    |> V.map (\(t : String) -> if t == endOfInput then "the end of the input" else "`${t}`")
+    |> V.toList
+    |> S.join " "
 
 -- `decide`, with cells of its own: a grammar's choices told apart on their own.
 @pub

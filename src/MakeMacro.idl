@@ -118,12 +118,11 @@ tokenAt ts i =
 
 readCall : Vector TokenTree -> Result (Int, String) Call
 readCall ts =
-  let
-    pub =
-      case V.get ts 0 of
-        Just (Word "pub" _) -> True
-        _ -> False
-    i = if pub then 1 else 0
+  let pub =
+        case V.get ts 0 of
+          Just (Word "pub" _) -> True
+          _ -> False
+      i = if pub then 1 else 0
   in case (V.get ts i, V.get ts (i + 1)) of
     (Just (Word name nameAt), Just (Str lang _)) ->
       case readItems ts (i + 2) V.empty of
@@ -197,13 +196,12 @@ kindOf ts =
 -- `O0 | O1 | O2`: names, a `|` between each two.
 choiceOf : Vector TokenTree -> Maybe Kind
 choiceOf ts =
-  let
-    names =
-      V.concatMap (\(t : TokenTree) ->
-        case t of
-          Word w _ -> V.singleton w
-          _ -> V.empty) ts
-    bars = V.len (V.filter (\(t : TokenTree) -> isPunct "|" t) ts)
+  let names =
+        V.concatMap (\(t : TokenTree) ->
+          case t of
+            Word w _ -> V.singleton w
+            _ -> V.empty) ts
+      bars = V.len (V.filter (\(t : TokenTree) -> isPunct "|" t) ts)
   in if V.len names >= 2 and bars == V.len names - 1 and V.len ts == V.len names + bars
     then Just (Choice names)
     else Nothing
@@ -256,14 +254,13 @@ optionAt
   -> Int
   -> Result (Int, String) (Vector Opt)
 optionAt ts i acc name at stop =
-  let
-    eq = firstWhere "=" ts (i + 2) stop
-    marked =
-      case (V.get ts (stop - 2), V.get ts (stop - 1)) of
-        (Just (Word "for" _), Just (Word w _)) -> Just w
-        _ -> Nothing
-    last = if M.isJust marked then stop - 2 else stop
-    affects = M.withDefault "compile" marked
+  let eq = firstWhere "=" ts (i + 2) stop
+      marked =
+        case (V.get ts (stop - 2), V.get ts (stop - 1)) of
+          (Just (Word "for" _), Just (Word w _)) -> Just w
+          _ -> Nothing
+      last = if M.isJust marked then stop - 2 else stop
+      affects = M.withDefault "compile" marked
   in case (kindOf (slice ts (i + 2) eq), V.get ts (last - 1)) of
     (Just kind, Just (Str help _))
       | eq >= last - 1 ->
@@ -280,8 +277,7 @@ optionAt ts i acc name at stop =
 -- as it was written.
 fieldsOf : Vector TokenTree -> Vector (String, Loc, Vector TokenTree)
 fieldsOf ts =
-  let
-    parts = splitCommas ts
+  let parts = splitCommas ts
   in V.concatMap (\(part : Vector TokenTree) ->
     case (V.get part 0, V.get part 1) of
       (Just (Word n at), Just t) ->
@@ -290,12 +286,11 @@ fieldsOf ts =
 
 splitCommas : Vector TokenTree -> Vector (Vector TokenTree)
 splitCommas ts =
-  let
-    r =
-      V.foldl (\(acc : (Vector (Vector TokenTree), Vector TokenTree)) (t : TokenTree) ->
-        if isPunct "," t
-          then (V.pushBack (fst acc) (snd acc), V.empty)
-          else (fst acc, V.pushBack (snd acc) t)) (V.empty, V.empty) ts
+  let r =
+        V.foldl (\(acc : (Vector (Vector TokenTree), Vector TokenTree)) (t : TokenTree) ->
+          if isPunct "," t
+            then (V.pushBack (fst acc) (snd acc), V.empty)
+            else (fst acc, V.pushBack (snd acc) t)) (V.empty, V.empty) ts
   in if V.isEmpty (snd r) then fst r else V.pushBack (fst r) (snd r)
 
 -- --- the macro ---------------------------------------------------------------
@@ -348,8 +343,10 @@ settingText _ = ""
 
 given : Vector Item -> String -> Maybe String
 given items k =
-  M.map settingText (V.find (\(s : (String, Loc, TokenTree)) ->
-    settingName s == k) (settingsOf items))
+  items
+    |> settingsOf
+    |> V.find (\(s : (String, Loc, TokenTree)) -> settingName s == k)
+    |> M.map settingText
 
 -- A mistake of the whole declaration, said at the build's name.
 nowhere : {a : Type} -> Loc -> String -> Result (Int, String) a
@@ -360,10 +357,9 @@ checked
    : Call
   -> Result (Int, String) (Vector Opt, Vector (String, Loc, Vector (String, Loc, Vector TokenTree)))
 checked (Call pub name at lang items) =
-  let
-    ss = settingsOf items
-    known = V.append settings optional
-    hasS = \(k : String) -> V.any (\(s : (String, Loc, TokenTree)) -> settingName s == k) ss
+  let ss = settingsOf items
+      known = V.append settings optional
+      hasS = \(k : String) -> V.any (\(s : (String, Loc, TokenTree)) -> settingName s == k) ss
   in case V.find (\(s : (String, Loc, TokenTree)) -> not (has (settingName s) known)) ss of
     Just s ->
       Err (startOf (settingAt s), "a build has no setting `" ++ settingName s ++ "`: they are " ++ S.join ", " (V.toList (V.map (\(x
@@ -457,19 +453,18 @@ holesOf
   -> Vector (String, Loc, Vector (String, Loc, Vector TokenTree))
   -> List (String, List MacroP.TokenTree)
 holesOf call (Call _ _ _ _ items) opts profiles =
-  let
-    fromSettings =
-      V.concatMap (\(s : (String, Loc, TokenTree)) ->
-        case s of
-          (k, _, Word w at) -> V.singleton ("s_" ++ k, cut call (startOf at, endOf at))
-          _ -> V.empty) (settingsOf items)
-    fromOptions =
-      V.map (\(i : Int) ->
-        ("d" ++ S.fromInt i, written call (M.withDefault V.empty (M.map optDefault (V.get opts i))))) (V.range 0 (V.len opts))
-    fromProfiles =
-      V.concatMap (\(j : Int) ->
-        V.map (\(k : Int) ->
-          ("p" ++ S.fromInt j ++ "_" ++ S.fromInt k, written call (fieldValue profiles j k))) (V.range 0 (V.len (fieldsAt profiles j)))) (V.range 0 (V.len profiles))
+  let fromSettings =
+        V.concatMap (\(s : (String, Loc, TokenTree)) ->
+          case s of
+            (k, _, Word w at) -> V.singleton ("s_" ++ k, cut call (startOf at, endOf at))
+            _ -> V.empty) (settingsOf items)
+      fromOptions =
+        V.map (\(i : Int) ->
+          ("d" ++ S.fromInt i, written call (M.withDefault V.empty (M.map optDefault (V.get opts i))))) (V.range 0 (V.len opts))
+      fromProfiles =
+        V.concatMap (\(j : Int) ->
+          V.map (\(k : Int) ->
+            ("p" ++ S.fromInt j ++ "_" ++ S.fromInt k, written call (fieldValue profiles j k))) (V.range 0 (V.len (fieldsAt profiles j)))) (V.range 0 (V.len profiles))
   in V.toList (V.concat (V.fromList #[fromSettings, fromOptions, fromProfiles]))
 
 fieldsAt
@@ -527,7 +522,7 @@ kindSaid o =
 
 -- A text as code: in quotes, what would end it escaped.
 textCode : String -> String
-textCode s = "\"" ++ S.concatAll (L.map escapedChar (S.chars s)) ++ "\""
+textCode s = "\"" ++ (s |> S.chars |> L.map escapedChar |> S.concatAll) ++ "\""
 
 escapedChar : Char -> String
 escapedChar c
@@ -550,9 +545,8 @@ wrongCode o = "Err (\"`" ++ optName o ++ "` is " ++ kindSaid o ++ ", not `\" ++ 
 -- How option `o` of a record `lingua_o` is set from a text `lingua_v`.
 setCode : String -> Opt -> String
 setCode name o =
-  let
-    n = optName o
-    wrong = wrongCode o
+  let n = optName o
+      wrong = wrongCode o
   in case optKind o of
     Truth ->
       "case Lingua.Make.asBool lingua_v of { Just lingua_x -> Ok { lingua_o | " ++ n ++ " = lingua_x }; Nothing -> " ++ wrong ++ " }"
@@ -577,11 +571,10 @@ hashCode o =
 
 keyCode : Vector Opt -> String -> String
 keyCode opts what =
-  let
-    mine = V.filter (\(o : Opt) -> optAffects o == what) opts
+  let mine = V.filter (\(o : Opt) -> optAffects o == what) opts
   in if V.isEmpty mine
     then "0"
-    else "Std.Hash.hash #[" ++ S.join ", " (V.toList (V.map hashCode mine)) ++ "]"
+    else "Std.Hash.hash #[" ++ (mine |> V.map hashCode |> V.toList |> S.join ", ") ++ "]"
 
 -- A build's options: a type for each choice, the record of them, what they
 -- are by default, each profile, how one is set from a text, and what
@@ -594,32 +587,38 @@ optionsTexts
   -> Vector (String, Loc, Vector (String, Loc, Vector TokenTree))
   -> Vector Piece
 optionsTexts pub name lang opts profiles =
-  let
-    lower = lowerFirst name
-    rec = name ++ "Options"
-    choices =
-      V.concatMap (\(o : Opt) ->
-        case optKind o of
-          Choice names ->
-            V.singleton (Text (pub ++ "@derive(Debug, PartialEq)\ndata " ++ choiceTy name o ++ " = " ++ S.join " | " (V.toList names)))
-          _ -> V.empty) opts
-    fields = S.join ", " (V.toList (V.map (\(o : Opt) -> optName o ++ " : " ++ kindTy name o) opts))
-    defaults =
-      S.join ", " (V.toList (V.map (\(i : Int) ->
-        defaultField name opts i) (V.range 0 (V.len opts))))
-    named =
-      V.map (\(pr : (String, Loc, Vector (String, Loc, Vector TokenTree))) ->
-        profileName pr) profiles
-    arms =
-      S.concatAll (V.toList (V.map (\(j : Int) ->
-        profileArm name lower opts profiles j) (V.range 0 (V.len profiles))))
-    sets =
-      S.concatAll (V.toList (V.map (\(o : Opt) ->
-        "if lingua_n == \"" ++ optName o ++ "\" then (" ++ setCode name o ++ ") else ") opts))
-    names = S.join ", " (V.toList (V.map (\(o : Opt) -> "`" ++ optName o ++ "`") opts))
-    help =
-      S.join ", " (V.toList (V.map (\(o : Opt) ->
-        "(\"" ++ optName o ++ "\", \"" ++ kindSaid o ++ "\", " ++ textCode (optHelp o) ++ ")") opts))
+  let lower = lowerFirst name
+      rec = name ++ "Options"
+      choices =
+        V.concatMap (\(o : Opt) ->
+          case optKind o of
+            Choice names ->
+              V.singleton (Text (pub ++ "@derive(Debug, PartialEq)\ndata " ++ choiceTy name o ++ " = " ++ S.join " | " (V.toList names)))
+            _ -> V.empty) opts
+      fields =
+        opts |> V.map (\(o : Opt) -> optName o ++ " : " ++ kindTy name o) |> V.toList |> S.join ", "
+      defaults =
+        S.join ", " (V.toList (V.map (\(i : Int) ->
+          defaultField name opts i) (V.range 0 (V.len opts))))
+      named =
+        V.map (\(pr : (String, Loc, Vector (String, Loc, Vector TokenTree))) ->
+          profileName pr) profiles
+      arms =
+        S.concatAll (V.toList (V.map (\(j : Int) ->
+          profileArm name lower opts profiles j) (V.range 0 (V.len profiles))))
+      sets =
+        opts
+          |> V.map (\(o : Opt) ->
+            "if lingua_n == \"" ++ optName o ++ "\" then (" ++ setCode name o ++ ") else ")
+          |> V.toList
+          |> S.concatAll
+      names = opts |> V.map (\(o : Opt) -> "`" ++ optName o ++ "`") |> V.toList |> S.join ", "
+      help =
+        opts
+          |> V.map (\(o : Opt) ->
+            "(\"" ++ optName o ++ "\", \"" ++ kindSaid o ++ "\", " ++ textCode (optHelp o) ++ ")")
+          |> V.toList
+          |> S.join ", "
   in V.append choices (V.fromList #[
     Text (pub ++ "record " ++ rec ++ " = { " ++ fields ++ " }"),
     Text (pub ++ lower ++ "Defaults : () -> " ++ rec ++ "\n" ++ lower ++ "Defaults u = " ++ rec ++ " { " ++ defaults ++ " }"),
@@ -651,13 +650,12 @@ profileArm
   -> Int
   -> String
 profileArm name lower opts profiles j =
-  let
-    fs = fieldsAt profiles j
-    pn = M.withDefault "" (M.map profileName (V.get profiles j))
-    sets =
-      S.join ", " (V.toList (V.map (\(k : Int) ->
-        fieldSet name opts fs j k) (V.range 0 (V.len fs))))
-    made = if V.isEmpty fs then "lingua_d" else "{ lingua_d | " ++ sets ++ " }"
+  let fs = fieldsAt profiles j
+      pn = M.withDefault "" (M.map profileName (V.get profiles j))
+      sets =
+        S.join ", " (V.toList (V.map (\(k : Int) ->
+          fieldSet name opts fs j k) (V.range 0 (V.len fs))))
+      made = if V.isEmpty fs then "lingua_d" else "{ lingua_d | " ++ sets ++ " }"
   in "if lingua_p == \"" ++ pn ++ "\" then Just (let { lingua_d = " ++ lower ++ "Defaults () } in " ++ made ++ ") else "
 
 fieldSet : String -> Vector Opt -> Vector (String, Loc, Vector TokenTree) -> Int -> Int -> String
@@ -681,114 +679,114 @@ makeTexts
   -> Vector (String, Loc, Vector (String, Loc, Vector TokenTree))
   -> List Piece
 makeTexts (Call isPub name _ lang items) opts profiles0 =
-  let
-    pub = if isPub then "@pub\n" else ""
-    withOpts = not (V.isEmpty (declaredOf items))
-    -- A build with options and no profile written has one, `debug`: what
-    -- the options are by default.
-    profiles =
-      if withOpts and V.isEmpty profiles0
-        then V.singleton ("debug", Nowhere, V.empty)
-        else profiles0
-    on = \(k : String) -> M.isJust (given items k)
-    par = if given items "parallel" == Just "false" then "False" else "True"
-    lock = on "lock"
-    salt = if on "salt" then "lingua_salt" else "\"\""
-    salted = if on "salt" then "let { lingua_salt = " ++ fn items "salt" ++ " () } in " else ""
-    building = if on "parts" then "let { lingua_compiler = Lingua.Make.compilerId () } in " else ""
-    deps =
-      if on "dependencies"
-        then (if lock
-          then "(Lingua.Make.resolvedBy lingua_resolver " ++ fn items "dependencies" ++ ")"
-          else "(Lingua.Make.depsBy " ++ fn items "dependencies" ++ ")")
-        else "Nothing"
-    files = if on "files" then "(Lingua.Make.filesBy " ++ fn items "files" ++ ")" else "Nothing"
-    unitsIn =
-      \(sub : String) ->
-        "(Lingua.Make.unitsOf " ++ textCode (M.withDefault "" (given items "manifest")) ++ " " ++ textCode (M.withDefault "" (given items "sources")) ++ " " ++ sub ++ " " ++ salt ++ " " ++ deps ++ " " ++ files ++ ")"
-    compiled =
-      if on "parts"
-        then (if withOpts
-          then "(Lingua.Make.partsWith " ++ par ++ " lingua_compiler " ++ salt ++ " lingua" ++ name ++ "_compileKey " ++ fn items "parts" ++ " " ++ fn items "compilePart" ++ " " ++ fn items "assemble" ++ ")"
-          else "(Lingua.Make.partsWithout " ++ par ++ " (Lingua.Make.saltedKey lingua_compiler (Lingua.Make.saltedKey " ++ salt ++ " 0)) " ++ fn items "parts" ++ " " ++ fn items "compilePart" ++ " " ++ fn items "assemble" ++ ")")
-        else (if withOpts
-          then fn items "compile"
-          else "(Lingua.Make.withoutOptions " ++ fn items "compile" ++ ")")
-    link =
-      if on "link"
-        then (if withOpts
-          then "(Lingua.Make.linkWith " ++ fn items "link" ++ ")"
-          else "(Lingua.Make.linkWith (Lingua.Make.linkWithout " ++ fn items "link" ++ "))")
-        else "Nothing"
-    resolverWith =
-      \(args : String) ->
-        "Lingua.Make.resolverOf " ++ textCode (M.withDefault ("~/." ++ lang ++ "/git") (given items "cache")) ++ " " ++ textCode (M.withDefault "" (given items "cacheEnv")) ++ " " ++ textCode (M.withDefault "" (given items "lock")) ++ " root " ++ args
-    settle =
-      \(sub : String) (roots : String) (whole : String) ->
+  let pub = if isPub then "@pub\n" else ""
+      withOpts = not (V.isEmpty (declaredOf items))
+      -- A build with options and no profile written has one, `debug`: what
+      -- the options are by default.
+      profiles =
+        if withOpts and V.isEmpty profiles0
+          then V.singleton ("debug", Nowhere, V.empty)
+          else profiles0
+      on = \(k : String) -> M.isJust (given items k)
+      par = if given items "parallel" == Just "false" then "False" else "True"
+      lock = on "lock"
+      salt = if on "salt" then "lingua_salt" else "\"\""
+      salted = if on "salt" then "let { lingua_salt = " ++ fn items "salt" ++ " () } in " else ""
+      building =
+        if on "parts" then "let { lingua_compiler = Lingua.Make.compilerId () } in " else ""
+      deps =
+        if on "dependencies"
+          then (if lock
+            then "(Lingua.Make.resolvedBy lingua_resolver " ++ fn items "dependencies" ++ ")"
+            else "(Lingua.Make.depsBy " ++ fn items "dependencies" ++ ")")
+          else "Nothing"
+      files = if on "files" then "(Lingua.Make.filesBy " ++ fn items "files" ++ ")" else "Nothing"
+      unitsIn =
+        \(sub : String) ->
+          "(Lingua.Make.unitsOf " ++ textCode (M.withDefault "" (given items "manifest")) ++ " " ++ textCode (M.withDefault "" (given items "sources")) ++ " " ++ sub ++ " " ++ salt ++ " " ++ deps ++ " " ++ files ++ ")"
+      compiled =
+        if on "parts"
+          then (if withOpts
+            then "(Lingua.Make.partsWith " ++ par ++ " lingua_compiler " ++ salt ++ " lingua" ++ name ++ "_compileKey " ++ fn items "parts" ++ " " ++ fn items "compilePart" ++ " " ++ fn items "assemble" ++ ")"
+            else "(Lingua.Make.partsWithout " ++ par ++ " (Lingua.Make.saltedKey lingua_compiler (Lingua.Make.saltedKey " ++ salt ++ " 0)) " ++ fn items "parts" ++ " " ++ fn items "compilePart" ++ " " ++ fn items "assemble" ++ ")")
+          else (if withOpts
+            then fn items "compile"
+            else "(Lingua.Make.withoutOptions " ++ fn items "compile" ++ ")")
+      link =
+        if on "link"
+          then (if withOpts
+            then "(Lingua.Make.linkWith " ++ fn items "link" ++ ")"
+            else "(Lingua.Make.linkWith (Lingua.Make.linkWithout " ++ fn items "link" ++ "))")
+          else "Nothing"
+      resolverWith =
+        \(args : String) ->
+          "Lingua.Make.resolverOf " ++ textCode (M.withDefault ("~/." ++ lang ++ "/git") (given items "cache")) ++ " " ++ textCode (M.withDefault "" (given items "cacheEnv")) ++ " " ++ textCode (M.withDefault "" (given items "lock")) ++ " root " ++ args
+      settle =
+        \(sub : String) (roots : String) (whole : String) ->
+          if lock
+            then "let { lingua_resolver = " ++ resolverWith "lingua_offline lingua_locked False Std.Collections.Vector.empty" ++ " } in if not (Lingua.Make.settled lingua_resolver " ++ textCode lang ++ " " ++ unitsIn sub ++ " root " ++ roots ++ " " ++ whole ++ ") then False else "
+            else ""
+      givenResolver =
         if lock
-          then "let { lingua_resolver = " ++ resolverWith "lingua_offline lingua_locked False Std.Collections.Vector.empty" ++ " } in if not (Lingua.Make.settled lingua_resolver " ++ textCode lang ++ " " ++ unitsIn sub ++ " root " ++ roots ++ " " ++ whole ++ ") then False else "
+          then "let { lingua_resolver = " ++ resolverWith "True False False Std.Collections.Vector.empty" ++ " } in "
           else ""
-    givenResolver =
-      if lock
-        then "let { lingua_resolver = " ++ resolverWith "True False False Std.Collections.Vector.empty" ++ " } in "
-        else ""
-    withName = if lock then "With" else ""
-    flagTys = if lock then "Bool -> Bool -> " else ""
-    flags = if lock then "lingua_offline lingua_locked " else ""
-    vecS = "Std.Collections.Vector.Vector String"
-    givenTy = "{lingua_i : Type} -> {auto lingua_r : Lingua.Data.Reflect lingua_i} -> "
-    make =
-      \(sub : String) (roots : String) (opt : String) ->
-        if roots == ""
-          then "Lingua.Make.makeUnits " ++ par ++ " " ++ textCode lang ++ " " ++ unitsIn sub ++ " root " ++ opt ++ " " ++ compiled ++ " " ++ link ++ " Lingua.Make.encodeReflect Lingua.Make.decodeReflect"
-          else "Lingua.Make.makeRoots " ++ par ++ " " ++ textCode lang ++ " " ++ unitsIn sub ++ " root " ++ roots ++ " " ++ opt ++ " " ++ compiled ++ " " ++ link ++ " Lingua.Make.encodeReflect Lingua.Make.decodeReflect"
-    lower = lowerFirst name
-    profiled =
-      \(roots : String) (rootsGiven : String) ->
-        "case " ++ lower ++ "Profile lingua_profile of { Nothing -> Lingua.Make.sayFailed (" ++ textCode (lang ++ " has no profile `") ++ " ++ lingua_profile ++ \"`: it has \" ++ Std.String.join \", \" (Std.Collections.Vector.toList " ++ lower ++ "Profiles)); Just lingua_base -> " ++ salted ++ building ++ settle "lingua_profile" rootsGiven (if roots == ""
-          then "True"
-          else "False") ++ make "lingua_profile" roots ("(Lingua.Make.buildOptions (lingua" ++ name ++ "_resolve root lingua_base lingua_profile lingua_set) lingua" ++ name ++ "_compileKey lingua" ++ name ++ "_linkKey)") ++ " }"
-    over =
-      if on "overrides"
-        then "(" ++ fn items "overrides" ++ " root lingua_dir lingua_manifest lingua_profile)"
-        else "Std.Collections.Vector.empty"
-    first =
-      "case " ++ lower ++ "With lingua_base " ++ over ++ " of { Err lingua_e -> Err lingua_e; Ok lingua_o -> " ++ lower ++ "With lingua_o lingua_set }"
-    resolved =
-      if on "pinned"
-        then "case (" ++ first ++ ") of { Err lingua_e -> Err lingua_e; Ok lingua_o -> " ++ lower ++ "With lingua_o (" ++ fn items "pinned" ++ " root lingua_dir lingua_manifest lingua_profile) }"
-        else first
-    rec = name ++ "Options"
-    plain =
-      V.fromList #[
-        Text (pub ++ "build" ++ name ++ withName ++ " : " ++ flagTys ++ "String -> Bool ! Runtime\nbuild" ++ name ++ withName ++ " " ++ flags ++ "root = " ++ salted ++ building ++ settle "\"\"" "(Std.Collections.Vector.singleton root)" "True" ++ make "\"\"" "" "Lingua.Make.noOptions"),
-        Text (pub ++ "build" ++ name ++ "In : " ++ flagTys ++ "String -> " ++ vecS ++ " -> Bool ! Runtime\nbuild" ++ name ++ "In " ++ flags ++ "root lingua_roots = " ++ salted ++ building ++ settle "\"\"" "lingua_roots" "False" ++ make "\"\"" "lingua_roots" "Lingua.Make.noOptions"),
-        Text (pub ++ "given" ++ name ++ " : " ++ givenTy ++ "String -> String -> Result String (Lingua.Make.Given lingua_i) ! Runtime\ngiven" ++ name ++ " root dir = " ++ salted ++ givenResolver ++ "Lingua.Make.givenOf " ++ unitsIn "\"\"" ++ " root dir Lingua.Make.decodeReflect"),
-        Text (pub ++ "given" ++ name ++ "In : " ++ givenTy ++ "String -> " ++ vecS ++ " -> String -> Result String (Lingua.Make.Given lingua_i) ! Runtime\ngiven" ++ name ++ "In root lingua_roots dir = " ++ salted ++ givenResolver ++ "Lingua.Make.givenIn " ++ unitsIn "\"\"" ++ " root lingua_roots dir Lingua.Make.decodeReflect")
-      ]
-    setTy = "String -> Std.Collections.Vector.Vector (String, String) -> "
-    optioned =
-      V.fromList #[
-        Text ("lingua" ++ name ++ "_resolve : String -> " ++ rec ++ " -> String -> Std.Collections.Vector.Vector (String, String) -> String -> String -> Result String " ++ rec ++ " ! Runtime\nlingua" ++ name ++ "_resolve root lingua_base lingua_profile lingua_set lingua_dir lingua_manifest = " ++ resolved),
-        Text (pub ++ "build" ++ name ++ withName ++ " : " ++ flagTys ++ setTy ++ "String -> Bool ! Runtime\nbuild" ++ name ++ withName ++ " " ++ flags ++ "lingua_profile lingua_set root = " ++ profiled "" "(Std.Collections.Vector.singleton root)"),
-        Text (pub ++ "build" ++ name ++ "In : " ++ flagTys ++ setTy ++ "String -> " ++ vecS ++ " -> Bool ! Runtime\nbuild" ++ name ++ "In " ++ flags ++ "lingua_profile lingua_set root lingua_roots = " ++ profiled "lingua_roots" "lingua_roots"),
-        Text (pub ++ "given" ++ name ++ " : " ++ givenTy ++ "String -> String -> String -> Result String (Lingua.Make.Given lingua_i) ! Runtime\ngiven" ++ name ++ " lingua_profile root dir = " ++ salted ++ givenResolver ++ "Lingua.Make.givenOf " ++ unitsIn "lingua_profile" ++ " root dir Lingua.Make.decodeReflect"),
-        Text (pub ++ "given" ++ name ++ "In : " ++ givenTy ++ "String -> String -> " ++ vecS ++ " -> String -> Result String (Lingua.Make.Given lingua_i) ! Runtime\ngiven" ++ name ++ "In lingua_profile root lingua_roots dir = " ++ salted ++ givenResolver ++ "Lingua.Make.givenIn " ++ unitsIn "lingua_profile" ++ " root lingua_roots dir Lingua.Make.decodeReflect")
-      ]
-    -- The build as it is called without the flags, and the update.
-    calls =
-      if not lock
-        then V.empty
-        else if withOpts
-          then V.singleton (Text (pub ++ "build" ++ name ++ " : " ++ setTy ++ "String -> Bool ! Runtime\nbuild" ++ name ++ " lingua_profile lingua_set root = build" ++ name ++ "With False False lingua_profile lingua_set root"))
-          else V.singleton (Text (pub ++ "build" ++ name ++ " : String -> Bool ! Runtime\nbuild" ++ name ++ " root = build" ++ name ++ "With False False root"))
-    updates =
-      if not lock
-        then V.empty
-        else V.fromList #[
-          Text (pub ++ "update" ++ name ++ " : String -> " ++ vecS ++ " -> Bool -> Bool ! Runtime\nupdate" ++ name ++ " root lingua_names lingua_dryRun = " ++ salted ++ "let { lingua_resolver = " ++ resolverWith "False False True lingua_names" ++ " } in Lingua.Make.updated lingua_resolver " ++ textCode lang ++ " " ++ unitsIn "\"\"" ++ " root (Std.Collections.Vector.singleton root) lingua_names lingua_dryRun"),
-          Text (pub ++ "update" ++ name ++ "In : String -> " ++ vecS ++ " -> " ++ vecS ++ " -> Bool -> Bool ! Runtime\nupdate" ++ name ++ "In root lingua_roots lingua_names lingua_dryRun = " ++ salted ++ "let { lingua_resolver = " ++ resolverWith "False False True lingua_names" ++ " } in Lingua.Make.updated lingua_resolver " ++ textCode lang ++ " " ++ unitsIn "\"\"" ++ " root lingua_roots lingua_names lingua_dryRun")
+      withName = if lock then "With" else ""
+      flagTys = if lock then "Bool -> Bool -> " else ""
+      flags = if lock then "lingua_offline lingua_locked " else ""
+      vecS = "Std.Collections.Vector.Vector String"
+      givenTy = "{lingua_i : Type} -> {auto lingua_r : Lingua.Data.Reflect lingua_i} -> "
+      make =
+        \(sub : String) (roots : String) (opt : String) ->
+          if roots == ""
+            then "Lingua.Make.makeUnits " ++ par ++ " " ++ textCode lang ++ " " ++ unitsIn sub ++ " root " ++ opt ++ " " ++ compiled ++ " " ++ link ++ " Lingua.Make.encodeReflect Lingua.Make.decodeReflect"
+            else "Lingua.Make.makeRoots " ++ par ++ " " ++ textCode lang ++ " " ++ unitsIn sub ++ " root " ++ roots ++ " " ++ opt ++ " " ++ compiled ++ " " ++ link ++ " Lingua.Make.encodeReflect Lingua.Make.decodeReflect"
+      lower = lowerFirst name
+      profiled =
+        \(roots : String) (rootsGiven : String) ->
+          "case " ++ lower ++ "Profile lingua_profile of { Nothing -> Lingua.Make.sayFailed (" ++ textCode (lang ++ " has no profile `") ++ " ++ lingua_profile ++ \"`: it has \" ++ Std.String.join \", \" (Std.Collections.Vector.toList " ++ lower ++ "Profiles)); Just lingua_base -> " ++ salted ++ building ++ settle "lingua_profile" rootsGiven (if roots == ""
+            then "True"
+            else "False") ++ make "lingua_profile" roots ("(Lingua.Make.buildOptions (lingua" ++ name ++ "_resolve root lingua_base lingua_profile lingua_set) lingua" ++ name ++ "_compileKey lingua" ++ name ++ "_linkKey)") ++ " }"
+      over =
+        if on "overrides"
+          then "(" ++ fn items "overrides" ++ " root lingua_dir lingua_manifest lingua_profile)"
+          else "Std.Collections.Vector.empty"
+      first =
+        "case " ++ lower ++ "With lingua_base " ++ over ++ " of { Err lingua_e -> Err lingua_e; Ok lingua_o -> " ++ lower ++ "With lingua_o lingua_set }"
+      resolved =
+        if on "pinned"
+          then "case (" ++ first ++ ") of { Err lingua_e -> Err lingua_e; Ok lingua_o -> " ++ lower ++ "With lingua_o (" ++ fn items "pinned" ++ " root lingua_dir lingua_manifest lingua_profile) }"
+          else first
+      rec = name ++ "Options"
+      plain =
+        V.fromList #[
+          Text (pub ++ "build" ++ name ++ withName ++ " : " ++ flagTys ++ "String -> Bool ! Runtime\nbuild" ++ name ++ withName ++ " " ++ flags ++ "root = " ++ salted ++ building ++ settle "\"\"" "(Std.Collections.Vector.singleton root)" "True" ++ make "\"\"" "" "Lingua.Make.noOptions"),
+          Text (pub ++ "build" ++ name ++ "In : " ++ flagTys ++ "String -> " ++ vecS ++ " -> Bool ! Runtime\nbuild" ++ name ++ "In " ++ flags ++ "root lingua_roots = " ++ salted ++ building ++ settle "\"\"" "lingua_roots" "False" ++ make "\"\"" "lingua_roots" "Lingua.Make.noOptions"),
+          Text (pub ++ "given" ++ name ++ " : " ++ givenTy ++ "String -> String -> Result String (Lingua.Make.Given lingua_i) ! Runtime\ngiven" ++ name ++ " root dir = " ++ salted ++ givenResolver ++ "Lingua.Make.givenOf " ++ unitsIn "\"\"" ++ " root dir Lingua.Make.decodeReflect"),
+          Text (pub ++ "given" ++ name ++ "In : " ++ givenTy ++ "String -> " ++ vecS ++ " -> String -> Result String (Lingua.Make.Given lingua_i) ! Runtime\ngiven" ++ name ++ "In root lingua_roots dir = " ++ salted ++ givenResolver ++ "Lingua.Make.givenIn " ++ unitsIn "\"\"" ++ " root lingua_roots dir Lingua.Make.decodeReflect")
         ]
+      setTy = "String -> Std.Collections.Vector.Vector (String, String) -> "
+      optioned =
+        V.fromList #[
+          Text ("lingua" ++ name ++ "_resolve : String -> " ++ rec ++ " -> String -> Std.Collections.Vector.Vector (String, String) -> String -> String -> Result String " ++ rec ++ " ! Runtime\nlingua" ++ name ++ "_resolve root lingua_base lingua_profile lingua_set lingua_dir lingua_manifest = " ++ resolved),
+          Text (pub ++ "build" ++ name ++ withName ++ " : " ++ flagTys ++ setTy ++ "String -> Bool ! Runtime\nbuild" ++ name ++ withName ++ " " ++ flags ++ "lingua_profile lingua_set root = " ++ profiled "" "(Std.Collections.Vector.singleton root)"),
+          Text (pub ++ "build" ++ name ++ "In : " ++ flagTys ++ setTy ++ "String -> " ++ vecS ++ " -> Bool ! Runtime\nbuild" ++ name ++ "In " ++ flags ++ "lingua_profile lingua_set root lingua_roots = " ++ profiled "lingua_roots" "lingua_roots"),
+          Text (pub ++ "given" ++ name ++ " : " ++ givenTy ++ "String -> String -> String -> Result String (Lingua.Make.Given lingua_i) ! Runtime\ngiven" ++ name ++ " lingua_profile root dir = " ++ salted ++ givenResolver ++ "Lingua.Make.givenOf " ++ unitsIn "lingua_profile" ++ " root dir Lingua.Make.decodeReflect"),
+          Text (pub ++ "given" ++ name ++ "In : " ++ givenTy ++ "String -> String -> " ++ vecS ++ " -> String -> Result String (Lingua.Make.Given lingua_i) ! Runtime\ngiven" ++ name ++ "In lingua_profile root lingua_roots dir = " ++ salted ++ givenResolver ++ "Lingua.Make.givenIn " ++ unitsIn "lingua_profile" ++ " root lingua_roots dir Lingua.Make.decodeReflect")
+        ]
+      -- The build as it is called without the flags, and the update.
+      calls =
+        if not lock
+          then V.empty
+          else if withOpts
+            then V.singleton (Text (pub ++ "build" ++ name ++ " : " ++ setTy ++ "String -> Bool ! Runtime\nbuild" ++ name ++ " lingua_profile lingua_set root = build" ++ name ++ "With False False lingua_profile lingua_set root"))
+            else V.singleton (Text (pub ++ "build" ++ name ++ " : String -> Bool ! Runtime\nbuild" ++ name ++ " root = build" ++ name ++ "With False False root"))
+      updates =
+        if not lock
+          then V.empty
+          else V.fromList #[
+            Text (pub ++ "update" ++ name ++ " : String -> " ++ vecS ++ " -> Bool -> Bool ! Runtime\nupdate" ++ name ++ " root lingua_names lingua_dryRun = " ++ salted ++ "let { lingua_resolver = " ++ resolverWith "False False True lingua_names" ++ " } in Lingua.Make.updated lingua_resolver " ++ textCode lang ++ " " ++ unitsIn "\"\"" ++ " root (Std.Collections.Vector.singleton root) lingua_names lingua_dryRun"),
+            Text (pub ++ "update" ++ name ++ "In : String -> " ++ vecS ++ " -> " ++ vecS ++ " -> Bool -> Bool ! Runtime\nupdate" ++ name ++ "In root lingua_roots lingua_names lingua_dryRun = " ++ salted ++ "let { lingua_resolver = " ++ resolverWith "False False True lingua_names" ++ " } in Lingua.Make.updated lingua_resolver " ++ textCode lang ++ " " ++ unitsIn "\"\"" ++ " root lingua_roots lingua_names lingua_dryRun")
+          ]
   in if withOpts
     then V.toList (V.concat (V.fromList #[
       optionsTexts pub name lang opts profiles,

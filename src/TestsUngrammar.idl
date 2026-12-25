@@ -20,8 +20,7 @@ aRuleIsReadWithItsLabelsAndRepetition : () -> () ! Test
 aRuleIsReadWithItsLabelsAndRepetition u =
   case parseGrammar "LetStmt = 'let' name:Name ('=' Expr)? ';'\nList = Item*" of
     Ok ds ->
-      let
-        _ = assertEq (names ds) (vec #["LetStmt", "List"]) "two rules"
+      let _ = assertEq (names ds) (vec #["LetStmt", "List"]) "two rules"
       in assertEq
         (bodies ds)
         (vec #[
@@ -61,8 +60,7 @@ isErrAt (Ok _) = (0 - 1, "it reads")
 @test
 aMistakeIsSaidWhereItIs : () -> () ! Test
 aMistakeIsSaidWhereItIs u =
-  let
-    _ = assertEq (isErrAt (parseGrammar "A = (B")) (6, "expected `)`, not the end") "at the end"
+  let _ = assertEq (isErrAt (parseGrammar "A = (B")) (6, "expected `)`, not the end") "at the end"
   in assertEq (isErrAt (parseGrammar "A = B ; C")) (6, "`;` is not ungrammar") "at the `;`"
 
 -- (The port's own: a grammar written in braces reads as the same rules, each

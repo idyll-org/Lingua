@@ -144,9 +144,8 @@ signature t =
 @pub
 replLine : String -> String ! {Thread, Mut, Div}
 replLine src =
-  let
-    db = batchSession ()
-    _ = setSessionSource db 0 src
+  let db = batchSession ()
+      _ = setSessionSource db 0 src
   in case toResult (\(u : ()) -> sessionShown db 0) of
     Ok out -> out
     Err e -> debug e
@@ -154,7 +153,7 @@ replLine src =
 -- --- for the tests -----------------------------------------------------------
 
 messages : Vector Diagnostic -> String
-messages ds = S.join "; " (V.toList (V.map message ds))
+messages ds = ds |> V.map message |> V.toList |> S.join "; "
 
 -- A program's type, or the message of the first thing wrong with it.
 @pub
@@ -209,31 +208,28 @@ resultOf2 db = toResult (\(u : ()) -> sessionResult db 2)
 
 twoFiles : () -> Db SessionKey SessionValue ! {Thread, Mut, Div}
 twoFiles u =
-  let
-    db = newSession ()
-    _ = setSessionSource db 1 "let id = fun x -> x in id"
-    _ = setSessionSource db 2 "let rec fact n = if n < 2 then 1 else n * fact (n - 1) in fact 5"
-    _ = signaturesOf db
-    _ = resultOf2 db
-    _ = Q.takeLog db
+  let db = newSession ()
+      _ = setSessionSource db 1 "let id = fun x -> x in id"
+      _ = setSessionSource db 2 "let rec fact n = if n < 2 then 1 else n * fact (n - 1) in fact 5"
+      _ = signaturesOf db
+      _ = resultOf2 db
+      _ = Q.takeLog db
   in db
 
 @test
 eachFileIsCompiledOnce : () -> () ! {Test, Thread, Mut, Div}
 eachFileIsCompiledOnce u =
-  let
-    db = twoFiles ()
-    _ = assertEq (signaturesOf db) (Ok (vec #["(t0 -> t0)", "Int"])) "both typed"
-    _ = assertEq (resultOf2 db) (Ok (Ok "120 : Int")) "and the second run"
+  let db = twoFiles ()
+      _ = assertEq (signaturesOf db) (Ok (vec #["(t0 -> t0)", "Int"])) "both typed"
+      _ = assertEq (resultOf2 db) (Ok (Ok "120 : Int")) "and the second run"
   in assertEq (Q.takeLog db) V.empty "nothing ran again"
 
 @test
 anEditReCompilesOnlyItsFile : () -> () ! {Test, Thread, Mut, Div}
 anEditReCompilesOnlyItsFile u =
-  let
-    db = twoFiles ()
-    _ = setSessionSource db 2 "let rec fact n = if n < 2 then 1 else n * fact (n - 1) in fact 6"
-    _ = assertEq (resultOf2 db) (Ok (Ok "720 : Int")) "the new answer"
+  let db = twoFiles ()
+      _ = setSessionSource db 2 "let rec fact n = if n < 2 then 1 else n * fact (n - 1) in fact 6"
+      _ = assertEq (resultOf2 db) (Ok (Ok "720 : Int")) "the new answer"
   in assertEq
     (Q.takeLog db)
     (vec #[
@@ -252,10 +248,9 @@ anEditReCompilesOnlyItsFile u =
 @test
 aCommentStopsAtTheElaboration : () -> () ! {Test, Thread, Mut, Div}
 aCommentStopsAtTheElaboration u =
-  let
-    db = twoFiles ()
-    _ = setSessionSource db 1 "let id = fun x -> x in id -- the identity"
-    _ = assertEq (signaturesOf db) (Ok (vec #["(t0 -> t0)", "Int"])) "the same types"
+  let db = twoFiles ()
+      _ = setSessionSource db 1 "let id = fun x -> x in id -- the identity"
+      _ = assertEq (signaturesOf db) (Ok (vec #["(t0 -> t0)", "Int"])) "the same types"
   in assertEq
     (Q.takeLog db)
     (vec #[SessionKey.Parsed 1, SessionKey.Program 1, SessionKey.Elaborated 1])

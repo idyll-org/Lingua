@@ -34,7 +34,7 @@ use Std.Exn (toResult)
 -- The tree of `input`, drawn.
 @pub
 drawn : String -> String
-drawn input = dump displayCalc (fst (parseCalc input))
+drawn input = input |> parseCalc |> fst |> dump displayCalc
 
 main : () -> () ! Eff
 main u = let input = "let rate = 2 * (x + 40); // how much\nf(rate, 1);\n" in putStrLn (drawn input)
@@ -51,16 +51,15 @@ count l ls = V.len (V.filter (\(x : String) -> x == l) ls)
 -- --- tests -------------------------------------------------------------------
 
 roundTrips : String -> () ! Test
-roundTrips input = assertEq (text (fst (parseCalc input))) input "every byte, back"
+roundTrips input = assertEq (input |> parseCalc |> fst |> text) input "every byte, back"
 
 @test
 everyInputComesBackByteForByte : () -> () ! Test
 everyInputComesBackByteForByte u =
-  let
-    _ = roundTrips "let x = 1 + 2 * 3;\n"
-    _ = roundTrips ""
-    _ = roundTrips "   // only a comment\n"
-    _ = roundTrips "let = ;;; ) ( 1 2 +"
+  let _ = roundTrips "let x = 1 + 2 * 3;\n"
+      _ = roundTrips ""
+      _ = roundTrips "   // only a comment\n"
+      _ = roundTrips "let = ;;; ) ( 1 2 +"
   in roundTrips "f(1, (2), g(3))(4);"
 
 @test
@@ -76,8 +75,7 @@ subtractionAssociatesLeft : () -> () ! Test
 subtractionAssociatesLeft u =
   case parseCalc "1 - 2 - 3;" of
     (g, errs) ->
-      let
-        _ = assertEq errs V.empty "no errors"
+      let _ = assertEq errs V.empty "no errors"
       in assertEq (count "      Bin" (lines (dump displayCalc g))) 1 "(1 - 2) - 3: the left side is the nested one"
 
 @test
@@ -85,8 +83,7 @@ aCallIsReadAfterWhatItCalls : () -> () ! Test
 aCallIsReadAfterWhatItCalls u =
   case parseCalc "f(1)(2);" of
     (g, errs) ->
-      let
-        _ = assertEq errs V.empty "no errors"
+      let _ = assertEq errs V.empty "no errors"
       in assertEq (count "    Call" (lines (dump displayCalc g))) 1 "one call at the top, holding the other"
 
 @test
@@ -94,8 +91,7 @@ aMissingPieceIsSaidWhereItWouldBe : () -> () ! Test
 aMissingPieceIsSaidWhereItWouldBe u =
   case parseCalc "let x = ;\nlet y = 2;" of
     (g, errs) ->
-      let
-        _ = assertEq (text g) "let x = ;\nlet y = 2;" "still every byte"
+      let _ = assertEq (text g) "let x = ;\nlet y = 2;" "still every byte"
       in assertEq errs (vec #[
         (8, "expected Expr")
       ]) "at the `;`, and the next statement still parses"
@@ -119,11 +115,10 @@ givenTokensAreParsedWhereTheyStand : () -> () ! Test
 givenTokensAreParsedWhereTheyStand u =
   case parseCalcTokens given of
     (g, errs) ->
-      let
-        _ = assertEq errs V.empty "no errors"
-        _ = assertEq (text g) "x + 1 ;" "their texts, a space apart"
-        top = V.getOr (R.root g) (R.nodes (R.root g)) 0
-        bin = V.getOr (R.root g) (V.filter isBin (R.nodes top)) 0
+      let _ = assertEq errs V.empty "no errors"
+          _ = assertEq (text g) "x + 1 ;" "their texts, a space apart"
+          top = V.getOr (R.root g) (R.nodes (R.root g)) 0
+          bin = V.getOr (R.root g) (V.filter isBin (R.nodes top)) 0
       in assertEq
         (R.range bin, V.map R.range (R.tokens bin))
         ((3, 10), vec #[(1, 2), (0, 20), (3, 4)])
@@ -148,8 +143,7 @@ aStrayTokenIsAnErrorAndTheRestParses : () -> () ! Test
 aStrayTokenIsAnErrorAndTheRestParses u =
   case parseCalc ") 1;" of
     (g, errs) ->
-      let
-        _ = assertEq (V.len errs) 1 "one error"
+      let _ = assertEq (V.len errs) 1 "one error"
       in assertEq (V.any (\(l : String) ->
         l == "  ExprStmt") (lines (dump displayCalc g))) True "the `1;` after it"
 
@@ -158,7 +152,7 @@ aStrayTokenIsAnErrorAndTheRestParses u =
 -- What a program's statements leave bound, reading only the typed AST.
 run : String -> Vector (String, Int)
 run input =
-  case astCalc (fst (parseCalc input)) of
+  case input |> parseCalc |> fst |> astCalc of
     Just file -> V.foldl step V.empty (calcFileStmts file)
     Nothing -> V.empty
 
@@ -224,7 +218,7 @@ anArgumentListIsEveryArgument u =
 -- `Grammar.idl`).
 
 core : String -> Maybe CoreProgram
-core input = M.map lower (surfaceFromCalc (fst (parseCalc input)))
+core input = input |> parseCalc |> fst |> surfaceFromCalc |> M.map lower
 
 -- What a `Core` program leaves bound. A program is its tables and its root,
 -- and a node the row it is in them: read here by viewing a node as a value,
@@ -249,8 +243,7 @@ aRewrittenNodeKeepsWhereItCameFrom : () -> () ! Test
 aRewrittenNodeKeepsWhereItCameFrom u =
   case core "let x = 1 + 2;" of
     Just p ->
-      let
-        a = coreArena p
+      let a = coreArena p
       in case viewCoreFile a (coreRoot p) of
         CoreFileView.File stmts ->
           case V.get stmts 0 of
@@ -280,16 +273,15 @@ aTablePassCaseMayTakeAChildRaw : () -> () ! Test
 aTablePassCaseMayTakeAChildRaw u =
   case M.map lowerFolding (surfaceFromCalc (fst (parseCalc "let x = 0 + 2 * 3;\nlet y = 1 + x;"))) of
     Just p ->
-      let
-        a = coreArena p
-        top =
-          case viewCoreFile a (coreRoot p) of
-            CoreFileView.File stmts -> M.map (viewCoreStmt a) (V.get stmts 0)
-        folded =
-          case top of
-            Just (CoreStmtView.Let _ v) -> coreExprPrimOp a v
-            _ -> ""
-        _ = assertEq folded "*" "`0 +` is gone"
+      let a = coreArena p
+          top =
+            case viewCoreFile a (coreRoot p) of
+              CoreFileView.File stmts -> M.map (viewCoreStmt a) (V.get stmts 0)
+          folded =
+            case top of
+              Just (CoreStmtView.Let _ v) -> coreExprPrimOp a v
+              _ -> ""
+          _ = assertEq folded "*" "`0 +` is gone"
       in assertEq (bindingsOf p) (vec #[("x", 6), ("y", 7)]) "and the rest lowered as before"
     Nothing -> assertEq 0 1 "a program"
 
@@ -319,9 +311,8 @@ aPassMayStartPartOfTheWayDown u =
   case exprOf (fst (parseCalc "let x = 7;\n40 + 2;")) 1 of
     Nothing -> assertEq "an expression" "" "the second statement's"
     Just e ->
-      let
-        p = writtenCore (\(u2 : ()) -> onlyExprsExpr e)
-        a = coreArena p
+      let p = writtenCore (\(u2 : ()) -> onlyExprsExpr e)
+          a = coreArena p
       in assertEq (kindCoreExpr a (coreRoot p), V.map (coreExprLiteralNumber a) (coreExprPrimArgs a (coreRoot p))) (CoreExprKind.Prim, vec #[
         "40@11",
         "2@16"
@@ -330,10 +321,9 @@ aPassMayStartPartOfTheWayDown u =
 @test
 aFoldReadsATreeAsItIs : () -> () ! Test
 aFoldReadsATreeAsItIs u =
-  let
-    g = fst (parseCalc "let x = a + f(b, c);\ng(x * 2);")
-    h = fst (parseCalc "let x = 1 + 2;")
-    _ = assertEq (referred (R.root g)) (vec #["a", "f", "b", "c", "g", "x"]) "left to right"
+  let g = fst (parseCalc "let x = a + f(b, c);\ng(x * 2);")
+      h = fst (parseCalc "let x = 1 + 2;")
+      _ = assertEq (referred (R.root g)) (vec #["a", "f", "b", "c", "g", "x"]) "left to right"
   in assertEq (calls (R.root g), calls (R.root h)) (True, False) "a call is found anywhere"
 
 @test
@@ -358,33 +348,30 @@ sumOf db files = toResult (\(u : ()) -> sessionSum db files)
 
 twoFiles : () -> Db SessionKey SessionValue ! {Thread, Mut, Div}
 twoFiles u =
-  let
-    db = newSession ()
-    _ = setSessionSource db 1 "let x = 2 * 3;"
-    _ = setSessionSource db 2 "let y = 10 - 1;"
-    _ = sumOf db (vec #[1, 2])
-    _ = Q.takeLog db
+  let db = newSession ()
+      _ = setSessionSource db 1 "let x = 2 * 3;"
+      _ = setSessionSource db 2 "let y = 10 - 1;"
+      _ = sumOf db (vec #[1, 2])
+      _ = Q.takeLog db
   in db
 
 @test
 aQueryIsWorkedOutOnceAndRemembered : () -> () ! {Test, Thread, Mut, Div}
 aQueryIsWorkedOutOnceAndRemembered u =
-  let
-    db = newSession ()
-    _ = setSessionSource db 1 "let x = 2 * 3;"
-    _ = setSessionSource db 2 "let y = 10 - 1;"
-    _ = assertEq (sumOf db (vec #[1, 2])) (Ok 15) "6 + 9"
-    _ = assertEq (V.len (Q.takeLog db)) 7 "tree, program and bindings for each file, and the sum"
-    _ = assertEq (sumOf db (vec #[1, 2])) (Ok 15) "asked again"
+  let db = newSession ()
+      _ = setSessionSource db 1 "let x = 2 * 3;"
+      _ = setSessionSource db 2 "let y = 10 - 1;"
+      _ = assertEq (sumOf db (vec #[1, 2])) (Ok 15) "6 + 9"
+      _ = assertEq (V.len (Q.takeLog db)) 7 "tree, program and bindings for each file, and the sum"
+      _ = assertEq (sumOf db (vec #[1, 2])) (Ok 15) "asked again"
   in assertEq (Q.takeLog db) V.empty "and nothing run for it"
 
 @test
 anEditReRunsOnlyTheFileItIsIn : () -> () ! {Test, Thread, Mut, Div}
 anEditReRunsOnlyTheFileItIsIn u =
-  let
-    db = twoFiles ()
-    _ = setSessionSource db 2 "let y = 10 - 2;"
-    _ = assertEq (sumOf db (vec #[1, 2])) (Ok 14) "6 + 8"
+  let db = twoFiles ()
+      _ = setSessionSource db 2 "let y = 10 - 2;"
+      _ = assertEq (sumOf db (vec #[1, 2])) (Ok 14) "6 + 8"
   in assertEq (Q.takeLog db) (vec #[
     SessionKey.Tree 2,
     SessionKey.Program 2,
@@ -397,10 +384,9 @@ anEditReRunsOnlyTheFileItIsIn u =
 @test
 aCommentStopsWhereTheAnswersAreTheSame : () -> () ! {Test, Thread, Mut, Div}
 aCommentStopsWhereTheAnswersAreTheSame u =
-  let
-    db = twoFiles ()
-    _ = setSessionSource db 1 "let x = 2 * 3; // six"
-    _ = assertEq (sumOf db (vec #[1, 2])) (Ok 15) "still 15"
+  let db = twoFiles ()
+      _ = setSessionSource db 1 "let x = 2 * 3; // six"
+      _ = assertEq (sumOf db (vec #[1, 2])) (Ok 15) "still 15"
   in assertEq (Q.takeLog db) (vec #[
     SessionKey.Tree 1,
     SessionKey.Program 1,
@@ -413,28 +399,26 @@ aCommentStopsWhereTheAnswersAreTheSame u =
 @test
 aSessionIsKeptBetweenRuns : () -> () ! {Test, Thread, Mut, Div, Fs}
 aSessionIsKeptBetweenRuns u =
-  let
-    db = twoFiles ()
-    path = "target/calc-session.json"
-    _ = assertEq (saveSession db path) (Ok ()) "written"
-    db2 = newSession ()
-    _ = setSessionSource db2 1 "let x = 2 * 3;"
-    _ = setSessionSource db2 2 "let y = 10 - 1;"
-    _ = assertEq (loadSession db2 path) (Ok 1) "the sum, read back"
-    _ = assertEq (sumOf db2 (vec #[1, 2])) (Ok 15) "the same answer"
-    _ = assertEq (Q.takeLog db2) V.empty "and nothing run for it"
-    -- A file that changed since is worked out again, as far as it has to be.
-    db3 = newSession ()
-    _ = setSessionSource db3 1 "let x = 2 * 4;"
-    _ = setSessionSource db3 2 "let y = 10 - 1;"
-    _ = loadSession db3 path
+  let db = twoFiles ()
+      path = "target/calc-session.json"
+      _ = assertEq (saveSession db path) (Ok ()) "written"
+      db2 = newSession ()
+      _ = setSessionSource db2 1 "let x = 2 * 3;"
+      _ = setSessionSource db2 2 "let y = 10 - 1;"
+      _ = assertEq (loadSession db2 path) (Ok 1) "the sum, read back"
+      _ = assertEq (sumOf db2 (vec #[1, 2])) (Ok 15) "the same answer"
+      _ = assertEq (Q.takeLog db2) V.empty "and nothing run for it"
+      -- A file that changed since is worked out again, as far as it has to be.
+      db3 = newSession ()
+      _ = setSessionSource db3 1 "let x = 2 * 4;"
+      _ = setSessionSource db3 2 "let y = 10 - 1;"
+      _ = loadSession db3 path
   in assertEq (sumOf db3 (vec #[1, 2])) (Ok 17) "8 + 9, from the new file"
 
 @test
 aFileNobodySetIsSaidToBe : () -> () ! {Test, Thread, Mut, Div}
 aFileNobodySetIsSaidToBe u =
-  let
-    db = twoFiles ()
+  let db = twoFiles ()
   in assertEq (sumOf db (vec #[1, 3])) (Err (QueryError.Unset (SessionKey.Source 3))) "file 3"
 
 -- --- a pass from a tree to a tree --------------------------------------------
@@ -458,11 +442,10 @@ pairedLine s =
 @test
 aPassWritesATreeKeepingEveryByte : () -> () ! Test
 aPassWritesATreeKeepingEveryByte u =
-  let
-    input = "let x = 1 + 2 * 3;\nlet y = x;"
-    h = pairUp (R.root (fst (parseCalc input)))
-    _ = assertEq (text h) input "every byte, in order"
-  in assertEq (V.map pairedLine (R.nodes (R.root h))) (vec #[
+  let input = "let x = 1 + 2 * 3;\nlet y = x;"
+      h = input |> parseCalc |> fst |> R.root |> pairUp
+      _ = assertEq (text h) input "every byte, in order"
+  in assertEq (h |> R.root |> R.nodes |> V.map pairedLine) (vec #[
     "x = 1 and 2 * 3",
     "y = x"
   ]) "the sum a pair, the product as it was"
@@ -493,7 +476,7 @@ theTreeIsMatchedWithItsRulesPatterns u =
 @test
 aCaseMayAnswerSeveralNodes : () -> () ! Test
 aCaseMayAnswerSeveralNodes u =
-  case writingCore (\(u2 : ()) -> spreadFile (R.root (fst (parseCalc "let x = 1;\n2 + 3;")))) of
+  case writingCore (\(u2 : ()) -> parseCalc "let x = 1;\n2 + 3;" |> fst |> R.root |> spreadFile) of
     (rows, a) ->
       assertEq (V.map (kindCoreExpr a) rows) (vec #[
         CoreExprKind.Literal,

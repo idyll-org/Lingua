@@ -20,16 +20,15 @@ said ks name body = eventList (Std.Tuple.snd (parsing (parser ks "eof" "error" n
 
 sumBody : () -> () ! State (Parser String)
 sumBody u =
-  let
-    root = open {String} ()
-    lit = open {String} ()
-    _ = advance {String} ()
-    lhs = close lit "Lit"
-    sum = openBefore {String} lhs
-    _ = advance {String} ()
-    _ = expect "num"
-    _ = close sum "Sum"
-    _ = close root "File"
+  let root = open {String} ()
+      lit = open {String} ()
+      _ = advance {String} ()
+      lhs = close lit "Lit"
+      sum = openBefore {String} lhs
+      _ = advance {String} ()
+      _ = expect "num"
+      _ = close sum "Sum"
+      _ = close root "File"
   in ()
 
 -- `1 + 2` as a sum: the `1` read first, then wrapped once the `+` is seen.
@@ -65,9 +64,8 @@ spinNodes : Int -> Int ! State (Parser String)
 spinNodes n
   | at "eof" = n
   | otherwise =
-    let
-      m = open {String} ()
-      _ = close m "node"
+    let m = open {String} ()
+        _ = close m "node"
     in spinNodes (n + 1)
 
 @test
@@ -87,11 +85,10 @@ down : Int -> () ! State (Parser String)
 down n
   | n == 0 = advance {String} ()
   | otherwise =
-    let
-      m = open {String} ()
-      _ = down (n - 1)
-      _ = peek 0
-      _ = close m "node"
+    let m = open {String} ()
+        _ = down (n - 1)
+        _ = peek 0
+        _ = close m "node"
     in ()
 
 isStuck : Event String -> Bool

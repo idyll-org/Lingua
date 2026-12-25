@@ -93,19 +93,18 @@ format! {
 -- The tree of `input`, drawn.
 @pub
 drawn : String -> String
-drawn input = dump displayMini (fst (parseMini input))
+drawn input = input |> parseMini |> fst |> dump displayMini
 
 -- --- tests -------------------------------------------------------------------
 
 @test
 everyProgramComesBackByteForByte : () -> () ! Test
 everyProgramComesBackByteForByte u =
-  let
-    _ =
-      assertEq
-        (text (fst (parseMini "let rec f n = f n in f 1 -- loops\n")))
-        "let rec f n = f n in f 1 -- loops\n"
-        "a comment kept"
+  let _ =
+        assertEq
+          (text (fst (parseMini "let rec f n = f n in f 1 -- loops\n")))
+          "let rec f n = f n in f 1 -- loops\n"
+          "a comment kept"
   in assertEq (text (fst (parseMini "let x = in (1"))) "let x = in (1" "and a broken one"
 
 -- `f x + 1` is `(f x) + 1`: the argument is an atom, and application binds
@@ -167,22 +166,22 @@ format! {
 }
 
 laidOut : String -> String
-laidOut src = formatStyle (fst (parseMini src))
+laidOut src = src |> parseMini |> fst |> formatStyle
 
 narrow : String -> String
-narrow src = formatNarrow (fst (parseMini src))
+narrow src = src |> parseMini |> fst |> formatNarrow
 
 formatted : String -> String
-formatted src = formatIndents (fst (parseMini src))
+formatted src = src |> parseMini |> fst |> formatIndents
 
 opens : String -> String
-opens src = indentStyle (fst (parseMini src))
+opens src = src |> parseMini |> fst |> indentStyle
 
 short : String -> String
-short src = formatShort (fst (parseMini src))
+short src = src |> parseMini |> fst |> formatShort
 
 within : Int -> String -> String
-within w src = formatStyleWithin w (fst (parseMini src))
+within w src = src |> parseMini |> fst |> formatStyleWithin w
 
 -- What was written, without the space between: what laying out must not change.
 written : String -> String
@@ -191,8 +190,7 @@ written src =
     (V.toList
       (V.concatMap
         (\(i : Int) ->
-          let
-            c = S.slice src i (i + 1)
+          let c = S.slice src i (i + 1)
           in if c == " " or c == "\n" or c == "\t" then V.empty else V.singleton c)
         (V.range 0 (S.byteLength src))))
 
@@ -207,12 +205,11 @@ whatFitsGoesOnOneLine u =
 @test
 whatDoesNotFitBreaksWhereItsRuleSays : () -> () ! Test
 whatDoesNotFitBreaksWhereItsRuleSays u =
-  let
-    _ =
-      assertEq
-        (narrow "let x = 1 + 2 in if x < 3 then (x) else fun y -> y")
-        "let x = 1 + 2 in\nif x < 3\n  then (x)\n  else fun y -> y"
-        "the `if` breaks before each branch, and each branch still fits"
+  let _ =
+        assertEq
+          (narrow "let x = 1 + 2 in if x < 3 then (x) else fun y -> y")
+          "let x = 1 + 2 in\nif x < 3\n  then (x)\n  else fun y -> y"
+          "the `if` breaks before each branch, and each branch still fits"
   in assertEq
     (narrow "let total = (first + second + third) in total")
     "let total =\n  (\n    first + second + third\n  )\nin\ntotal"
@@ -221,8 +218,7 @@ whatDoesNotFitBreaksWhereItsRuleSays u =
 @test
 aShortGroupIsOneLineOnlyWhileItIsShort : () -> () ! Test
 aShortGroupIsOneLineOnlyWhileItIsShort u =
-  let
-    _ = assertEq (short "if a then b else c") "if a then b else c" "18 columns: one line"
+  let _ = assertEq (short "if a then b else c") "if a then b else c" "18 columns: one line"
   in assertEq
     (short "if x < 3 then (x) else y")
     "if x < 3\n  then (x)\n  else y"
@@ -239,10 +235,9 @@ anAlignedPartIsSetInToWhereItStarts u =
 @test
 theWidthCanBeGivenWhenItIsLaidOut : () -> () ! Test
 theWidthCanBeGivenWhenItIsLaidOut u =
-  let
-    src = "let x = 1 + 2 in if x < 3 then (x) else fun y -> y"
-    _ = assertEq (within 20 src) (narrow src) "20 columns, as a formatter declared so"
-    _ = assertEq (within 80 src) (laidOut src) "80, as declared"
+  let src = "let x = 1 + 2 in if x < 3 then (x) else fun y -> y"
+      _ = assertEq (within 20 src) (narrow src) "20 columns, as a formatter declared so"
+      _ = assertEq (within 80 src) (laidOut src) "80, as declared"
   in assertEq
     (within 0 "let x =\n1 + 2\nin x")
     "let x =\n  1 + 2\nin x"
@@ -280,13 +275,12 @@ layingSources =
 @test
 layingOutChangesOnlyTheSpace : () -> () ! Test
 layingOutChangesOnlyTheSpace u =
-  let
-    srcs = layingSources
-    _ =
-      assertEq
-        (V.map (\(s : String) -> written (narrow s)) srcs)
-        (V.map written srcs)
-        "every token still there, in order, broken program or not"
+  let srcs = layingSources
+      _ =
+        assertEq
+          (V.map (\(s : String) -> written (narrow s)) srcs)
+          (V.map written srcs)
+          "every token still there, in order, broken program or not"
   in assertEq
     (V.map (\(s : String) -> narrow (narrow s)) srcs)
     (V.map narrow srcs)
@@ -305,12 +299,11 @@ everyLineIsSetInAsTheRulesSay u =
 @test
 twoNodesBegunOnOneLineAreOneLevel : () -> () ! Test
 twoNodesBegunOnOneLineAreOneLevel u =
-  let
-    _ =
-      assertEq
-        (formatted "let f = fun y ->\ny + 1\nin f 2")
-        "let f = fun y ->\n  y + 1\nin f 2"
-        "one line, one level"
+  let _ =
+        assertEq
+          (formatted "let f = fun y ->\ny + 1\nin f 2")
+          "let f = fun y ->\n  y + 1\nin f 2"
+          "one line, one level"
   in assertEq
     (formatted "let f =\nfun y ->\ny + 1\nin f 2")
     "let f =\n  fun y ->\n    y + 1\nin f 2"
@@ -319,9 +312,8 @@ twoNodesBegunOnOneLineAreOneLevel u =
 @test
 aFormattedProgramIsLeftAsItIs : () -> () ! Test
 aFormattedProgramIsLeftAsItIs u =
-  let
-    src = "let x =\n  1 + 2 -- three\nin\n\nif x < 3\n  then x\n  else 0\n"
-    _ = assertEq (formatted src) src "nothing to do"
+  let src = "let x =\n  1 + 2 -- three\nin\n\nif x < 3\n  then x\n  else 0\n"
+      _ = assertEq (formatted src) src "nothing to do"
   in assertEq
     (formatted (formatted "let x =\n      1\n in x"))
     (formatted "let x =\n      1\n in x")

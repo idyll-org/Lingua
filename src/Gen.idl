@@ -422,7 +422,7 @@ kx spec c = "${spec.sName}.${c}"
 kq : Spec -> String -> String
 kq spec t =
   case V.find (\(e : (String, String)) -> fst e == t) spec.sTokens of
-    Just e -> kt spec (ctorOf (snd e))
+    Just e -> e |> snd |> ctorOf |> kt spec
     Nothing -> kx spec "Unknown"
 
 -- The kind a token of a decision is, in the generated code.
@@ -445,13 +445,12 @@ eff spec = "State (Parser ${spec.sName})"
 -- the table names and the trivia, and the three every tree may need.
 kinds : Spec -> Vector (String, String)
 kinds spec =
-  let
-    nodes =
-      V.map (\(d : Def) -> ("Node${defName d}", defName d)) (V.filter (\(d : Def) ->
-        not (isEnum d)) spec.sDefs)
-    toks =
-      V.map (\(c : String) -> ("Token${c}", c)) (union (V.map (\(e : (String, String)) ->
-        ctorOf (snd e)) spec.sTokens) spec.sTrivia)
+  let nodes =
+        V.map (\(d : Def) -> ("Node${defName d}", defName d)) (V.filter (\(d : Def) ->
+          not (isEnum d)) spec.sDefs)
+      toks =
+        V.map (\(c : String) -> ("Token${c}", c)) (union (V.map (\(e : (String, String)) ->
+          ctorOf (snd e)) spec.sTokens) spec.sTrivia)
   in V.concat (V.fromList #[
     nodes,
     toks,
@@ -582,20 +581,19 @@ written source pub name sections =
           case grammarTrees source ga gb of
             Err e -> Err e
             Ok defs ->
-              let
-                spec =
-                  Spec {
-                    sName = name,
-                    sLexer = lx,
-                    sLexMod = lmod,
-                    sPub = if pub then "@pub\n" else "",
-                    sTrivia = V.concatMap triviaOf sections,
-                    sTokens = V.concatMap (\(s : Section) -> tableOf source s) sections,
-                    sPrec = precOf sections,
-                    sK = kOf sections,
-                    sDefs = defs
-                  }
-                g = lookGrammar spec (rootOf spec)
+              let spec =
+                    Spec {
+                      sName = name,
+                      sLexer = lx,
+                      sLexMod = lmod,
+                      sPub = if pub then "@pub\n" else "",
+                      sTrivia = V.concatMap triviaOf sections,
+                      sTokens = V.concatMap (\(s : Section) -> tableOf source s) sections,
+                      sPrec = precOf sections,
+                      sK = kOf sections,
+                      sDefs = defs
+                    }
+                  g = lookGrammar spec (rootOf spec)
               in case V.get (problems spec g) 0 of
                 Just e -> Err e
                 Nothing ->
@@ -613,16 +611,15 @@ written source pub name sections =
 
 lookGrammar : Spec -> String -> Grammar
 lookGrammar spec root =
-  let
-    models = V.map (\(d : Def) -> (defName d, model spec d)) spec.sDefs
-    found =
-      V.foldl (\(acc : HashMap String (Vector (String, List Rule))) (m : (String, Rule)) ->
-        usesIn (fst m) (snd m) Nil acc) H.empty models
-    led = V.concatMap (\(d : Def) -> ledUses spec d) spec.sDefs
-    uses =
-      V.foldl (\(acc : HashMap String (Vector (String, List Rule))) (l
-         : (String, Vector (String, List Rule))) ->
-        H.insert (fst l) (snd l) acc) found led
+  let models = V.map (\(d : Def) -> (defName d, model spec d)) spec.sDefs
+      found =
+        V.foldl (\(acc : HashMap String (Vector (String, List Rule))) (m : (String, Rule)) ->
+          usesIn (fst m) (snd m) Nil acc) H.empty models
+      led = V.concatMap (\(d : Def) -> ledUses spec d) spec.sDefs
+      uses =
+        V.foldl (\(acc : HashMap String (Vector (String, List Rule))) (l
+           : (String, Vector (String, List Rule))) ->
+          H.insert (fst l) (snd l) acc) found led
   in grammar models (V.map (\(d : Def) ->
     (defName d, H.getOr V.empty (defName d) uses)) spec.sDefs) root
 
@@ -636,9 +633,8 @@ ledUses spec d
 model : Spec -> Def -> Rule
 model spec d
   | isEnum d =
-    let
-      e = defName d
-      others = Rule.Alt (V.map (\(a : String) -> Rule.Ref a 0) (prefixAlts spec e))
+    let e = defName d
+        others = Rule.Alt (V.map (\(a : String) -> Rule.Ref a 0) (prefixAlts spec e))
     in if V.isEmpty (ledAlts spec e)
       then others
       else Rule.Seq (V.fromList #[others, ledLoop spec e])
@@ -699,25 +695,24 @@ isGreedy _ = False
 -- kept, to be said instead of writing a parser that guesses.
 choose : Spec -> Deciding -> String -> Choosing -> Vector Config -> Tree ! State Cells
 choose spec x owner what choices =
-  let
-    t = decide x.dG choices x.dK (isGreedy what)
-    _ =
-      if isGreedy what
-        then ()
-        else case clashIn t of
-          Just (ts, alts) -> noteProblem (whereDef spec owner, clashMessage owner what ts alts x.dK)
-          Nothing -> ()
+  let t = decide x.dG choices x.dK (isGreedy what)
+      _ =
+        if isGreedy what
+          then ()
+          else case clashIn t of
+            Just (ts, alts) ->
+              noteProblem (whereDef spec owner, clashMessage owner what ts alts x.dK)
+            Nothing -> ()
   in t
 
 clashMessage : String -> Choosing -> Vector String -> Vector Int -> Int -> String
 clashMessage owner what ts alts k =
-  let
-    seen = spelled ts
-    ends = V.getOr "" ts (V.len ts - 1) == endOfInput
-    why =
-      if ends
-        then ", and nothing after that tells them apart"
-        else ": ${k} tokens ahead are not enough to tell them apart -- `lookahead ${k + 1}` looks further, or the grammar can say it another way"
+  let seen = spelled ts
+      ends = V.getOr "" ts (V.len ts - 1) == endOfInput
+      why =
+        if ends
+          then ", and nothing after that tells them apart"
+          else ": ${k} tokens ahead are not enough to tell them apart -- `lookahead ${k + 1}` looks further, or the grammar can say it another way"
   in case what of
     Optional ->
       "in `${owner}`, ${seen} could begin what `?` makes optional or what comes after it${why}"
@@ -735,10 +730,9 @@ wayOf : Spec -> Deciding -> Tree -> String -> String ! State Cells
 wayOf spec x (Tree.Leaf a) otherwise = "${a}"
 wayOf spec x (Tree.Clash _ alts) otherwise = "${V.getOr 0 alts 0}"
 wayOf spec x (Tree.Branch d arms) otherwise =
-  let
-    code =
-      V.foldr (\(arm : (Vector String, Tree)) (acc : String) ->
-        armCode spec x arm otherwise acc) otherwise arms
+  let code =
+        V.foldr (\(arm : (Vector String, Tree)) (acc : String) ->
+          armCode spec x arm otherwise acc) otherwise arms
   in if code == otherwise
     then otherwise
     else "(${hoisted spec x "way" code (\(name : String) -> "${name} : ${spec.sName} -> Int ! ${eff spec}\n${name} lingua_k = ${code}\n\n")} (LinguaP.nth ${d}))"
@@ -748,8 +742,7 @@ wayOf spec x (Tree.Branch d arms) otherwise =
 @terminating
 armCode : Spec -> Deciding -> (Vector String, Tree) -> String -> String -> String ! State Cells
 armCode spec x (tks, t) otherwise acc =
-  let
-    answer = wayOf spec x t otherwise
+  let answer = wayOf spec x t otherwise
   in if answer == otherwise
     then acc
     else "if ${joinV " or " (V.map (\(tk : String) -> "lingua_k == ${kindCode spec tk}") tks)} then ${answer} else ${acc}"
@@ -757,25 +750,22 @@ armCode spec x (tks, t) otherwise acc =
 -- A choice made: a function of the way chosen, with a branch for each.
 chosen : Spec -> Deciding -> String -> Tree -> Vector String -> String -> String ! State Cells
 chosen spec x ret t ways otherwise =
-  let
-    code =
-      V.foldr (\(i : Int) (acc : String) ->
-        "if lingua_w == ${i} then ${V.getOr "()" ways i} else ${acc}") otherwise (V.range 0 (V.len ways))
-    way = wayOf spec x t "(0 - 1)"
+  let code =
+        V.foldr (\(i : Int) (acc : String) ->
+          "if lingua_w == ${i} then ${V.getOr "()" ways i} else ${acc}") otherwise (V.range 0 (V.len ways))
+      way = wayOf spec x t "(0 - 1)"
   in "(${hoisted spec x "pick" code (\(name : String) -> "@terminating\n${name} : Int -> ${ret} ! ${eff spec}\n${name} lingua_w = ${code}\n\n")} ${way})"
 
 -- A piece the rules share, written once: two rules that read the same thing
 -- any number of times call one function.
 hoisted : Spec -> Deciding -> String -> String -> (String -> String) -> String ! State Cells
 hoisted spec x kind key define =
-  let
-    known = sharedNoted ()
+  let known = sharedNoted ()
   in case V.find (\(k : (String, String, String)) -> firstOf3 k == key) known of
     Just k -> secondOf3 k
     Nothing ->
-      let
-        name = fn spec "${kind}${V.len known}"
-        _ = noteShared (key, name, define name)
+      let name = fn spec "${kind}${V.len known}"
+          _ = noteShared (key, name, define name)
       in name
 
 firstOf3 : (String, String, String) -> String
@@ -791,9 +781,8 @@ thirdOf3 (_, _, c) = c
 
 header : Spec -> String
 header spec =
-  let
-    n = spec.sName
-    ks = kinds spec
+  let n = spec.sName
+      ks = kinds spec
   in S.concatAll (V.toList (V.fromList #[
     "-- Written by Lingua's `syntax` generator. Change the declaration and\n-- write it again rather than changing this.\n\n",
     "use Lingua.Parser as LinguaP\nuse Lingua.Parser (Parser)\nuse Lingua.Build as LinguaB\nuse Lingua.Build (Lexemes, Lexing)\nuse Lingua.Red as LinguaR\nuse Lingua.Red (Syntax)\nuse Lingua.Ast as LinguaA\nuse Lingua.Green as LinguaG\nuse Lingua.Green (Green)\nuse Scythe (Error, errorAt)\nuse Std.Collections.Vector as LinguaV\nuse Std.Collections.Vector (Vector)\nuse Std.String as LinguaS\nuse Std.State (State)\nuse Std.Tuple (snd)\n",
@@ -822,9 +811,8 @@ distinctKinds es =
 -- The lexer's tokens as kinds; and which of them are trivia.
 classify : Spec -> String
 classify spec =
-  let
-    n = spec.sName
-    lx = spec.sLexer
+  let n = spec.sName
+      lx = spec.sLexer
   in S.concatAll (V.toList (V.fromList #[
     "${fn spec "kindOf"} : ${lx} -> ${n}\n${fn spec "kindOf"} t =\n  case t of\n",
     joinV "" (V.map (\(e : (String, String)) ->
@@ -839,11 +827,10 @@ classify spec =
 -- points; or the first choice that could not be decided.
 generated : Spec -> Grammar -> Result (Int, String) String ! State Cells
 generated spec env =
-  let
-    x = Deciding { dG = env, dK = spec.sK }
-    root = rootOf spec
-    rules = V.map (\(d : Def) -> ruleFun spec x root d) spec.sDefs
-    shared = V.map thirdOf3 (sharedNoted ())
+  let x = Deciding { dG = env, dK = spec.sK }
+      root = rootOf spec
+      rules = V.map (\(d : Def) -> ruleFun spec x root d) spec.sDefs
+      shared = V.map thirdOf3 (sharedNoted ())
   in case V.get (problemsNoted ()) 0 of
     Just e -> Err e
     Nothing ->
@@ -866,8 +853,7 @@ ruleFun : Spec -> Deciding -> String -> Def -> String ! State Cells
 ruleFun spec x root d
   | isEnum d = enumFun spec x d
   | name == root =
-    let
-      b = body spec x "" Nil name (defBody d)
+    let b = body spec x "" Nil name (defBody d)
     in "${sig}${fn spec name} u =\n  let\n    m = LinguaP.open {${n}} ()\n    _ = ${fn spec ("all" ++ name)} ()\n  in LinguaP.close m ${kn spec name}\n\n@terminating\n${fn spec ("all" ++ name)} : () -> () ! ${eff spec}\n${fn spec ("all" ++ name)} u =\n  let\n    _ = ${b}\n  in if LinguaP.atEnd {${n}} () then () else (let _ = LinguaP.advanceWithError {${n}} \"unexpected ${escape name} content\" in ${fn spec ("all" ++ name)} ())\n\n"
   | otherwise =
     "${sig}${fn spec name} u =\n  let\n    m = LinguaP.open {${n}} ()\n    _ = ${body spec x "" Nil name (defBody d)}\n  in LinguaP.close m ${kn spec name}\n\n"
@@ -888,31 +874,28 @@ body spec x self after owner (Rule.Seq xs) =
   "(" ++ V.foldl (\(acc : String) (i : Int) ->
     acc ++ "let _ = ${body spec x self (afterElement xs i after) owner (V.getOr (Rule.Seq V.empty) xs i)} in ") "" (V.range 0 (V.len xs)) ++ "())"
 body spec x self after owner (Rule.Opt y) =
-  let
-    t =
-      choose spec x owner Optional (V.fromList #[
-        Config 0 (y :: whole :: after) owner,
-        Config 1 after owner
-      ])
+  let t =
+        choose spec x owner Optional (V.fromList #[
+          Config 0 (y :: whole :: after) owner,
+          Config 1 after owner
+        ])
   in "(if ${wayOf spec x t "1"} == 0 then ${body spec x self after owner y} else ())"
 body spec x self after owner (Rule.Rep y) =
-  let
-    t =
-      choose spec x owner Repeated (V.fromList #[
-        Config 0 (y :: whole :: Rule.Rep y :: after) owner,
-        Config 1 after owner
-      ])
-    again = wayOf spec x t "1"
-    once = body spec x self (Rule.Rep y :: after) owner y
-    n = spec.sName
+  let t =
+        choose spec x owner Repeated (V.fromList #[
+          Config 0 (y :: whole :: Rule.Rep y :: after) owner,
+          Config 1 after owner
+        ])
+      again = wayOf spec x t "1"
+      once = body spec x self (Rule.Rep y :: after) owner y
+      n = spec.sName
   in "(${hoisted spec x "loop" "${again} ${once}" (\(name : String) -> "@terminating\n${name} : () -> () ! ${eff spec}\n${name} u = if ${again} == 0 then (let _ = ${once} in ${name} ()) else ()\n\n")} ())"
 body spec x self after owner (Rule.Alt xs) =
-  let
-    t =
-      choose spec x owner Either (V.map (\(i : Int) ->
-        Config i (V.getOr (Rule.Seq V.empty) xs i :: after) owner) (V.range 0 (V.len xs)))
-    ways = V.map (\(y : Rule) -> body spec x self after owner y) xs
-    firsts = V.map (\(y : Rule) -> joinV " " (firstOf x.dG y)) xs
+  let t =
+        choose spec x owner Either (V.map (\(i : Int) ->
+          Config i (V.getOr (Rule.Seq V.empty) xs i :: after) owner) (V.range 0 (V.len xs)))
+      ways = V.map (\(y : Rule) -> body spec x self after owner y) xs
+      firsts = V.map (\(y : Rule) -> joinV " " (firstOf x.dG y)) xs
   in chosen spec x "()" t ways "LinguaP.error {${spec.sName}} \"expected one of ${escape (joinV ", " firsts)}\""
 
 enumSig : Spec -> String -> String -> String
@@ -920,17 +903,16 @@ enumSig spec f ps = "@terminating\n${f} : ${ps}Int ! ${eff spec}\n"
 
 enumFun : Spec -> Deciding -> Def -> String ! State Cells
 enumFun spec x d =
-  let
-    e = defName d
-    n = spec.sName
-    alts = prefixAlts spec e
-    after = if V.isEmpty (ledAlts spec e) then Nil else ledLoop spec e :: Nil
-    t =
-      choose spec x e (Enum alts) (V.map (\(i : Int) ->
-        Config i (Rule.Ref (V.getOr "" alts i) 0 :: after) e) (V.range 0 (V.len alts)))
-    dispatch =
-      chosen spec x "Int" t (V.map (\(a : String) ->
-        "${fn spec a} ()") alts) "(let _ = LinguaP.error {${n}} \"expected ${e}\" in 0 - 1)"
+  let e = defName d
+      n = spec.sName
+      alts = prefixAlts spec e
+      after = if V.isEmpty (ledAlts spec e) then Nil else ledLoop spec e :: Nil
+      t =
+        choose spec x e (Enum alts) (V.map (\(i : Int) ->
+          Config i (Rule.Ref (V.getOr "" alts i) 0 :: after) e) (V.range 0 (V.len alts)))
+      dispatch =
+        chosen spec x "Int" t (V.map (\(a : String) ->
+          "${fn spec a} ()") alts) "(let _ = LinguaP.error {${n}} \"expected ${e}\" in 0 - 1)"
   in if V.isEmpty (ledAlts spec e)
     then "${enumSig spec (fn spec e) "() -> "}${fn spec e} u = ${dispatch}\n\n"
     else S.concatAll (V.toList (V.fromList #[
@@ -946,8 +928,7 @@ ledBranches spec x e =
   case spec.sPrec of
     Nothing -> ""
     Just (_, ls) ->
-      let
-        top = V.len ls + 1
+      let top = V.len ls + 1
       in V.foldl (\(acc : String) (i : Int) ->
         acc ++ levelBranches spec x e top i (V.getOr ("left", V.empty) ls i)) "" (V.range 0 (V.len ls))
 
@@ -960,15 +941,13 @@ levelBranches
   -> (String, Vector String)
   -> String ! State Cells
 levelBranches spec x e top i (assoc, items) =
-  let
-    lbp = 2 * (i + 1)
+  let lbp = 2 * (i + 1)
   in if assoc == "postfix"
     then V.foldl (\(acc : String) (a : String) ->
       acc ++ branch spec x e a (firstOf x.dG (Rule.Seq (restOf spec a))) (2 * top) 0) "" items
-    else let
-      rbp = if assoc == "right" then lbp - 1 else lbp + 1
-    in V.foldl (\(acc : String) (a : String) ->
-      acc ++ branch spec x e a items lbp rbp) "" (altsFor spec x e items)
+    else let rbp = if assoc == "right" then lbp - 1 else lbp + 1
+         in V.foldl (\(acc : String) (a : String) ->
+           acc ++ branch spec x e a items lbp rbp) "" (altsFor spec x e items)
 
 -- The left-recursive alternatives whose trigger is among `ops`.
 altsFor : Spec -> Deciding -> String -> Vector String -> Vector String
@@ -1009,10 +988,9 @@ isSeq _ = False
 -- given rather than lexed.
 entry : Spec -> String -> String
 entry spec root =
-  let
-    n = spec.sName
-    lx = spec.sLexer
-    acc = "Lingua${n}Lexing"
+  let n = spec.sName
+      lx = spec.sLexer
+      acc = "Lingua${n}Lexing"
   in S.concatAll (V.toList (V.fromList #[
     "-- The lexer's tokens, and the text between them it skipped, as trivia:\n-- each said where it ends (the tables are the effect `Lexes`); the answer is\n-- where the last ended.\n${fn spec "step"} : Int -> ${lx} -> Int -> Int -> Int ! LinguaB.Lexes ${n}\n${fn spec "step"} at t s e =\n  let\n    _ = if s > at then LinguaB.lexes ${kx spec "Unknown"} s True else ()\n    kd = ${fn spec "kindOf"} t\n    _ = LinguaB.lexes kd e (${fn spec "isTrivia"} kd)\n  in e\n\n",
     "-- Every byte of `input`, in order, as tables.\n${fn spec "lexemes"} : String -> Result Error (Lexemes ${n})\n${fn spec "lexemes"} input =\n  let\n    n = LinguaS.byteLength input\n  in case LinguaB.lexingWith (LinguaB.lexingFor ${kx spec "Unknown"} n) (\\(u : ()) -> fold${lx} ${fn spec "step"} 0 input) of\n    (Err err, _) -> Err err\n    (Ok at, l) -> Ok (LinguaB.lexemesFrom input (if at < n then LinguaB.lexed l ${kx spec "Unknown"} n True else l))\n\n",
@@ -1064,8 +1042,7 @@ fieldsOf spec (Rule.Alt xs) many = V.concatMap (\(x : Rule) -> fieldsOf spec x m
 -- one rule, as many as there may be -- and otherwise its tokens.
 labelled : Spec -> String -> Vector Slot -> Bool -> Vector Slot
 labelled spec l inner many =
-  let
-    nodes = V.filter isNode inner
+  let nodes = V.filter isNode inner
   in case V.get nodes 0 of
     Just (NodeField _ n m) -> V.singleton (NodeField l n (many or m or V.len nodes > 1))
     _ -> V.singleton (TokField l (V.concatMap tokNames inner) (many or V.any isMany inner))
@@ -1088,8 +1065,7 @@ numberedAt : Vector Slot -> Int -> Slot
 numberedAt fs i =
   case V.get fs i of
     Just (TokField n ts many) ->
-      let
-        before = V.len (V.filter (\(g : Slot) -> fieldName g == n) (V.take fs i))
+      let before = V.len (V.filter (\(g : Slot) -> fieldName g == n) (V.take fs i))
       in if before > 0 and S.endsWith "Token" n
         then TokField "${n}${before + 1}" ts many
         else TokField n ts many
@@ -1123,47 +1099,50 @@ upperFirst s
 
 typed : Spec -> String -> String
 typed spec root =
-  S.concatAll (V.toList (V.concat (V.fromList #[
+  V.fromList #[
     V.singleton "-- --- the typed AST ---------------------------------------------------------\n\n",
     V.map (\(d : Def) -> if isEnum d then enumType spec d else nodeType spec d) spec.sDefs,
     V.singleton "-- The typed root of a tree `parse${spec.sName}` made.\n${spec.sPub}ast${spec.sName} : Green ${spec.sName} -> Maybe ${ty spec root}\nast${spec.sName} g = as${ty spec root} (LinguaR.root g)\n"
-  ])))
+  ]
+    |> V.concat
+    |> V.toList
+    |> S.concatAll
 
 nodeType : Spec -> Def -> String
 nodeType spec d =
-  let
-    r = ty spec (defName d)
-    n = spec.sName
-    fs = fieldsOfDef spec d
-  in S.concatAll (V.toList (V.concat (V.fromList #[
+  let r = ty spec (defName d)
+      n = spec.sName
+      fs = fieldsOfDef spec d
+  in V.fromList #[
     V.singleton "${spec.sPub}data ${r} = ${r}Node (Syntax ${n})\n\n${spec.sPub}as${r} : Syntax ${n} -> Maybe ${r}\nas${r} s = if LinguaR.kindOf s == ${kn spec (defName d)} then Just (${r}.${r}Node s) else Nothing\n\n${spec.sPub}syntax${r} : ${r} -> Syntax ${n}\nsyntax${r} (${r}.${r}Node s) = s\n\n",
     V.map (\(i : Int) -> accessor spec r fs i) (V.range 0 (V.len fs))
-  ])))
+  ]
+    |> V.concat
+    |> V.toList
+    |> S.concatAll
 
 -- The accessor for field `i` of rule `r`. Two single children of one rule are
 -- told apart by position; when an earlier child's type can hold a node this
 -- one's can, the position among all child nodes is what says which it is.
 accessor : Spec -> String -> Vector Slot -> Int -> String
 accessor spec r fs i =
-  let
-    n = spec.sName
-    field =
-      case V.get fs i of
-        Just f -> fieldName f
-        Nothing -> ""
-    name = "${lowerFirst r}${upperFirst field}"
-    subject = " (syntax${r} x)\n\n"
-    skip = sameBefore spec fs i
-    prior = V.take fs i
+  let n = spec.sName
+      field =
+        case V.get fs i of
+          Just f -> fieldName f
+          Nothing -> ""
+      name = "${lowerFirst r}${upperFirst field}"
+      subject = " (syntax${r} x)\n\n"
+      skip = sameBefore spec fs i
+      prior = V.take fs i
   in case V.get fs i of
     Just (NodeField _ m True) ->
       if skip == 0
         then "${accHead spec name r "Vector ${ty spec m}"}LinguaA.childrenOf as${ty spec m}${subject}"
         else "${accHead spec name r "Vector ${ty spec m}"}LinguaA.childrenOfFrom as${ty spec m} ${skip}${subject}"
     Just (NodeField _ m False) ->
-      let
-        overlapping = V.any (\(f : Slot) -> overlappingWith spec m f) prior
-        single = V.all (\(f : Slot) -> not (isNode f and isMany f)) prior
+      let overlapping = V.any (\(f : Slot) -> overlappingWith spec m f) prior
+          single = V.all (\(f : Slot) -> not (isNode f and isMany f)) prior
       in if overlapping and single
         then "${accHead spec name r "Maybe ${ty spec m}"}LinguaA.nthNodeAs as${ty spec m} ${V.len (V.filter isNode prior)}${subject}"
         else "${accHead spec name r "Maybe ${ty spec m}"}LinguaA.nthChild as${ty spec m} ${V.len (V.filter (\(f : Slot) -> sameSingle m f) prior)}${subject}"
@@ -1187,23 +1166,24 @@ sameSingle n _ = False
 -- Enum `e`: a sum of its alternatives; its cast tries each in turn.
 enumType : Spec -> Def -> String
 enumType spec d =
-  let
-    e = ty spec (defName d)
-    n = spec.sName
-    alts = alternatives d
-    count = V.len alts
-  in S.concatAll (V.toList (V.concat (V.fromList #[
+  let e = ty spec (defName d)
+      n = spec.sName
+      alts = alternatives d
+      count = V.len alts
+  in V.fromList #[
     V.singleton "${spec.sPub}data ${e} = ${joinV " | " (V.map (\(a : String) -> "${a} ${ty spec a}") alts)}\n\n${spec.sPub}as${e} : Syntax ${n} -> Maybe ${e}\nas${e} s = ${fn spec ("as" ++ defName d)}0 s\n\n",
     V.map (\(i : Int) -> enumTry spec d e i (V.getOr "" alts i) (i + 1 == count)) (V.range 0 count),
     V.singleton "${spec.sPub}syntax${e} : ${e} -> Syntax ${n}\n",
     V.map (\(a : String) -> "syntax${e} (${e}.${a} y) = syntax${ty spec a} y\n") alts,
     V.singleton "\n"
-  ])))
+  ]
+    |> V.concat
+    |> V.toList
+    |> S.concatAll
 
 enumTry : Spec -> Def -> String -> Int -> String -> Bool -> String
 enumTry spec d e i a final =
-  let
-    f = fn spec ("as" ++ defName d)
+  let f = fn spec ("as" ++ defName d)
   in "${f}${i} : Syntax ${spec.sName} -> Maybe ${e}\n${f}${i} s =\n  case as${ty spec a} s of\n    Just y -> Just (${e}.${a} y)\n    Nothing -> ${if final then "Nothing" else "${f}${i + 1} s"}\n\n"
 
 -- --- the language the grammar implies ----------------------------------------
@@ -1217,21 +1197,22 @@ enumTry spec d e i a final =
 
 grammarLang : Spec -> Lang
 grammarLang spec =
-  let
-    enums = V.filter isEnum spec.sDefs
-    alts = V.concatMap alternatives enums
-    enumSorts =
-      V.map (\(d : Def) ->
-        Sort (defName d) (V.map (\(a : String) -> prodOf spec a) (alternatives d))) enums
-    loners =
-      V.map (\(d : Def) -> Sort (defName d) (V.singleton (prodOf spec (defName d)))) (V.filter (\(d
-         : Def) ->
-        not (isEnum d) and not (hasS (defName d) alts)) spec.sDefs)
-    tokenKinds =
-      V.map (\(c : (String, String)) -> fst c) (V.filter (\(c : (String, String)) ->
-        S.startsWith "Token" (fst c)) (kinds spec))
-    trivia = V.map (\(c : String) -> "Token${c}") spec.sTrivia
-    tokenFieldsOf = V.concatMap (\(d : Def) -> tokenFieldsOfDef spec d) spec.sDefs
+  let enums = V.filter isEnum spec.sDefs
+      alts = V.concatMap alternatives enums
+      enumSorts =
+        V.map (\(d : Def) ->
+          Sort (defName d) (V.map (\(a : String) -> prodOf spec a) (alternatives d))) enums
+      loners =
+        V.map (\(d : Def) ->
+          Sort (defName d) (V.singleton (prodOf spec (defName d)))) (V.filter (\(d : Def) ->
+          not (isEnum d) and not (hasS (defName d) alts)) spec.sDefs)
+      tokenKinds =
+        spec
+          |> kinds
+          |> V.filter (\(c : (String, String)) -> S.startsWith "Token" (fst c))
+          |> V.map (\(c : (String, String)) -> fst c)
+      trivia = V.map (\(c : String) -> "Token${c}") spec.sTrivia
+      tokenFieldsOf = V.concatMap (\(d : Def) -> tokenFieldsOfDef spec d) spec.sDefs
   in Lang
     spec.sName
     (rootOf spec)
@@ -1262,13 +1243,12 @@ prodOf spec r =
     Just d ->
       if isEnum d
         then Prod r (V.singleton (Field (lowerFirst r) (Ty.Sort r) "" False))
-        else let
-          slots = fieldsOfDef spec d
-          opts = optsOf (defBody d) False
-        in Prod
-          r
-          (V.concatMap (\(i : Int) ->
-            fieldOfSlot spec r (V.get slots i) (V.getOr False opts i)) (V.range 0 (V.len slots)))
+        else let slots = fieldsOfDef spec d
+                 opts = optsOf (defBody d) False
+             in Prod
+               r
+               (V.concatMap (\(i : Int) ->
+                 fieldOfSlot spec r (V.get slots i) (V.getOr False opts i)) (V.range 0 (V.len slots)))
     Nothing -> Prod r V.empty
 
 shape : Bool -> Bool -> Ty -> Ty
@@ -1303,9 +1283,8 @@ payloadOf spec t =
 -- A slot's name without the number `numbered` gave it.
 unnumbered : String -> String
 unnumbered name =
-  let
-    n = S.byteLength name
-    digits = V.len (V.takeWhile (\(i : Int) -> isDigitAt name (n - 1 - i)) (V.range 0 n))
+  let n = S.byteLength name
+      digits = V.len (V.takeWhile (\(i : Int) -> isDigitAt name (n - 1 - i)) (V.range 0 n))
   in S.take name (n - digits)
 
 isDigitAt : String -> Int -> Bool
@@ -1317,10 +1296,9 @@ isDigitAt s i =
 -- `numberToken` is a field `number`, and `numberToken2` one `number2`.
 fieldBare : String -> String
 fieldBare name =
-  let
-    base = unnumbered name
-    number = S.drop name (S.byteLength base)
-    n = S.byteLength base
+  let base = unnumbered name
+      number = S.drop name (S.byteLength base)
+      n = S.byteLength base
   in if n > 5 and S.drop base (n - 5) == "Token" then S.take base (n - 5) ++ number else name
 
 -- For each slot, whether it may be missing: under `?`, or one way of an `|`.

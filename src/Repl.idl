@@ -60,8 +60,7 @@ effect Prompting (e : Effect) = {Console, Terminal, Fs, Mut | e}
 @pub
 unfinished : String -> Vector Int -> Bool
 unfinished text errors =
-  let
-    last = S.byteLength (S.trimEnd text)
+  let last = S.byteLength (S.trimEnd text)
   in not (V.isEmpty errors) and V.all (\(at : Int) -> at >= last) errors
 
 -- The tree's text, its tokens coloured by what they are: as an editor
@@ -85,14 +84,15 @@ paintStep : Theme -> String -> (String, Int) -> (Int, Int, Int) -> (String, Int)
 paintStep theme text (out, at) (from, to, class)
   | from < at = (out, at)
   | otherwise =
-    let
-      piece = S.slice text from to
-      shown =
-        case shownAs theme class of
-          Nothing -> piece
-          Just on ->
-            joinV "\n" (V.map (\(l : String) ->
-              if S.isEmpty l then l else on ++ l ++ "\u001b[0m") (splitV "\n" piece))
+    let piece = S.slice text from to
+        shown =
+          case shownAs theme class of
+            Nothing -> piece
+            Just on ->
+              piece
+                |> splitV "\n"
+                |> V.map (\(l : String) -> if S.isEmpty l then l else on ++ l ++ "\u001b[0m")
+                |> joinV "\n"
     in (out ++ S.slice text at from ++ shown, to)
 
 -- --- themes ------------------------------------------------------------------
@@ -114,8 +114,7 @@ themeName (Theme.Theme n ways) = n
 -- it in any way.
 shownAs : Theme -> Int -> Maybe String
 shownAs (Theme.Theme n ways) class =
-  let
-    named = V.getOr "" tokenTypes class
+  let named = V.getOr "" tokenTypes class
   in M.map (\(w : (String, String)) -> "\u001b[" ++ snd w ++ "m") (V.find (\(w
      : (String, String)) ->
     fst w == named) ways)
@@ -215,8 +214,7 @@ sampleWord theme class text =
 -- A line showing a theme: its name, and a word of each class as it shows it.
 sample : Theme -> String
 sample theme =
-  let
-    w = \(class : String) (text : String) -> sampleWord theme class text
+  let w = \(class : String) (text : String) -> sampleWord theme class text
   in S.concatAll #[
     w "keyword" "let",
     " ",
@@ -251,9 +249,8 @@ listedLine on t =
 @pub
 command : String -> Theme -> Vector String -> (String, Theme)
 command line on has =
-  let
-    words = V.filter (\(w : String) -> not (S.isEmpty w)) (splitV " " (S.trim line))
-    listed = joinV "\n" (V.map (\(t : Theme) -> listedLine on t) themes)
+  let words = line |> S.trim |> splitV " " |> V.filter (\(w : String) -> not (S.isEmpty w))
+      listed = joinV "\n" (V.map (\(t : Theme) -> listedLine on t) themes)
   in case (V.getOr "" words 0, V.get words 1) of
     (":theme", Nothing) -> (listed, on)
     (":theme", Just name) ->
@@ -306,13 +303,12 @@ ownCommands =
 @pub
 commandOf : String -> (String, String)
 commandOf line =
-  let
-    t = S.trim line
-    cs = charsV t
-    ends =
-      M.withDefault (V.len cs) (V.find (\(i : Int) ->
-        C.isSpace (V.getOr ' ' cs i)) (V.range 0 (V.len cs)))
-    word = fromCharsV (V.take cs ends)
+  let t = S.trim line
+      cs = charsV t
+      ends =
+        M.withDefault (V.len cs) (V.find (\(i : Int) ->
+          C.isSpace (V.getOr ' ' cs i)) (V.range 0 (V.len cs)))
+      word = fromCharsV (V.take cs ends)
   in (S.slice word 1 (S.byteLength word), S.trim (S.slice t (S.byteLength word) (S.byteLength t)))
 
 -- What entering something answers, a part at a time, in order: what goes to
@@ -402,10 +398,11 @@ commandNamesWith
   -> Vector String
   -> Vector String
 commandNamesWith commands own =
-  let
-    given = V.map commandName commands
-  in V.append given (V.filter (\(n : String) ->
-    not (hasName n given) and hasName n own) (V.map ownName ownCommands))
+  let given = V.map commandName commands
+  in ownCommands
+    |> V.map ownName
+    |> V.filter (\(n : String) -> not (hasName n given) and hasName n own)
+    |> V.append given
 
 -- What `:help` says: each command, what is written after it, and what it is
 -- for -- the language's first.
@@ -435,15 +432,14 @@ helpedWith
   -> Vector String
   -> String
 helpedWith commands own =
-  let
-    given = V.map commandRow commands
-    names = V.map ownName given
-    rows =
-      V.append given (V.filter (\(o : (String, String, String)) ->
-        not (hasName (ownName o) names) and hasName (ownName o) own) ownCommands)
-    wide =
-      V.foldl (\(w : Int) (r : (String, String, String)) ->
-        max w (S.charLength (helpHead r))) 0 rows
+  let given = V.map commandRow commands
+      names = V.map ownName given
+      rows =
+        V.append given (V.filter (\(o : (String, String, String)) ->
+          not (hasName (ownName o) names) and hasName (ownName o) own) ownCommands)
+      wide =
+        V.foldl (\(w : Int) (r : (String, String, String)) ->
+          max w (S.charLength (helpHead r))) 0 rows
   in joinV "\n" (V.map (\(r : (String, String, String)) ->
     helpHead r ++ S.repeat " " (wide + 2 - S.charLength (helpHead r)) ++ helpAbout r) rows)
 
@@ -452,8 +448,7 @@ helpedWith commands own =
 @pub
 commandCandidates : String -> Int -> Vector String -> (Int, Vector String)
 commandCandidates text at names =
-  let
-    from = nameStart text at
+  let from = nameStart text at
   in if S.trim (fromCharsV (V.take (charsV text) from)) == ":"
     then candidates text at (V.map (\(n : String) -> (n, "")) names)
     else (at, V.empty)
@@ -483,9 +478,8 @@ byteAt text at = S.byteLength (fromCharsV (V.take (charsV text) at))
 @pub
 candidates : String -> Int -> Vector (String, String) -> (Int, Vector String)
 candidates text at all =
-  let
-    from = nameStart text at
-    typed = fromCharsV (V.drop (V.take (charsV text) at) from)
+  let from = nameStart text at
+      typed = fromCharsV (V.drop (V.take (charsV text) at) from)
   in (from, V.filter (\(n : String) -> S.startsWith typed n and n != typed) (V.map (\(p
      : (String, String)) ->
     fst p) all))
@@ -576,8 +570,7 @@ findKey : {e : Effect} -> Finder e -> Key -> (Finder e, Found) ! e
 findKey f key =
   case f of
     Finder.Finder query at look ->
-      let
-        count = V.len (shownIn f)
+      let count = V.len (shownIn f)
       in case keyCode key of
         Code.Escape -> (f, Found.PutAway)
         Code.Enter ->
@@ -618,39 +611,38 @@ findDrawn : {e : Effect} -> Finder e -> Int -> Buffer ! e
 findDrawn f cols =
   case f of
     Finder.Finder query at look ->
-      let
-        found = shownIn f
-        b0 = D.blank (max 20 (min cols 100)) 12
-        b1 = D.border b0 (D.area b0) (D.dimmed D.style) "find"
-        inner = D.inside (D.area b0)
-        parts = D.rows inner (V.fromList #[Size.Cells 1, Size.Share])
-        top = V.getOr inner parts 0
-        rest = V.getOr inner parts 1
-        sides = D.columns rest (V.fromList #[Size.Percent 40, Size.Cells 1, Size.Share])
-        names = V.getOr rest sides 0
-        about = V.getOr rest sides 2
-        b2 = D.writeSpans b1 top 0 0 (V.fromList #[("> ", D.dimmed D.style), (query, D.style)])
-        b3 =
-          D.list b2 names (V.map (\(h : Hit) -> (hitName h, D.style)) found) at (D.invert D.style)
+      let found = shownIn f
+          b0 = D.blank (max 20 (min cols 100)) 12
+          b1 = D.border b0 (D.area b0) (D.dimmed D.style) "find"
+          inner = D.inside (D.area b0)
+          parts = D.rows inner (V.fromList #[Size.Cells 1, Size.Share])
+          top = V.getOr inner parts 0
+          rest = V.getOr inner parts 1
+          sides = D.columns rest (V.fromList #[Size.Percent 40, Size.Cells 1, Size.Share])
+          names = V.getOr rest sides 0
+          about = V.getOr rest sides 2
+          b2 = D.writeSpans b1 top 0 0 (V.fromList #[("> ", D.dimmed D.style), (query, D.style)])
+          b3 =
+            D.list b2 names (V.map (\(h : Hit) -> (hitName h, D.style)) found) at (D.invert D.style)
       in case V.get found at of
         Nothing -> D.writeIn b3 about 0 0 (D.dimmed D.style) "nothing found"
         Just h -> drawnHit b3 about h
 
 drawnHit : Buffer -> Rect -> Hit -> Buffer
 drawnHit b3 about h =
-  let
-    n = hitName h
-    insert = hitInsert h
-    before = hitBefore h
-    ax = rectX about
-    ay = rectY about
-    aw = rectW about
-    ah = rectH about
-    b4 = D.writeIn b3 about 0 0 (D.bold D.style) n
-    b5 = D.paragraph b4 (D.rect ax (ay + 1) aw 2) D.style (hitWhat h)
-    b6 = if S.isEmpty (hitFrom h) then b5 else D.writeIn b5 about 0 3 (D.dimmed D.style) (hitFrom h)
-    b7 = D.paragraph b6 (D.rect ax (ay + 4) aw (ah - 5)) (D.dimmed D.style) (hitSaid h)
-    doing = hitDoing n insert before
+  let n = hitName h
+      insert = hitInsert h
+      before = hitBefore h
+      ax = rectX about
+      ay = rectY about
+      aw = rectW about
+      ah = rectH about
+      b4 = D.writeIn b3 about 0 0 (D.bold D.style) n
+      b5 = D.paragraph b4 (D.rect ax (ay + 1) aw 2) D.style (hitWhat h)
+      b6 =
+        if S.isEmpty (hitFrom h) then b5 else D.writeIn b5 about 0 3 (D.dimmed D.style) (hitFrom h)
+      b7 = D.paragraph b6 (D.rect ax (ay + 4) aw (ah - 5)) (D.dimmed D.style) (hitSaid h)
+      doing = hitDoing n insert before
   in if S.isEmpty doing then b7 else D.writeIn b7 about 0 (ah - 1) (D.dimmed D.style) doing
 
 hitDoing : String -> String -> String -> String
@@ -666,15 +658,14 @@ columnsOr u = let cols = fst (T.size ()) in if cols > 0 then cols else 80
 -- is put away, and then gone: the name, if one was.
 @pub
 find : Vector (String, String, String) -> Maybe String ! {Console, Terminal}
-find decls = M.map hitName (findWith (finder decls))
+find decls = decls |> finder |> findWith |> M.map hitName
 
 -- The same, of any finder: what was chosen, if anything was.
 @pub
 @terminating
 findWith : {e : Effect} -> Finder e -> Maybe Hit ! {Console, Terminal | e}
 findWith f =
-  let
-    u = putStr (D.below (findDrawn f (columnsOr ())))
+  let u = putStr (D.below (findDrawn f (columnsOr ())))
   in case T.nextEvent () of
     Event.Closed -> let w = putStr D.eraseBelow in Nothing
     Event.Pressed key ->
@@ -766,8 +757,7 @@ drawOf (Opened.Opened f d) cols = d cols
 @terminating
 showing : {e : Effect} -> Opened e -> Step (Opened e) ! {Console, Terminal | e}
 showing o =
-  let
-    u = putStr (D.below (drawOf o (columnsOr ())))
+  let u = putStr (D.below (drawOf o (columnsOr ())))
   in case T.nextEvent () of
     Event.Closed -> let w = putStr D.eraseBelow in Step.Close
     Event.Pressed key ->
@@ -804,9 +794,8 @@ finderDraw st cols = case st of Searching.Searching f text at -> findDrawn f col
 -- where the cursor goes, after `n`.
 replacedName : String -> Int -> String -> (String, Int)
 replacedName text at n =
-  let
-    cs = charsV text
-    from = nameStart text at
+  let cs = charsV text
+      from = nameStart text at
   in (fromCharsV (V.concat (V.fromList #[
     V.take cs from,
     charsV n,
@@ -897,8 +886,7 @@ linesOf t = V.fromList (S.lines t)
 -- the top and its last at the bottom.
 scrolledBy : Paging -> Int -> Paging
 scrolledBy p by =
-  let
-    most = max 0 (V.len (pageLines p) - pageRows p)
+  let most = max 0 (V.len (pageLines p) - pageRows p)
   in { p | scrolled = V.set p.scrolled p.at (max 0 (min most (V.getOr 0 p.scrolled p.at + by))) }
 
 -- Page `i`, counted round: after the last is the first.
@@ -908,8 +896,7 @@ turnedTo p i = let n = V.len p.pages in if n == 0 then p else { p | at = (i % n 
 @pub
 pagesKey : Paging -> Key -> Step Paging
 pagesKey p k =
-  let
-    page = pageRows p
+  let page = pageRows p
   in case keyCode k of
     Code.Escape -> Step.Close
     Code.Right -> Step.Go (turnedTo p (p.at + 1))
@@ -941,8 +928,7 @@ pagesCharacter p page ctrl c
   | c == "g" = Step.Go (scrolledBy p (0 - V.len (pageLines p)))
   | c == "G" = Step.Go (scrolledBy p (V.len (pageLines p)))
   | otherwise =
-    let
-      n = if S.charLength c == 1 then C.code (V.getOr (C.fromCode 32) (charsV c) 0) - 48 else 0
+    let n = if S.charLength c == 1 then C.code (V.getOr (C.fromCode 32) (charsV c) 0) - 48 else 0
     in if n >= 1 and n <= 9 and n <= V.len p.pages then Step.Go { p | at = n - 1 } else Step.Go p
 
 nameSpan : Paging -> D.Style -> Int -> (String, D.Style)
@@ -958,35 +944,34 @@ nameSpan p dim i =
 @pub
 pagesDrawn : Paging -> Int -> Buffer
 pagesDrawn p cols =
-  let
-    b0 = D.blank (max 20 cols) p.rows
-    dim = D.dimmed D.style
-    b1 = D.border b0 (D.area b0) dim p.title
-    inner = D.inside (D.area b0)
-    parts = D.rows inner (V.fromList #[Size.Cells 1, Size.Cells 1, Size.Share])
-    top = V.getOr inner parts 0
-    body = V.getOr inner parts 2
-    topW = rectW top
-    bodyH = rectH body
-    names = V.map (\(i : Int) -> nameSpan p dim i) (V.range 0 (V.len p.pages))
-    wide =
-      \(from : Int) ->
-        V.foldl (\(w : Int) (i : Int) ->
-          w + S.charLength (fst (V.getOr ("", dim) names i)) + 1) 0 (V.range from (p.at + 1))
-    from = M.withDefault p.at (V.find (\(i : Int) -> wide i <= topW) (V.range 0 p.at))
-    spans =
-      V.concatMap (\(n : (String, D.Style)) -> V.fromList #[("·", dim), n]) (V.drop names from)
-    b2 = D.writeSpans b1 top 0 0 (V.drop spans 1)
-    b3 = D.fill b2 (V.getOr inner parts 1) dim "─"
-    lines = pageLines p
-    first = V.getOr 0 p.scrolled p.at
-    b4 =
-      V.foldl (\(b : Buffer) (i : Int) ->
-        D.writeIn b body 0 i D.style (V.getOr "" lines (first + i))) b3 (V.range 0 bodyH)
-    shown =
-      if V.len lines > bodyH
-        then showInt (first + 1) ++ "–" ++ showInt (min (V.len lines) (first + bodyH)) ++ " of " ++ showInt (V.len lines) ++ " · "
-        else ""
+  let b0 = D.blank (max 20 cols) p.rows
+      dim = D.dimmed D.style
+      b1 = D.border b0 (D.area b0) dim p.title
+      inner = D.inside (D.area b0)
+      parts = D.rows inner (V.fromList #[Size.Cells 1, Size.Cells 1, Size.Share])
+      top = V.getOr inner parts 0
+      body = V.getOr inner parts 2
+      topW = rectW top
+      bodyH = rectH body
+      names = V.map (\(i : Int) -> nameSpan p dim i) (V.range 0 (V.len p.pages))
+      wide =
+        \(from : Int) ->
+          V.foldl (\(w : Int) (i : Int) ->
+            w + S.charLength (fst (V.getOr ("", dim) names i)) + 1) 0 (V.range from (p.at + 1))
+      from = M.withDefault p.at (V.find (\(i : Int) -> wide i <= topW) (V.range 0 p.at))
+      spans =
+        V.concatMap (\(n : (String, D.Style)) -> V.fromList #[("·", dim), n]) (V.drop names from)
+      b2 = D.writeSpans b1 top 0 0 (V.drop spans 1)
+      b3 = D.fill b2 (V.getOr inner parts 1) dim "─"
+      lines = pageLines p
+      first = V.getOr 0 p.scrolled p.at
+      b4 =
+        V.foldl (\(b : Buffer) (i : Int) ->
+          D.writeIn b body 0 i D.style (V.getOr "" lines (first + i))) b3 (V.range 0 bodyH)
+      shown =
+        if V.len lines > bodyH
+          then showInt (first + 1) ++ "–" ++ showInt (min (V.len lines) (first + bodyH)) ++ " of " ++ showInt (V.len lines) ++ " · "
+          else ""
   in D.writeIn b4 (D.rect 2 (p.rows - 1) (D.width b4 - 4) 1) 0 0 dim (" " ++ shown ++ "←→ page · ↑↓ scroll · esc close ")
 
 -- A pane a command opens: shown as one the line opens is, in raw mode, where
@@ -998,9 +983,8 @@ shownByCommand
   -> Step (Opened e) ! {Console, Terminal | e}
 shownByCommand open
   | T.enterRaw () =
-    let
-      s = showing (open ())
-      u = T.leaveRaw ()
+    let s = showing (open ())
+        u = T.leaveRaw ()
     in s
   | otherwise = Step.Close
 
@@ -1014,11 +998,10 @@ paged : String -> Vector (String, String) -> () ! {Console, Terminal}
 paged title pages
   | V.isEmpty pages = ()
   | T.enterRaw () =
-    let
-      room = snd (T.size ())
-      longest = V.foldl longestPage 0 pages
-      rows = max 6 (min ((if room > 0 then room else 24) - 2) (longest + 4))
-      s = showing (pagesPane title pages rows)
+    let room = snd (T.size ())
+        longest = V.foldl longestPage 0 pages
+        rows = max 6 (min ((if room > 0 then room else 24) - 2) (longest + 4))
+        s = showing (pagesPane title pages rows)
     in T.leaveRaw ()
   | otherwise = putStr (pagesText pages ++ "\n")
 
@@ -1126,10 +1109,9 @@ paneBindings
   -> Vector (String, String -> Int -> Opened (Prompting e) ! Prompting e)
   -> Vector (Key, String -> Int -> Bound ! Prompting e)
 paneBindings pending lookOf panes =
-  let
-    keyed =
-      V.concatMap (\(p : (String, String -> Int -> Opened (Prompting e) ! Prompting e)) ->
-        keyedPane pending p) panes
+  let keyed =
+        V.concatMap (\(p : (String, String -> Int -> Opened (Prompting e) ! Prompting e)) ->
+          keyedPane pending p) panes
   in if V.any (\(b : (Key, String -> Int -> Bound ! Prompting e)) ->
     bindingKey b == T.ctrl "f") keyed
     then keyed
@@ -1209,23 +1191,22 @@ runMode
   -> Manner (Prompting e)
   -> Maybe String ! Prompting e
 runMode editorOn theme history eval db commands panes modes status manner =
-  let
-    on = newRef (themeOr theme)
-    pending = newPending ()
-    p =
-      Prompt {
-        pEditor = editorOn on pending,
-        pOn = on,
-        pPending = pending,
-        pHistory = history,
-        pEval = eval,
-        pDb = db,
-        pCommands = commands,
-        pPanes = panes,
-        pModes = modes,
-        pStatus = status,
-        pManner = manner
-      }
+  let on = newRef (themeOr theme)
+      pending = newPending ()
+      p =
+        Prompt {
+          pEditor = editorOn on pending,
+          pOn = on,
+          pPending = pending,
+          pHistory = history,
+          pEval = eval,
+          pDb = db,
+          pCommands = commands,
+          pPanes = panes,
+          pModes = modes,
+          pStatus = status,
+          pManner = manner
+        }
   in entering p (if S.isEmpty history then V.empty else LE.loadHistory history)
 
 -- Whether a line is for the prompt itself, not the language.
@@ -1243,8 +1224,7 @@ entered
   -> String
   -> () ! {Console, Fs | e}
 entered history eval text =
-  let
-    u = if S.isEmpty history then () else LE.saveEntry history text
+  let u = if S.isEmpty history then () else LE.saveEntry history text
   in V.foldl (\(w : ()) (part : Spoken) -> spoke part) () (eval text)
 
 -- What the line to come begins with, taken from where it waits.
@@ -1276,30 +1256,27 @@ entering
   -> Maybe String ! Prompting e
 entering p before =
   let -- What is shown above the line: a goal, and what it is proved in.
-    u = say (p.pStatus ())
-    -- What a command or a pane left on the line, to begin the entry with.
-    next = takeNext p.pPending
+  u = say (p.pStatus ())
+  -- What a command or a pane left on the line, to begin the entry with.
+  next = takeNext p.pPending
   in case LE.readEntryFrom p.pEditor before next of
     Outcome.Ended -> Nothing
     Outcome.Interrupted -> if p.pManner.quitting then Nothing else entering p before
     Outcome.Entered typed ->
-      let
-        text = takeInstead p.pPending typed
+      let text = takeInstead p.pPending typed
       in if S.isEmpty (S.trim text)
         then entering p before
         else if isCommand text
-          then let
-            w =
-              if p.pManner.remember and not (S.isEmpty p.pHistory)
-                then LE.saveEntry p.pHistory text
-                else ()
-          in commanded p (V.pushBack before text) text
+          then let w =
+                     if p.pManner.remember and not (S.isEmpty p.pHistory)
+                       then LE.saveEntry p.pHistory text
+                       else ()
+               in commanded p (V.pushBack before text) text
           else -- What the finder's choices on this line bring with them -- a `use`
           -- for a name not in scope -- is run first.
-          let
-            first = takeFirst p.pPending
-            r = V.foldl (\(acc : ()) (b : String) -> entered p.pHistory p.pEval b) () first
-            x = entered p.pHistory p.pEval text
+          let first = takeFirst p.pPending
+              r = V.foldl (\(acc : ()) (b : String) -> entered p.pHistory p.pEval b) () first
+              x = entered p.pHistory p.pEval text
           in entering p (V.pushBack before text)
 
 findPane
@@ -1348,15 +1325,13 @@ commanded p again text =
             Step.Put t c first ->
               -- There is no line to put it on: the next entry begins with it,
               -- and what it brings waits for that.
-              let
-                u = if S.isEmpty first then () else broughtFirst p.pPending first
-                w = beginNext p.pPending t
+              let u = if S.isEmpty first then () else broughtFirst p.pPending first
+                  w = beginNext p.pPending t
               in entering p again
             Step.Enter t -> let w = entered (unkept p) p.pEval t in entering p again
             _ -> entering p again
         Nothing ->
-          let
-            own = p.pManner.own
+          let own = p.pManner.own
           in case findCommand name p.pCommands of
             Just act -> replied p again (act p.pDb rest)
             Nothing ->
@@ -1367,20 +1342,18 @@ commanded p again text =
                   else if name == "theme" and hasName "theme" own
                     then case command text (getRef p.pOn) (commandNamesWith p.pCommands own) of
                       (said, now) ->
-                        let
-                          u = setRef p.pOn now
-                          w = say said
+                        let u = setRef p.pOn now
+                            w = say said
                         in entering p again
                     else -- No command of the prompt's: the language's to answer, if it
                     -- said it would.
                     case p.pManner.unknown of
                       Just f -> replied p again (f text)
                       Nothing ->
-                        let
-                          w =
-                            say ("`:" ++ name ++ "` is not something this prompt does: it has " ++ joinV ", " (V.map (\(n
-                               : String) ->
-                              "`:" ++ n ++ "`") (commandNamesWith p.pCommands own)))
+                        let w =
+                              say ("`:" ++ name ++ "` is not something this prompt does: it has " ++ joinV ", " (V.map (\(n
+                                 : String) ->
+                                "`:" ++ n ++ "`") (commandNamesWith p.pCommands own)))
                         in entering p again
 
 -- The history an entry a command answers is kept in: none, where the
@@ -1514,9 +1487,8 @@ spokenIn
   -> String
   -> Vector Spoken ! {Console | e}
 spokenIn db text f t =
-  let
-    w = text db 0 t
-    u = f db 0 spoke
+  let w = text db 0 t
+      u = f db 0 spoke
   in V.empty
 
 -- What is typed, coloured in `theme` by a language server's tokens.

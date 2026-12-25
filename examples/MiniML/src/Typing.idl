@@ -182,8 +182,7 @@ instantiate c t = fst (copy c t V.empty)
 @terminating
 copy : Ctx -> MType -> Vector (Int, MType) -> (MType, Vector (Int, MType)) ! Cells
 copy c t seen =
-  let
-    u = repr t
+  let u = repr t
   in case u of
     MType.Var r ->
       (case cellAt r of
@@ -381,7 +380,7 @@ typedIn imports p =
 
 exprOf : TypedProgram -> TypedProgram
 exprOf t =
-  let a = typedArena t in writtenTyped (\(u : ()) -> subExpr a (typedFileExpr a (typedRoot t)))
+  let a = typedArena t in writtenTyped (\(u : ()) -> t |> typedRoot |> typedFileExpr a |> subExpr a)
 
 importing : Vector Ty -> Ctx ! Cells
 importing imports =
@@ -425,12 +424,10 @@ typeOf p =
 @pub
 annotated : String -> TypedProgram -> Vector String
 annotated src t =
-  let
-    a = typedArena t
-  in V.map (\(x : TypedExpr) -> annotation src a x) (subexpressions a (typedExpr t))
+  let a = typedArena t
+  in t |> typedExpr |> subexpressions a |> V.map (\(x : TypedExpr) -> annotation src a x)
 
 annotation : String -> TypedArena -> TypedExpr -> String
 annotation src a x =
-  let
-    m = metaTypedExpr a x
+  let m = metaTypedExpr a x
   in "${S.trim (S.slice src (metaStart m) (metaEnd m))} : ${typeName (typedTy a x)}"

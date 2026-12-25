@@ -34,22 +34,19 @@ use Lingua.Pass as Pass
 @pub
 syntax : List TokenTree -> List TokenTree ! Expand
 syntax ts =
-  let
-    laid = laidOut "syntax" ts
+  let laid = laidOut "syntax" ts
   in case Gen.generateWith (fst laid) of
     Err (at, why) -> M.failAt (placeOf (snd laid) at) why
     Ok (code, l) ->
-      let
-        _ = defineAs (langName l) (datumOf (D.toDatum l))
+      let _ = defineAs (langName l) (datumOf (D.toDatum l))
       in M.code "${trimmed code}\n\nuse Lingua.Rewrite as LinguaW\n\n${Pass.treeReadersCode l}" :: Nil
 
 -- `lang! { … }`: a language, from a grammar's or by a change to another's.
 @pub
 lang : List TokenTree -> List TokenTree ! Expand
 lang ts =
-  let
-    laid = laidOut "lang" ts
-    langs = named (langNames (M.unlaid ts))
+  let laid = laidOut "lang" ts
+      langs = ts |> M.unlaid |> langNames |> named
   in case Pass.langMacro (fst laid) langs of
     Err (at, why) -> M.failAt (placeOf (snd laid) at) why
     Ok (code, l) ->
@@ -59,9 +56,8 @@ lang ts =
 @pub
 pass : List TokenTree -> List TokenTree ! Expand
 pass ts =
-  let
-    laid = laidOut "pass" ts
-    langs = named (passNames (M.unlaid ts))
+  let laid = laidOut "pass" ts
+      langs = ts |> M.unlaid |> passNames |> named
   in case Pass.passMacro (fst laid) langs of
     Err (at, why) -> M.failAt (placeOf (snd laid) at) why
     Ok code -> M.code (trimmed code) :: Nil
@@ -99,14 +95,13 @@ passNames _ = Nil
 named : List String -> Vector Lang ! Expand
 named Nil = V.empty
 named (n :: rest) =
-  let
-    here =
-      case lookupAs {Datum} n of
-        Ok d ->
-          case D.fromDatum (dataOf d) of
-            Ok l -> V.singleton l
-            Err e -> V.empty
-        Err e -> V.empty
+  let here =
+        case lookupAs {Datum} n of
+          Ok d ->
+            case D.fromDatum (dataOf d) of
+              Ok l -> V.singleton l
+              Err e -> V.empty
+          Err e -> V.empty
   in V.append here (named rest)
 
 -- --- data, as the macro layer keeps it --------------------------------------------
@@ -149,11 +144,10 @@ dataField (n, d) = (n, dataOf d)
 @pub
 laidOut : String -> List TokenTree -> (String, (Int, Int))
 laidOut kind ts =
-  let
-    flat = topLevel ts
-    start = firstStart (M.unlaid flat)
-    opening = "${kind} { "
-    out = lay (Nil, start) flat
+  let flat = topLevel ts
+      start = firstStart (M.unlaid flat)
+      opening = "${kind} { "
+      out = lay (Nil, start) flat
   in ("${opening}${S.concatAll (L.reverse (fst out))} }", (start, S.byteLength opening))
 
 -- Where a byte of the text was written.
@@ -214,8 +208,7 @@ openBlock acc items = putBefore acc (itemStart items) "{"
 layItems : (List String, Int) -> Bool -> List (List TokenTree) -> (List String, Int)
 layItems acc first Nil = acc
 layItems acc first (item :: rest) =
-  let
-    marked = if first then acc else putBefore acc (itemStart (item :: Nil)) ";"
+  let marked = if first then acc else putBefore acc (itemStart (item :: Nil)) ";"
   in layItems (lay marked item) False rest
 
 -- A `let` written on one line, `let x = 1 in x + 1`, is laid out as a block
@@ -250,8 +243,7 @@ itemStart (item :: rest) = firstStart (M.unlaid item)
 -- what is written already; else after it.
 putBefore : (List String, Int) -> Int -> String -> (List String, Int)
 putBefore (out, cur) at s =
-  let
-    want = at - S.byteLength s - 1
+  let want = at - S.byteLength s - 1
   in if want >= cur then put (out, cur) want s else put (out, cur) (0 - 1) s
 
 startAt : Loc -> Int

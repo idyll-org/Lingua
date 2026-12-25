@@ -60,11 +60,12 @@ hoverAt db file at =
 
 hoverIn : TypedProgram -> Int -> Maybe (Meta, String)
 hoverIn t at =
-  let
-    a = typedArena t
-    around =
-      V.filter (\(x : TypedExpr) ->
-        contains (metaTypedExpr a x) at) (subexpressions a (typedExpr t))
+  let a = typedArena t
+      around =
+        t
+          |> typedExpr
+          |> subexpressions a
+          |> V.filter (\(x : TypedExpr) -> contains (metaTypedExpr a x) at)
   in case V.get around (V.len around - 1) of
     Just x -> Just (metaTypedExpr a x, "```\n${typeName (typedTy a x)}\n```")
     Nothing -> Nothing
@@ -108,11 +109,10 @@ completionAt
   -> Int
   -> Vector (String, String) ! {Thread, Mut, Div}
 completionAt db file at =
-  let
-    seen =
-      V.filter (\(b : Binder) ->
-        V.any (\(s : Meta) -> contains s at) (binderScopes b)) (bindersOf db file)
-    named = V.foldr namedOnce V.empty seen
+  let seen =
+        V.filter (\(b : Binder) ->
+          V.any (\(s : Meta) -> contains s at) (binderScopes b)) (bindersOf db file)
+      named = V.foldr namedOnce V.empty seen
   in V.append named (V.map (\(k : String) -> (k, "keyword")) keywords)
 
 namedOnce : Binder -> Vector (String, String) -> Vector (String, String)
@@ -169,8 +169,7 @@ diagnosticsOf db file =
 @pub
 resolvedOf : Db SessionKey SessionValue -> Int -> Vector (Int, String) ! {Thread, Mut, Div}
 resolvedOf db file =
-  let
-    binders = bindersOf db file
+  let binders = bindersOf db file
   in if V.isEmpty binders then written (treeOf db file) else V.concatMap functionPlaces binders
 
 functionPlaces : Binder -> Vector (Int, String)
@@ -186,10 +185,9 @@ functionPlaces b
 -- it; that is for when the entry is whole.
 written : Green Mini -> Vector (Int, String)
 written g =
-  let
-    nodes = everyNode (R.root g)
-    bound = V.concatMap boundFunction nodes
-    names = V.map (\(n : Syntax Mini) -> R.text n) bound
+  let nodes = everyNode (R.root g)
+      bound = V.concatMap boundFunction nodes
+      names = V.map (\(n : Syntax Mini) -> R.text n) bound
   in V.append
     (V.map (\(n : Syntax Mini) -> (R.offset n, "function")) bound)
     (V.concatMap (\(s : Syntax Mini) ->
@@ -207,9 +205,8 @@ boundFunction : Syntax Mini -> Vector (Syntax Mini)
 boundFunction s
   | not (isKind "Let" s) = V.empty
   | otherwise =
-    let
-      cs = R.children s
-      params = V.filter (isKind "Param") cs
+    let cs = R.children s
+        params = V.filter (isKind "Param") cs
     in case V.find (isKind "Name") cs of
       Nothing -> V.empty
       Just n -> if not (V.isEmpty params) or valueIsFun cs then V.singleton n else V.empty
@@ -236,9 +233,8 @@ everyNode s
 
 editing : String -> Db SessionKey SessionValue ! {Thread, Mut, Div}
 editing src =
-  let
-    db = newSession ()
-    _ = setSessionSource db 1 src
+  let db = newSession ()
+      _ = setSessionSource db 1 src
   in db
 
 spelled : String -> Vector (Int, Meta) -> Vector String
@@ -253,19 +249,18 @@ vec xs = V.fromList xs
 @test
 aNameGoesToItsBinder : () -> () ! {Test, Thread, Mut, Div}
 aNameGoesToItsBinder u =
-  let
-    src = "let x = 1 in let x = x + 1 in x"
-    db = editing src
-    _ = assertEq (spelled src (definitionAt db 1 21)) (vec #["x@4"]) "the value's `x`"
+  let src = "let x = 1 in let x = x + 1 in x"
+      db = editing src
+      _ = assertEq (spelled src (definitionAt db 1 21)) (vec #["x@4"]) "the value's `x`"
   in assertEq (spelled src (definitionAt db 1 30)) (vec #["x@17"]) "the body's `x`"
 
 @test
 aBinderIsFoundWithEveryUse : () -> () ! {Test, Thread, Mut, Div}
 aBinderIsFoundWithEveryUse u =
-  let
-    src = "let rec f n = if n < 2 then 1 else f (n - 1) in f 3"
-    db = editing src
-    _ = assertEq (spelled src (referencesAt db 1 17)) (vec #["n@10", "n@17", "n@38"]) "a parameter"
+  let src = "let rec f n = if n < 2 then 1 else f (n - 1) in f 3"
+      db = editing src
+      _ =
+        assertEq (spelled src (referencesAt db 1 17)) (vec #["n@10", "n@17", "n@38"]) "a parameter"
   in assertEq (spelled src (referencesAt db 1 49)) (vec #[
     "f@8",
     "f@35",
@@ -281,23 +276,20 @@ namesAt db at =
 @test
 completionOffersWhatCanBeSeen : () -> () ! {Test, Thread, Mut, Div}
 completionOffersWhatCanBeSeen u =
-  let
-    db = editing "let id = fun x -> x in id 1"
-    _ = assertEq (namesAt db 18) (vec #["x"]) "in the lambda"
+  let db = editing "let id = fun x -> x in id 1"
+      _ = assertEq (namesAt db 18) (vec #["x"]) "in the lambda"
   in assertEq (namesAt db 23) (vec #["id"]) "in the body"
 
 @test
 hoverSaysTheTypeWhereItIs : () -> () ! {Test, Thread, Mut, Div}
 hoverSaysTheTypeWhereItIs u =
-  let
-    db = editing "let id = fun x -> x in id 1"
+  let db = editing "let id = fun x -> x in id 1"
   in assertEq (hoverAt db 1 23) (Just (Meta 23 25, "```\n(Int -> Int)\n```")) "`id` at its use"
 
 @test
 theSymbolsAreWhatLetsBind : () -> () ! {Test, Thread, Mut, Div}
 theSymbolsAreWhatLetsBind u =
-  let
-    db = editing "let id = fun x -> x in let one = id 1 in one"
+  let db = editing "let id = fun x -> x in let one = id 1 in one"
   in assertEq
     (symbolsOf db 1)
     (vec #[("id", "function", Meta 4 6), ("one", "variable", Meta 27 30)])
@@ -306,14 +298,13 @@ theSymbolsAreWhatLetsBind u =
 @test
 aFileIsFormattedAsOneEdit : () -> () ! {Test, Thread, Mut, Div}
 aFileIsFormattedAsOneEdit u =
-  let
-    src = "let x =\n1\nin x"
-    db = editing src
-    _ =
-      assertEq (formattedOf db 1) "let x = 1 in\nx" "the value after its `=`, and the body on its own line"
-    _ =
-      assertEq
-        (J.render (formatReply src (formattedOf db 1)))
-        "[{\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":2,\"character\":4}},\"newText\":\"let x = 1 in\\nx\"}]"
-        "the whole file, replaced"
+  let src = "let x =\n1\nin x"
+      db = editing src
+      _ =
+        assertEq (formattedOf db 1) "let x = 1 in\nx" "the value after its `=`, and the body on its own line"
+      _ =
+        assertEq
+          (J.render (formatReply src (formattedOf db 1)))
+          "[{\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":2,\"character\":4}},\"newText\":\"let x = 1 in\\nx\"}]"
+          "the whole file, replaced"
   in assertEq (J.render (formatReply "1" "1")) "[]" "and nothing to do for one already set out"

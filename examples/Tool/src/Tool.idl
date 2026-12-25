@@ -74,7 +74,7 @@ said : Vector String -> String
 said args =
   case askTool args of
     Ok (o, c) -> commandSaid "offline=${showBool o.offline} locked=${showBool o.locked}" c
-    Err (Help h) -> M.withDefault "" (L.head (S.split "\n" h))
+    Err (Help h) -> h |> S.split "\n" |> L.head |> M.withDefault ""
     Err (Complete c) -> "completions"
     Err (Wrong d line) -> message d
     Err (Ran _ _) -> "?"
@@ -244,9 +244,8 @@ scriptOf args =
 @test
 aCommandWithNoNameIsNotListed : () -> () ! Test
 aCommandWithNoNameIsNotListed u =
-  let
-    help = helpOf (V.fromList #["help"])
-    script = scriptOf (V.fromList #["completions", "bash"])
+  let help = helpOf (V.fromList #["help"])
+      script = scriptOf (V.fromList #["completions", "bash"])
   in assertEq (S.contains "\n  repl" help, S.contains "With no command: Read entries and evaluate them" help, S.contains "compgen -W \"build run fmt lsp help completions\"" script) (False, True, True) "not among the commands, in help or in what is completed; help says what happens with none"
 
 lineStarting : List String -> String -> String
@@ -258,8 +257,7 @@ lineStarting help start =
 @test
 helpSaysHowAFlagIsWritten : () -> () ! Test
 helpSaysHowAFlagIsWritten u =
-  let
-    help = S.split "\n" (helpOf (V.fromList #["help", "build"]))
+  let help = S.split "\n" (helpOf (V.fromList #["help", "build"]))
   in assertEq (V.fromList (L.map (\(l : String) -> lineStarting help l) #[
     "-O,",
     "--runtime",

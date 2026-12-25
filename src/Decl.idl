@@ -104,7 +104,7 @@ text (Group d ts _) = "${opening d}${spaced ts}${closing d}"
 @pub
 @terminating
 spaced : Vector TokenTree -> String
-spaced ts = S.join " " (V.toList (V.map (\(t : TokenTree) -> text t) ts))
+spaced ts = ts |> V.map (\(t : TokenTree) -> text t) |> V.toList |> S.join " "
 
 @pub
 isWord : String -> TokenTree -> Bool
@@ -177,9 +177,8 @@ readGroup
   -> Vector TokenTree
   -> Result (Int, String) (Vector TokenTree, Int, Int)
 readGroup s i b acc =
-  let
-    want = if b == 40 then 41 else if b == 91 then 93 else 125
-    d = if b == 40 then Paren else if b == 91 then Bracket else Brace
+  let want = if b == 40 then 41 else if b == 91 then 93 else 125
+      d = if b == 40 then Paren else if b == 91 then Bracket else Brace
   in case readRun s (i + 1) V.empty of
     Err e -> Err e
     Ok (inner, j, closer)
@@ -214,8 +213,7 @@ readOne s i
 
 readNumber : String -> Int -> Result (Int, String) (TokenTree, Int)
 readNumber s i =
-  let
-    j = whileFrom isDigit s i
+  let j = whileFrom isDigit s i
   in if byteAt s j == 46 and isDigit (byteAt s (j + 1))
     then (let k = whileFrom isDigit s (j + 1) in Ok (Real (S.slice s i k) (At i k), k))
     else Ok (Num (Std.Maybe.withDefault 0 (S.toInt (S.slice s i j))) (At i j), j)
