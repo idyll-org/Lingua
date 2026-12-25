@@ -1,4 +1,4 @@
 /target/
 /examples/*/target/
-/scripts/generate/target/
-/scripts/generate/Idyll.lock
+/scripts/Generate/target/
+/scripts/Generate/Idyll.lock
