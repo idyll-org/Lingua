@@ -199,10 +199,10 @@ spoken : Vector (String, String, String, () -> String -> Reply ! Here)
 spoken =
   vec #[("type", "EXPR", "what an expression is", typeOf), ("quit", "", "leave, saying so", bye)]
 
-typeOf : (db : [] ()) -> (rest : [] String) -> Reply ! Here
+typeOf : () -> (rest : [] String) -> Reply ! Here
 typeOf db rest = Reply.Said (rest ++ " : Int")
 
-bye : (db : [] ()) -> (rest : [] String) -> Reply ! Here
+bye : () -> (rest : [] String) -> Reply ! Here
 bye db rest = Reply.Leave "bye"
 
 -- A painter that paints nothing.
@@ -403,7 +403,7 @@ aPaneACommandOpensPutsItsTextOnTheNextLine u =
     vec #[T.key Code.Enter]
   ])))) True "opened by its command; what it puts begins the next entry, and is gone on with there"
 
-again : (db : [] ()) -> (rest : [] String) -> Reply ! Here
+again : () -> (rest : [] String) -> Reply ! Here
 again db rest = Reply.Edit "1 + 2"
 
 @test
@@ -434,13 +434,13 @@ counted arg =
     saying (\(x : String) -> countedOne n x) t) () commands noPanes noModes (\(u : ()) ->
     "goal: " ++ arg ++ ", " ++ showInt (getRef n) ++ " so far") plainManner
 
-handBack : Ref Int -> (db : [] ()) -> (rest : [] String) -> Reply ! Here
+handBack : Ref Int -> () -> (rest : [] String) -> Reply ! Here
 handBack n db rest = Reply.Back (showInt (getRef n))
 
-leaveMode : (db : [] ()) -> (rest : [] String) -> Reply ! Here
+leaveMode : () -> (rest : [] String) -> Reply ! Here
 leaveMode db rest = Reply.Leave ""
 
-countMode : (db : [] ()) -> (rest : [] String) -> Reply ! Here
+countMode : () -> (rest : [] String) -> Reply ! Here
 countMode db rest = Reply.Mode "count" rest
 
 countedOne : Ref Int -> String -> String ! Mut
@@ -595,7 +595,7 @@ withoutTerminal ls body =
       readKey v k -> k (TerminalEvent.TerminalEvent 0 "" 0)
       terminalSize v k -> k (0, 0))
 
-irStages : (db : [] ()) -> (rest : [] String) -> Reply ! Here
+irStages : () -> (rest : [] String) -> Reply ! Here
 irStages db rest = Reply.Pages (":ir " ++ rest) stages
 
 -- What a prompt whose `:ir` answers `stages` writes, given `keys` -- or, with

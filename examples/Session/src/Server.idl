@@ -53,13 +53,13 @@ serverRequests =
     ("textDocument/inlayHint", hintsOf)
   ]
 
-sizeOf : (db : [] Db SessionKey SessionValue) -> (a : [] Asked) -> Json ! ServerEffects
+sizeOf : Db SessionKey SessionValue -> Asked -> Json ! ServerEffects
 sizeOf db a = J.jInt (answered 0 (\(u : ()) -> sessionSize db (askedFile a)))
 
-placeIn : (db : [] Db SessionKey SessionValue) -> (a : [] Asked) -> Json ! ServerEffects
+placeIn : Db SessionKey SessionValue -> Asked -> Json ! ServerEffects
 placeIn db a = J.jString (answered "" (\(u : ()) -> sessionPlace db (askedFile a)))
 
-hintsOf : (db : [] Db SessionKey SessionValue) -> (a : [] Asked) -> Json ! ServerEffects
+hintsOf : Db SessionKey SessionValue -> Asked -> Json ! ServerEffects
 hintsOf db a =
   let n = answered 0 (\(u : ()) -> sessionSize db (askedFile a))
   in J.jArray (V.singleton (J.jObject (V.fromList #[
@@ -69,10 +69,7 @@ hintsOf db a =
   ])))
 
 -- What the session's server will not do: make a name what no name can be.
-refusalOf
-   : (db : [] Db SessionKey SessionValue)
-  -> (a : [] Asked)
-  -> Maybe (Int, String) ! ServerEffects
+refusalOf : (db : [] Db SessionKey SessionValue) -> Asked -> Maybe (Int, String) ! ServerEffects
 refusalOf db a =
   if askedMethod a != "textDocument/rename"
     then Nothing
@@ -94,26 +91,18 @@ isNameChar c = C.isAlphaNum c or c == '_'
 serverNotifications : Vector (String, Db SessionKey SessionValue -> Asked -> Bool ! ServerEffects)
 serverNotifications = V.fromList #[("session/placed", placed)]
 
-placed : (db : [] Db SessionKey SessionValue) -> (a : [] Asked) -> Bool ! ServerEffects
+placed : Db SessionKey SessionValue -> Asked -> Bool ! ServerEffects
 placed db a =
   let p = a |> askedParams |> J.get "place" |> M.andThen J.asString |> M.withDefault ""
       u = setSessionPlace db (askedFile a) p
   in False
 
 -- Where a file the editor opened is on the disk.
-placeOf
-   : (db : [] Db SessionKey SessionValue)
-  -> (file : [] Int)
-  -> (uri : [] String)
-  -> () ! ServerEffects
+placeOf : Db SessionKey SessionValue -> Int -> String -> () ! ServerEffects
 placeOf db file uri = setSessionPlace db file (pathOf uri)
 
 -- Every place the word the editor is on is written, as a whole word.
-referencesAt
-   : (db : [] Db SessionKey SessionValue)
-  -> (file : [] Int)
-  -> (at : [] Int)
-  -> Vector (Int, Meta) ! ServerEffects
+referencesAt : Db SessionKey SessionValue -> Int -> Int -> Vector (Int, Meta) ! ServerEffects
 referencesAt db file at =
   let t = answered "" (\(u : ()) -> sessionSource db file)
       w = wordAt t at
@@ -148,7 +137,7 @@ wordAt t i =
 
 -- What is in a file, as a lossless tree: a run of digits is a number, of
 -- letters a name, of spaces space, and any other character an operator.
-treeOf : (db : [] Db SessionKey SessionValue) -> (file : [] Int) -> Green String ! ServerEffects
+treeOf : Db SessionKey SessionValue -> Int -> Green String ! ServerEffects
 treeOf db file = textTree (answered "" (\(u : ()) -> sessionSource db file))
 
 textTree : String -> Green String

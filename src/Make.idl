@@ -1969,9 +1969,9 @@ partsWith parallel compiler salt keyOf partsOf compilePart assemble o u =
 resolvingBy
    : R.Resolver
   -> (String -> String -> String -> Result String (Vector R.Dep) ! Runtime)
-  -> (root : [] String)
-  -> (dir : [] String)
-  -> (text : [] String)
+  -> String
+  -> String
+  -> String
   -> Result String (Vector String) ! Runtime
 resolvingBy r read root dir text = resolvedDirs r dir (read root dir text)
 
