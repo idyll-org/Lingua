@@ -42,7 +42,7 @@ path ks j = J.path (V.fromList ks) j
 lengthsOwn : Vector (String, () -> Asked -> Json)
 lengthsOwn =
   vec #[
-    ("test/length", \(db : ()) (a : Asked) -> J.jInt (S.byteLength (askedText a))),
+    ("test/length", \(db : ()) (a : Asked) -> a |> askedText |> S.byteLength |> J.jInt),
     ("workspace/symbol", \(db : ()) (a : Asked) -> J.jInt (askedFile a))
   ]
 

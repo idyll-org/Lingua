@@ -72,7 +72,7 @@ typeIn db file =
       Err _ -> "")
 
 typeAsked : (db : [] Db SessionKey SessionValue) -> (a : [] Asked) -> Json ! ServerEffects
-typeAsked db a = J.jString (typeIn db (askedFile a))
+typeAsked db a = a |> askedFile |> typeIn db |> J.jString
 
 placeIn : (db : [] Db SessionKey SessionValue) -> (a : [] Asked) -> Json ! ServerEffects
 placeIn db a = J.jString (answered "" (\(u : ()) -> sessionPlace db (askedFile a)))
@@ -83,7 +83,7 @@ hintsOf db a =
   in if S.isEmpty t
     then J.jArray V.empty
     else J.jArray (V.singleton (J.jObject (V.fromList #[
-      ("position", positionIn a (S.byteLength (S.trimEnd (askedText a)))),
+      ("position", positionIn a (a |> askedText |> S.trimEnd |> S.byteLength)),
       ("label", J.jString ": ${t}"),
       ("paddingLeft", J.jBool True)
     ])))
@@ -116,7 +116,7 @@ serverNotifications = V.fromList #[("miniml/placed", placed)]
 
 placed : (db : [] Db SessionKey SessionValue) -> (a : [] Asked) -> Bool ! ServerEffects
 placed db a =
-  let p = M.withDefault "" (M.andThen J.asString (J.get "place" (askedParams a)))
+  let p = a |> askedParams |> J.get "place" |> M.andThen J.asString |> M.withDefault ""
       u = setSessionPlace db (askedFile a) p
   in False
 

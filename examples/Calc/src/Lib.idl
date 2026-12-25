@@ -34,7 +34,7 @@ use Std.Exn (toResult)
 -- The tree of `input`, drawn.
 @pub
 drawn : String -> String
-drawn input = dump displayCalc (fst (parseCalc input))
+drawn input = input |> parseCalc |> fst |> dump displayCalc
 
 main : () -> () ! Eff
 main u = let input = "let rate = 2 * (x + 40); // how much\nf(rate, 1);\n" in putStrLn (drawn input)
@@ -51,7 +51,7 @@ count l ls = V.len (V.filter (\(x : String) -> x == l) ls)
 -- --- tests -------------------------------------------------------------------
 
 roundTrips : String -> () ! Test
-roundTrips input = assertEq (text (fst (parseCalc input))) input "every byte, back"
+roundTrips input = assertEq (input |> parseCalc |> fst |> text) input "every byte, back"
 
 @test
 everyInputComesBackByteForByte : () -> () ! Test
@@ -152,7 +152,7 @@ aStrayTokenIsAnErrorAndTheRestParses u =
 -- What a program's statements leave bound, reading only the typed AST.
 run : String -> Vector (String, Int)
 run input =
-  case astCalc (fst (parseCalc input)) of
+  case input |> parseCalc |> fst |> astCalc of
     Just file -> V.foldl step V.empty (calcFileStmts file)
     Nothing -> V.empty
 
@@ -218,7 +218,7 @@ anArgumentListIsEveryArgument u =
 -- `Grammar.idl`).
 
 core : String -> Maybe CoreProgram
-core input = M.map lower (surfaceFromCalc (fst (parseCalc input)))
+core input = input |> parseCalc |> fst |> surfaceFromCalc |> M.map lower
 
 -- What a `Core` program leaves bound. A program is its tables and its root,
 -- and a node the row it is in them: read here by viewing a node as a value,
@@ -443,9 +443,9 @@ pairedLine s =
 aPassWritesATreeKeepingEveryByte : () -> () ! Test
 aPassWritesATreeKeepingEveryByte u =
   let input = "let x = 1 + 2 * 3;\nlet y = x;"
-      h = pairUp (R.root (fst (parseCalc input)))
+      h = input |> parseCalc |> fst |> R.root |> pairUp
       _ = assertEq (text h) input "every byte, in order"
-  in assertEq (V.map pairedLine (R.nodes (R.root h))) (vec #[
+  in assertEq (h |> R.root |> R.nodes |> V.map pairedLine) (vec #[
     "x = 1 and 2 * 3",
     "y = x"
   ]) "the sum a pair, the product as it was"
@@ -476,7 +476,7 @@ theTreeIsMatchedWithItsRulesPatterns u =
 @test
 aCaseMayAnswerSeveralNodes : () -> () ! Test
 aCaseMayAnswerSeveralNodes u =
-  case writingCore (\(u2 : ()) -> spreadFile (R.root (fst (parseCalc "let x = 1;\n2 + 3;")))) of
+  case writingCore (\(u2 : ()) -> parseCalc "let x = 1;\n2 + 3;" |> fst |> R.root |> spreadFile) of
     (rows, a) ->
       assertEq (V.map (kindCoreExpr a) rows) (vec #[
         CoreExprKind.Literal,

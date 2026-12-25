@@ -437,7 +437,12 @@ compareInts x y
 -- Every indented part that is there, in the order they start.
 regions : {k : Type} -> Style k -> Green k -> Vector Region
 regions st g =
-  V.fromList (sortOn regionStart compareInts (V.toList (V.concatMap nodeRegions (ruled st g))))
+  g
+    |> ruled st
+    |> V.concatMap nodeRegions
+    |> V.toList
+    |> sortOn regionStart compareInts
+    |> V.fromList
 
 -- --- lines -------------------------------------------------------------------
 
@@ -588,9 +593,11 @@ continuation st g =
       last = lastEnd st g
   in if last < 0
     then ""
-    else S.repeat " " (levels starts (V.concatMap (\(n
-       : (Int, Int, Vector ((Int, Int), Bool, Int))) ->
-      openNode last n) (ruled st g)))
+    else g
+      |> ruled st
+      |> V.concatMap (\(n : (Int, Int, Vector ((Int, Int), Bool, Int))) -> openNode last n)
+      |> levels starts
+      |> S.repeat " "
 
 -- Where the last token that is not trivia ends: -1 when there is none.
 lastEnd : {k : Type} -> Style k -> Green k -> Int
@@ -719,7 +726,7 @@ writtenStep st base all w i =
     Just c
       | isTrivia st c ->
         let t = R.text c
-        in if not (S.isEmpty (S.trim t))
+        in if t |> S.trim |> S.isEmpty |> not
           then -- A comment on a line of its own between two items is neither's:
           -- the next line is set in as it would be. It is no new item at its
           -- column, so goes on with nothing.
@@ -757,7 +764,7 @@ writtenStep st base all w i =
 isSolid : {k : Type} -> Style k -> Vector (Syntax k) -> Int -> Bool
 isSolid st all i =
   case V.get all i of
-    Just c -> not (isTrivia st c and S.isEmpty (S.trim (R.text c)))
+    Just c -> not (isTrivia st c and (c |> R.text |> S.trim |> S.isEmpty))
     Nothing -> False
 
 -- A node no rule is for, as `writtenDoc` writes it, but for the breaks it
@@ -881,7 +888,7 @@ ruledParts st s elems =
       middle = V.drop items leading
       -- What it ends with, at any level, parts it from what follows -- which
       -- a break is set in as, whatever level it was written at.
-      trailingN = V.len (V.takeWhile isParting (V.reverse middle))
+      trailingN = middle |> V.reverse |> V.takeWhile isParting |> V.len
       inner = V.take middle (V.len middle - trailingN)
   in (strongest (V.take items leading), (if V.isEmpty inner
     then Nothing
@@ -962,7 +969,7 @@ wrapped
 wrapped st all places kids found level out at done inner wrap =
   case itemsOf st all places kids found inner 0 at done of
     (items, at2, done2) ->
-      let tailN = V.len (V.takeWhile isParting (V.reverse items))
+      let tailN = items |> V.reverse |> V.takeWhile isParting |> V.len
           body = V.take items (V.len items - tailN)
           after = V.map (\(i : Item) -> relevel level i) (V.drop items (V.len items - tailN))
       in if V.isEmpty body
@@ -1112,8 +1119,10 @@ blankBefore : {k : Type} -> Vector (Syntax k) -> Vector Int -> Int -> Bool
 blankBefore all places j =
   let from = V.getOr 0 places (j - 1) + 1
       text =
-        S.join "" (V.toList (V.map (\(i : Int) ->
-          textOfAt all i) (V.range from (V.getOr from places j))))
+        V.range from (V.getOr from places j)
+          |> V.map (\(i : Int) -> textOfAt all i)
+          |> V.toList
+          |> S.join ""
       pieces = V.fromList (S.split "\n" text)
   in V.any (\(i : Int) -> S.isEmpty (S.trim (V.getOr "x" pieces i))) (V.range 1 (V.len pieces - 1))
 

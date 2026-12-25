@@ -64,7 +64,10 @@ versionParts : String -> String -> Bool -> Maybe Version
 versionParts core pre bad =
   let parts = V.fromList (S.split "." core)
       preOk =
-        V.all (\(c : Char) -> C.isAlphaNum c or c == '.' or c == '-') (V.fromList (S.chars pre))
+        pre
+          |> S.chars
+          |> V.fromList
+          |> V.all (\(c : Char) -> C.isAlphaNum c or c == '.' or c == '-')
   in if bad or V.len parts != 3 or not preOk
     then Nothing
     else case (number (V.getOr "" parts 0), number (V.getOr "" parts 1), number (V.getOr "" parts 2)) of
@@ -367,12 +370,18 @@ slugOf : String -> String
 slugOf url =
   let trimmed = trimEnd (trimEnd (trimEnd url "/") ".git") "/"
       parts =
-        V.filter (\(p : String) -> not (S.isEmpty p)) (V.concatMap (\(p : String) ->
-          V.fromList (S.split ":" p)) (V.fromList (S.split "/" trimmed)))
+        trimmed
+          |> S.split "/"
+          |> V.fromList
+          |> V.concatMap (\(p : String) -> V.fromList (S.split ":" p))
+          |> V.filter (\(p : String) -> not (S.isEmpty p))
       name = V.getOr "repo" parts (V.len parts - 1)
       safe =
-        S.fromChars (Std.Collections.List.map (\(c : Char) ->
-          if C.isAlphaNum c or c == '-' or c == '_' then c else '-') (S.chars name))
+        name
+          |> S.chars
+          |> Std.Collections.List.map (\(c : Char) ->
+            if C.isAlphaNum c or c == '-' or c == '_' then c else '-')
+          |> S.fromChars
       h = hash trimmed
   in "${safe}-${if h < 0 then 0 - h else h}"
 
@@ -498,7 +507,7 @@ releasesIn db url offline =
     Ok _ ->
       case git (Just db) ("tag" :: "--list" :: Nil) of
         Err why -> Err why
-        Ok out -> Ok (V.concatMap releaseOf (V.fromList (S.lines out)))
+        Ok out -> Ok (out |> S.lines |> V.fromList |> V.concatMap releaseOf)
 
 releaseOf : String -> Vector (Version, String)
 releaseOf line =
@@ -536,7 +545,7 @@ ensureIn db checkouts url ref pinned offline
   | not (S.isEmpty pinned) and not (isCommitId pinned) =
     Err "the lock file gives `${pinned}` as the commit of `${url}`, which is not a commit id; refusing it"
   | not (S.isEmpty pinned) and isDir (Path.join checkouts pinned) =
-    Ok (Path.join checkouts pinned, pinned, M.withDefault "" (okOf (treeOf db pinned)))
+    Ok (Path.join checkouts pinned, pinned, pinned |> treeOf db |> okOf |> M.withDefault "")
   | offline =
     Err "`${url}${if S.isEmpty (written ref) then "" else " (${written ref})"}` is not in the cache, and this build is offline.\nRun it without `offline` once to fetch it."
   | otherwise =
@@ -606,7 +615,7 @@ use Resolver.*
 @pub
 resolver : String -> String -> Bool -> Bool -> Bool -> Vector String -> Resolver ! {Fs, Mut}
 resolver cache lockPath offline locked update only =
-  let had = lockOf (M.withDefault "" (okOf (readToString lockPath)))
+  let had = lockPath |> readToString |> okOf |> M.withDefault "" |> lockOf
   in Resolver
     cache
     lockPath
@@ -699,15 +708,19 @@ resolve : Resolver -> String -> Dep -> Result String String ! {Process, Fs, Mut}
 resolve r from (Dep.Path p) = Ok (Path.normalize (Path.join from p))
 resolve r from (Dep.Git name url ref) =
   let source = sourceOf url ref
-  in case V.find (\(s : ((String, String), String)) ->
-    fst s == (name, source)) (getRef (seenOf r)) of
+  in case r
+    |> seenOf
+    |> getRef
+    |> V.find (\(s : ((String, String), String)) -> fst s == (name, source)) of
     Just s -> Ok (snd s)
     Nothing ->
       let refresh =
             updatingOf r and (V.isEmpty (onlyOf r) or V.any (\(n : String) -> n == name) (onlyOf r))
           had =
-            V.find (\(l : Locked) ->
-              lockedName l == name and lockedSource l == source) (getRef (entriesOf r))
+            r
+              |> entriesOf
+              |> getRef
+              |> V.find (\(l : Locked) -> lockedName l == name and lockedSource l == source)
           pinned = if refresh then Nothing else had
       in if lockedOf r and M.isNothing pinned
         then Err "`${name}` from ${described source} is not what the lock file pins, and the build is locked.\nUpdate deliberately to change the lock file."
@@ -847,7 +860,7 @@ lockWritten r program kept
       Err why -> Err "could not write ${lockPathOf r}: ${why}"
   where
     text = lockText program kept
-    before = M.withDefault "" (okOf (readToString (lockPathOf r)))
+    before = r |> lockPathOf |> readToString |> okOf |> M.withDefault ""
 
 -- What an update moved: each dependency whose commit is new or other than
 -- the lock had, its name, what it was -- a release, or a short commit -- and

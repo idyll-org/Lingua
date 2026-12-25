@@ -74,7 +74,7 @@ showI : Int -> String
 showI n = S.fromInt n
 
 sortStrings : Vector String -> Vector String
-sortStrings xs = V.fromList (sortBy S.compare (V.toList xs))
+sortStrings xs = xs |> V.toList |> sortBy S.compare |> V.fromList
 
 joinWith : String -> Vector String -> String
 joinWith sep xs = S.join sep (V.toList xs)
@@ -195,10 +195,10 @@ depsRead us root dir text =
         Err e -> Err e
     Nothing ->
       Ok (V.map (\(l : String) ->
-        Path.normalize (Path.join dir (S.trim l))) (V.filter listed (vec (S.lines text))))
+        l |> S.trim |> Path.join dir |> Path.normalize) (V.filter listed (vec (S.lines text))))
 
 listed : String -> Bool
-listed l = not (S.isEmpty (S.trim l)) and not (S.startsWith "#" (S.trim l))
+listed l = (l |> S.trim |> S.isEmpty |> not) and (l |> S.trim |> S.startsWith "#" |> not)
 
 -- A unit's sources: where the language says, or its files ending in `ext`.
 filesOf : Units -> String -> Vector String ! Runtime
@@ -310,7 +310,7 @@ statePath : String -> String -> String
 statePath root sub = Path.join (home root sub) "lingua-build.json"
 
 readJson : String -> Maybe Json ! Runtime
-readJson path = M.andThen (\(text : String) -> okOf (J.parse text)) (okOf (readToString path))
+readJson path = path |> readToString |> okOf |> M.andThen (\(text : String) -> okOf (J.parse text))
 
 -- Whether what is kept was kept by this compiler and this layout: what
 -- another compiler built says nothing about what this one would.
@@ -400,7 +400,7 @@ readInterface root sub dir decode = readKept (interfacePath root sub dir) decode
 
 readKept : {i : Type} -> String -> (Datum -> Result String i) -> Maybe i ! Runtime
 readKept path decode =
-  M.andThen (\(d : Datum) -> okOf (decode d)) (M.andThen jsonDatum (readJson path))
+  path |> readJson |> M.andThen jsonDatum |> M.andThen (\(d : Datum) -> okOf (decode d))
 
 -- Whether it was written: `Err` says why not. Written aside and moved into
 -- place, so that a build running beside this one never reads half of it.
@@ -408,7 +408,7 @@ writeInterface : String -> Datum -> Result String () ! Runtime
 writeInterface path d =
   let made = M.map createDirAll (Path.parent path)
       aside = path ++ "." ++ showI (currentPid ())
-  in case writeString aside (J.render (datumJson d)) of
+  in case d |> datumJson |> J.render |> writeString aside of
     Err why -> Err ("could not write " ++ path ++ ": " ++ why ++ "\n")
     Ok _ ->
       case rename aside path of
@@ -433,13 +433,13 @@ prune root sub owned =
         V.foldl (\(u : ()) (name : String) ->
           if has name owned
             then u
-            else dropped (removeDirAll (Path.join unitsDir name))) () (namesIn unitsDir)
+            else name |> Path.join unitsDir |> removeDirAll |> dropped) () (namesIn unitsDir)
   in V.foldl (\(u : ()) (name : String) ->
     -- A unit's interface, or one being written beside it -- by this build
     -- or by another of the same units running now.
     if V.any (\(o : String) -> S.startsWith (o ++ ".json") name) owned
       then u
-      else dropped (removeFile (Path.join interfaces name))) () (namesIn interfaces)
+      else name |> Path.join interfaces |> removeFile |> dropped) () (namesIn interfaces)
 
 dropped : Result String () -> ()
 dropped r = ()
@@ -450,13 +450,16 @@ saveState root sub state links =
       made = createDirAll (home root sub)
       aside = statePath root sub ++ "." ++ showI (currentPid ())
       w =
-        writeString aside (J.render (J.jObject (vec #[
+        vec #[
           ("lingua", J.jInt layout),
           ("compiler", J.jString (compilerId ())),
           ("units", J.jObject us),
           ("links", J.jObject (V.map (\(l : (String, Int)) -> (fst l, J.jInt (snd l))) links))
-        ])))
-  in dropped (rename aside (statePath root sub))
+        ]
+          |> J.jObject
+          |> J.render
+          |> writeString aside
+  in sub |> statePath root |> rename aside |> dropped
 
 builtJson : Built -> Json
 builtJson (Built s ds f) =
@@ -850,7 +853,7 @@ running ch planOf work keep report us started tasks keepers done =
           not (has (fst u) started) and V.all finished (snd u)) us
       begun =
         V.toList (V.map (\(u : (String, Vector String)) ->
-          startUnit ch work (planOf done (fst u))) ready)
+          u |> fst |> planOf done |> startUnit ch work) ready)
       started2 = V.append started (V.map (\(u : (String, Vector String)) -> fst u) ready)
       tasks2 = L.append tasks begun
   in if V.len started2 == V.len done
@@ -948,7 +951,7 @@ relative root dir
   | S.startsWith (base ++ "/") dir = S.drop dir (S.byteLength base + 1)
   | otherwise = dir
   where
-    base = M.withDefault "." (Path.parent (Path.normalize root))
+    base = root |> Path.normalize |> Path.parent |> M.withDefault "."
 
 -- What is to be done about a unit: nothing can be, since something it
 -- depends on failed; nothing need be, since what it would be compiled from
@@ -1476,7 +1479,7 @@ inParts parallel key partsOf compilePart assemble encode decode u =
              gone =
                V.foldl (\(acc : ()) (f : String) ->
                  if f != "parts.json" and S.startsWith "p" f and S.endsWith ".json" f and not (has (S.take f (S.byteLength f - 5)) ps.names)
-                   then dropped (deleteFile (Path.join dir f))
+                   then f |> Path.join dir |> deleteFile |> dropped
                    else acc) () (namesInUnit dir)
          in assemble u (V.concatMap (\(d : PartDone p) ->
            case d of
@@ -1507,8 +1510,12 @@ stepDepth parallel key unitKeys compilePart encode decode u dir ps before paths 
   in if parallel and V.len here > 1
     -- A thread starts with no handlers: each part's compiler is held to the
     -- unit there as the unit's own is.
-    then V.append done (vec (Thread.awaitAll (V.toList (V.map (\(i : Int) ->
-      stepOnThread paths (unitOut u) step i) here))))
+    then here
+      |> V.map (\(i : Int) -> stepOnThread paths (unitOut u) step i)
+      |> V.toList
+      |> Thread.awaitAll
+      |> vec
+      |> V.append done
     else V.append done (V.map step here)
 
 stepOnThread
@@ -1576,7 +1583,7 @@ partStep key unitKeys compilePart encode decode u dir ps before done i =
                   (V.map (\(x : (String, p, Int)) -> case x of (n, q, _) -> (n, q)) imported)
                   (unitImports u)
                   (unitOut u)
-                  (sortStrings (V.map (\(x : (String, String)) -> fst x) (unitSources u)))
+                  (u |> unitSources |> V.map (\(x : (String, String)) -> fst x) |> sortStrings)
           in case compilePart part of
             Err why -> PartDone name src against (Err (False, why))
             Ok x ->
@@ -1587,17 +1594,17 @@ partStep key unitKeys compilePart encode decode u dir ps before done i =
 -- What `Lingua.Make` itself reads and writes of a unit's own directory, as
 -- its compiler would: through `Files`.
 readJsonIn : String -> Maybe Json ! Building
-readJsonIn path = M.andThen (\(text : String) -> okOf (J.parse text)) (okOf (readFile path))
+readJsonIn path = path |> readFile |> okOf |> M.andThen (\(text : String) -> okOf (J.parse text))
 
 readKeptIn : {i : Type} -> String -> (Datum -> Result String i) -> Maybe i ! Building
 readKeptIn path decode =
-  M.andThen (\(d : Datum) -> okOf (decode d)) (M.andThen jsonDatum (readJsonIn path))
+  path |> readJsonIn |> M.andThen jsonDatum |> M.andThen (\(d : Datum) -> okOf (decode d))
 
 writeInterfaceIn : String -> Datum -> Result String () ! Building
 writeInterfaceIn path d =
   let made = M.map makeDirAll (Path.parent path)
       aside = path ++ "." ++ showI (currentPid ())
-  in case writeFile aside (J.render (datumJson d)) of
+  in case d |> datumJson |> J.render |> writeFile aside of
     Err why -> Err ("could not write " ++ path ++ ": " ++ why ++ "\n")
     Ok _ ->
       case moveFile aside path of
@@ -1737,7 +1744,7 @@ asBool value
 @pub
 asList : String -> Vector String
 asList value =
-  V.filter (\(x : String) -> not (S.isEmpty x)) (V.map S.trim (vec (S.split "," value)))
+  value |> S.split "," |> vec |> V.map S.trim |> V.filter (\(x : String) -> not (S.isEmpty x))
 
 -- `pairs` applied in turn to `o`, by `set` -- an option's name and what it
 -- is given as -- or the first thing wrong.

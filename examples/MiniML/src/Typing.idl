@@ -380,7 +380,7 @@ typedIn imports p =
 
 exprOf : TypedProgram -> TypedProgram
 exprOf t =
-  let a = typedArena t in writtenTyped (\(u : ()) -> subExpr a (typedFileExpr a (typedRoot t)))
+  let a = typedArena t in writtenTyped (\(u : ()) -> t |> typedRoot |> typedFileExpr a |> subExpr a)
 
 importing : Vector Ty -> Ctx ! Cells
 importing imports =
@@ -425,7 +425,7 @@ typeOf p =
 annotated : String -> TypedProgram -> Vector String
 annotated src t =
   let a = typedArena t
-  in V.map (\(x : TypedExpr) -> annotation src a x) (subexpressions a (typedExpr t))
+  in t |> typedExpr |> subexpressions a |> V.map (\(x : TypedExpr) -> annotation src a x)
 
 annotation : String -> TypedArena -> TypedExpr -> String
 annotation src a x =

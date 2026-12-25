@@ -70,7 +70,7 @@ charKey : Char -> Key
 charKey c = T.key (Code.Character (C.toString c))
 
 keys : String -> Vector Key
-keys text = V.map charKey (V.fromList (S.chars text))
+keys text = text |> S.chars |> V.fromList |> V.map charKey
 
 pressed : Key -> Event
 pressed k = Event.Pressed k
@@ -100,12 +100,12 @@ theFinderNarrowsAsItIsTypedIn u =
           "map"
         ]) "everything, with nothing typed"
       b =
-        assertEq (names (fst (after (keys "li")))) (vec #[
+        assertEq (keys "li" |> after |> fst |> names) (vec #[
           "lines",
           "length"
         ]) "what the letters are found in, the likeliest first: `li` starts one, and is an `l` and the `I` of `Int` in the other"
-      c = assertEq (names (fst (after (keys "String")))) (vec #["lines"]) "by what it is, too"
-      d = assertEq (names (fst (after (keys "lix")))) V.empty "nothing, when a letter is in none"
+      c = assertEq (keys "String" |> after |> fst |> names) (vec #["lines"]) "by what it is, too"
+      d = assertEq (keys "lix" |> after |> fst |> names) V.empty "nothing, when a letter is in none"
   in assertEq (names (fst (after (V.append (keys "lix") (vec #[T.key Code.Backspace]))))) (vec #[
     "lines",
     "length"
@@ -185,10 +185,10 @@ ownThree = vec #["help", "quit", "theme"]
 aLineForThePromptChoosesATheme : () -> () ! Test
 aLineForThePromptChoosesATheme u =
   let on = themeOr "bright"
-      a = assertEq (themeName (snd (command ":theme warm" on ownThree))) "warm" "the one named"
+      a = assertEq (ownThree |> command ":theme warm" on |> snd |> themeName) "warm" "the one named"
       b =
         assertEq (themeName (snd (command ":theme" on ownThree))) "bright" "asked which there are, the one that is on stays"
-      listed = lines (fst (command ":theme" on ownThree))
+      listed = ownThree |> command ":theme" on |> fst |> lines
       c =
         assertEq (V.len listed, S.startsWith "  soft" (V.getOr "" listed 0), S.startsWith "* bright" (V.getOr "" listed 1)) (6, True, True) "each on a line, the one that is on marked"
       d =

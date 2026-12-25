@@ -114,7 +114,7 @@ dashedChar c =
 -- A field's name as a flag: a capital in it is a dash and the letter small.
 @pub
 dashed : String -> String
-dashed name = joinV "" (V.map dashedChar (V.fromList (S.chars name)))
+dashed name = name |> S.chars |> V.fromList |> V.map dashedChar |> joinV ""
 
 -- What the `cli` declaration writes a command line out with: the
 -- constructors above, as functions.
@@ -338,7 +338,7 @@ asking s args line from before =
               Just c -> Asked.Help (commandUsage s c)
               Nothing -> Asked.Help (usage s)
           Nothing -> Asked.Help (usage s)
-      | not (S.isEmpty (versionOf s)) and (first == "--version" or first == "-V") ->
+      | (s |> versionOf |> S.isEmpty |> not) and (first == "--version" or first == "-V") ->
         Asked.Help (program s ++ " " ++ versionOf s ++ "\n")
       | first == "completions" ->
         case V.get args (from + 1) of
@@ -422,7 +422,7 @@ isGivenAs n v =
     _ -> False
 
 wasGiven : String -> Vector (String, Value) -> Bool
-wasGiven n vals = V.any (\(v : Value) -> isGivenAs n v) (listOf (valueOf "" vals))
+wasGiven n vals = vals |> valueOf "" |> listOf |> V.any (\(v : Value) -> isGivenAs n v)
 
 nowGiven : String -> Vector (String, Value) -> Vector (String, Value)
 nowGiven n vals = set "" (Value.List (V.pushBack (listOf (valueOf "" vals)) (Value.Text n))) vals
@@ -707,7 +707,7 @@ orExit asked =
           w = exit 0
       in abort "the process has ended"
     Err (Asked.Wrong d line) ->
-      let u = putStr (renderToOutput "command line" line (V.singleton d))
+      let u = d |> V.singleton |> renderToOutput "command line" line |> putStr
           w = exit 2
       in abort "the process has ended"
     Err (Asked.Ran name vals) -> abort "the process has ended"
@@ -795,7 +795,7 @@ noneSaid s
       Just c ->
         "\nWith no command: " ++ commandAbout c ++ "\n" ++ (if V.isEmpty (flagsOf c)
           then ""
-          else table (flagRows (flagsOf c)))
+          else c |> flagsOf |> flagRows |> table)
       Nothing -> ""
   | otherwise = "\nWith no command, `" ++ p ++ "` is `" ++ p ++ " " ++ givenNoneOf s ++ "`.\n"
   where

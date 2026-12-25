@@ -104,7 +104,7 @@ text (Group d ts _) = "${opening d}${spaced ts}${closing d}"
 @pub
 @terminating
 spaced : Vector TokenTree -> String
-spaced ts = S.join " " (V.toList (V.map (\(t : TokenTree) -> text t) ts))
+spaced ts = ts |> V.map (\(t : TokenTree) -> text t) |> V.toList |> S.join " "
 
 @pub
 isWord : String -> TokenTree -> Bool

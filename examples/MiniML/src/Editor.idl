@@ -62,8 +62,10 @@ hoverIn : TypedProgram -> Int -> Maybe (Meta, String)
 hoverIn t at =
   let a = typedArena t
       around =
-        V.filter (\(x : TypedExpr) ->
-          contains (metaTypedExpr a x) at) (subexpressions a (typedExpr t))
+        t
+          |> typedExpr
+          |> subexpressions a
+          |> V.filter (\(x : TypedExpr) -> contains (metaTypedExpr a x) at)
   in case V.get around (V.len around - 1) of
     Just x -> Just (metaTypedExpr a x, "```\n${typeName (typedTy a x)}\n```")
     Nothing -> Nothing

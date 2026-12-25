@@ -63,7 +63,7 @@ hintsOf : (db : [] Db SessionKey SessionValue) -> (a : [] Asked) -> Json ! Serve
 hintsOf db a =
   let n = answered 0 (\(u : ()) -> sessionSize db (askedFile a))
   in J.jArray (V.singleton (J.jObject (V.fromList #[
-    ("position", positionIn a (S.byteLength (S.trimEnd (askedText a)))),
+    ("position", positionIn a (a |> askedText |> S.trimEnd |> S.byteLength)),
     ("label", J.jString ": ${showInt n} bytes"),
     ("paddingLeft", J.jBool True)
   ])))
@@ -96,7 +96,7 @@ serverNotifications = V.fromList #[("session/placed", placed)]
 
 placed : (db : [] Db SessionKey SessionValue) -> (a : [] Asked) -> Bool ! ServerEffects
 placed db a =
-  let p = M.withDefault "" (M.andThen J.asString (J.get "place" (askedParams a)))
+  let p = a |> askedParams |> J.get "place" |> M.andThen J.asString |> M.withDefault ""
       u = setSessionPlace db (askedFile a) p
   in False
 

@@ -178,8 +178,11 @@ coloured u =
 
 drawn : Bool -> String -> String -> Vector Diagnostic -> String
 drawn color path text ds =
-  S.concatAll (V.toList (V.map (\(d : Diagnostic) ->
-    render (nettle color path d) (NS.namedSource path (NS.source text))) ds))
+  ds
+    |> V.map (\(d : Diagnostic) ->
+      render (nettle color path d) (NS.namedSource path (NS.source text)))
+    |> V.toList
+    |> S.concatAll
 
 spanOf : String -> Meta -> NS.Span String
 spanOf path (Meta a b) = NS.spanIn path a b
@@ -193,7 +196,7 @@ nettle : Bool -> String -> Diagnostic -> N.Report String
 nettle color path (Diagnostic s msg at labels notes) =
   let primary =
         if V.isEmpty labels
-          then N.labelMessage msg (N.label (spanOf path at))
+          then at |> spanOf path |> N.label |> N.labelMessage msg
           else N.label (spanOf path at)
       others =
         V.map (\(l : (Meta, String)) ->

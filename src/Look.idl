@@ -629,8 +629,11 @@ altsOf g sets t =
 
 pastToken : Grammar -> String -> Vector Config -> Vector Config ! State Cells
 pastToken g t cs =
-  distinctConfigs (V.map (\(i : Item) -> itemNext i) (V.filter (\(i : Item) ->
-    itemTok i == t) (V.concatMap (\(c : Config) -> closureFor g (V.singleton t) c) cs)))
+  cs
+    |> V.concatMap (\(c : Config) -> closureFor g (V.singleton t) c)
+    |> V.filter (\(i : Item) -> itemTok i == t)
+    |> V.map (\(i : Item) -> itemNext i)
+    |> distinctConfigs
 
 decideArm
    : Grammar
@@ -762,8 +765,10 @@ depthOf (Branch _ arms) =
 @pub
 spelled : Vector String -> String
 spelled ts =
-  S.join " " (V.toList (V.map (\(t : String) ->
-    if t == endOfInput then "the end of the input" else "`${t}`") ts))
+  ts
+    |> V.map (\(t : String) -> if t == endOfInput then "the end of the input" else "`${t}`")
+    |> V.toList
+    |> S.join " "
 
 -- `decide`, with cells of its own: a grammar's choices told apart on their own.
 @pub

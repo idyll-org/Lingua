@@ -422,7 +422,7 @@ kx spec c = "${spec.sName}.${c}"
 kq : Spec -> String -> String
 kq spec t =
   case V.find (\(e : (String, String)) -> fst e == t) spec.sTokens of
-    Just e -> kt spec (ctorOf (snd e))
+    Just e -> e |> snd |> ctorOf |> kt spec
     Nothing -> kx spec "Unknown"
 
 -- The kind a token of a decision is, in the generated code.
@@ -1099,21 +1099,27 @@ upperFirst s
 
 typed : Spec -> String -> String
 typed spec root =
-  S.concatAll (V.toList (V.concat (V.fromList #[
+  V.fromList #[
     V.singleton "-- --- the typed AST ---------------------------------------------------------\n\n",
     V.map (\(d : Def) -> if isEnum d then enumType spec d else nodeType spec d) spec.sDefs,
     V.singleton "-- The typed root of a tree `parse${spec.sName}` made.\n${spec.sPub}ast${spec.sName} : Green ${spec.sName} -> Maybe ${ty spec root}\nast${spec.sName} g = as${ty spec root} (LinguaR.root g)\n"
-  ])))
+  ]
+    |> V.concat
+    |> V.toList
+    |> S.concatAll
 
 nodeType : Spec -> Def -> String
 nodeType spec d =
   let r = ty spec (defName d)
       n = spec.sName
       fs = fieldsOfDef spec d
-  in S.concatAll (V.toList (V.concat (V.fromList #[
+  in V.fromList #[
     V.singleton "${spec.sPub}data ${r} = ${r}Node (Syntax ${n})\n\n${spec.sPub}as${r} : Syntax ${n} -> Maybe ${r}\nas${r} s = if LinguaR.kindOf s == ${kn spec (defName d)} then Just (${r}.${r}Node s) else Nothing\n\n${spec.sPub}syntax${r} : ${r} -> Syntax ${n}\nsyntax${r} (${r}.${r}Node s) = s\n\n",
     V.map (\(i : Int) -> accessor spec r fs i) (V.range 0 (V.len fs))
-  ])))
+  ]
+    |> V.concat
+    |> V.toList
+    |> S.concatAll
 
 -- The accessor for field `i` of rule `r`. Two single children of one rule are
 -- told apart by position; when an earlier child's type can hold a node this
@@ -1164,13 +1170,16 @@ enumType spec d =
       n = spec.sName
       alts = alternatives d
       count = V.len alts
-  in S.concatAll (V.toList (V.concat (V.fromList #[
+  in V.fromList #[
     V.singleton "${spec.sPub}data ${e} = ${joinV " | " (V.map (\(a : String) -> "${a} ${ty spec a}") alts)}\n\n${spec.sPub}as${e} : Syntax ${n} -> Maybe ${e}\nas${e} s = ${fn spec ("as" ++ defName d)}0 s\n\n",
     V.map (\(i : Int) -> enumTry spec d e i (V.getOr "" alts i) (i + 1 == count)) (V.range 0 count),
     V.singleton "${spec.sPub}syntax${e} : ${e} -> Syntax ${n}\n",
     V.map (\(a : String) -> "syntax${e} (${e}.${a} y) = syntax${ty spec a} y\n") alts,
     V.singleton "\n"
-  ])))
+  ]
+    |> V.concat
+    |> V.toList
+    |> S.concatAll
 
 enumTry : Spec -> Def -> String -> Int -> String -> Bool -> String
 enumTry spec d e i a final =
@@ -1198,8 +1207,10 @@ grammarLang spec =
           Sort (defName d) (V.singleton (prodOf spec (defName d)))) (V.filter (\(d : Def) ->
           not (isEnum d) and not (hasS (defName d) alts)) spec.sDefs)
       tokenKinds =
-        V.map (\(c : (String, String)) -> fst c) (V.filter (\(c : (String, String)) ->
-          S.startsWith "Token" (fst c)) (kinds spec))
+        spec
+          |> kinds
+          |> V.filter (\(c : (String, String)) -> S.startsWith "Token" (fst c))
+          |> V.map (\(c : (String, String)) -> fst c)
       trivia = V.map (\(c : String) -> "Token${c}") spec.sTrivia
       tokenFieldsOf = V.concatMap (\(d : Def) -> tokenFieldsOfDef spec d) spec.sDefs
   in Lang

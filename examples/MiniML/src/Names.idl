@@ -155,7 +155,7 @@ resolved imports s = let env = V.foldl declareImport Nil imports in resolve env 
 
 binders : String -> Vector Binder
 binders src =
-  case surfaceFromMini (fst (parseMini src)) of
+  case src |> parseMini |> fst |> surfaceFromMini of
     Just s -> snd (fst (collect (\(u : ()) -> tabled (\(w : ()) -> resolved V.empty s))))
     Nothing -> V.empty
 

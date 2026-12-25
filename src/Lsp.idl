@@ -72,7 +72,7 @@ units s =
     n + (if C.code c >= 65536 then 2 else 1)) 0 (S.chars s)
 
 clamp : String -> Int -> Int
-clamp t offset = max 0 (min offset (S.byteLength t))
+clamp t offset = t |> S.byteLength |> min offset |> max 0
 
 -- Byte `offset` of `t` as a line and a column.
 @pub
@@ -285,17 +285,20 @@ formatReply : String -> String -> Json
 formatReply t formatted
   | formatted == t = J.jArray V.empty
   | otherwise =
-    J.jArray (V.singleton (J.jObject (V.fromList #[
+    V.fromList #[
       ("range", rangeJson t (lineStarts t) (Meta 0 (S.byteLength t))),
       ("newText", J.jString formatted)
-    ])))
+    ]
+      |> J.jObject
+      |> V.singleton
+      |> J.jArray
 
 @pub
 locationJson : Docs -> (Int, Meta) -> Json
 locationJson docs p =
   let t = textOf docs (fst p)
   in J.jObject (V.fromList #[
-    ("uri", J.jString (uriOf docs (fst p))),
+    ("uri", p |> fst |> uriOf docs |> J.jString),
     ("range", rangeJson t (lineStarts t) (snd p))
   ])
 
@@ -308,9 +311,10 @@ locationsReply docs ps = J.jArray (V.map (\(p : (Int, Meta)) -> locationJson doc
 highlightsReply : String -> Int -> Vector (Int, Meta) -> Json
 highlightsReply t file ps =
   let starts = lineStarts t
-  in J.jArray (V.map (\(p : (Int, Meta)) ->
-    J.jObject (V.singleton ("range", rangeJson t starts (snd p)))) (V.filter (\(p : (Int, Meta)) ->
-    fst p == file) ps))
+  in ps
+    |> V.filter (\(p : (Int, Meta)) -> fst p == file)
+    |> V.map (\(p : (Int, Meta)) -> J.jObject (V.singleton ("range", rangeJson t starts (snd p))))
+    |> J.jArray
 
 -- The name the editor is on, if it is one that can be renamed: one of `ps`.
 @pub
@@ -325,7 +329,7 @@ within o (Meta a b) = a <= o and o <= b
 
 @pub
 newName : Json -> String
-newName params = M.withDefault "" (M.andThen J.asString (J.get "newName" params))
+newName params = params |> J.get "newName" |> M.andThen J.asString |> M.withDefault ""
 
 -- Every one of `ps` made `name`.
 @pub
@@ -447,7 +451,7 @@ allNodes s
 @pub
 classified : {k : Type} -> (k -> String) -> Green k -> Vector (Int, Int, Int)
 classified kindName g =
-  V.concatMap (\(tok : Syntax k) -> classOfToken kindName tok) (allTokens (R.root g))
+  g |> R.root |> allTokens |> V.concatMap (\(tok : Syntax k) -> classOfToken kindName tok)
 
 classOfToken : {k : Type} -> (k -> String) -> Syntax k -> Vector (Int, Int, Int)
 classOfToken kindName tok =
@@ -516,7 +520,7 @@ lineSegment t starts a b l =
 foldingReply : {k : Type} -> String -> Green k -> Json
 foldingReply t g =
   let starts = lineStarts t
-      spans = V.concatMap (\(n : Syntax k) -> foldOf starts (R.range n)) (allNodes (R.root g))
+      spans = g |> R.root |> allNodes |> V.concatMap (\(n : Syntax k) -> foldOf starts (R.range n))
       kept =
         V.foldl (\(acc : Vector (Int, Int)) (s : (Int, Int)) ->
           if V.any (\(k : (Int, Int)) -> fst k == fst s) acc
@@ -873,7 +877,7 @@ looping name features own extra hears opened closed setText diagnose answer onHe
   case receive () of
     Nothing -> ()
     Just msg ->
-      let method = M.withDefault "" (M.andThen J.asString (J.get "method" msg))
+      let method = msg |> J.get "method" |> M.andThen J.asString |> M.withDefault ""
           id = J.get "id" msg
           params = M.withDefault (J.jNull ()) (J.get "params" msg)
           uri =
@@ -1192,7 +1196,7 @@ attending at docs stage edit working =
         then attending at docs stage edit working
         else (let u = finishing at.atName docs working in attending at docs stage edit Nothing)
     Arrived.Got msg ->
-      let method = M.withDefault "" (M.andThen J.asString (J.get "method" msg))
+      let method = msg |> J.get "method" |> M.andThen J.asString |> M.withDefault ""
           id = J.get "id" msg
           params = M.withDefault (J.jNull ()) (J.get "params" msg)
           uri =
@@ -1274,7 +1278,7 @@ contentLength n =
     Just line
       | S.trim line == "" -> if n > 0 then Just n else contentLength n
       | S.startsWith "Content-Length:" line ->
-        contentLength (M.withDefault 0 (S.toInt (S.trim (S.drop line 15))))
+        contentLength (S.drop line 15 |> S.trim |> S.toInt |> M.withDefault 0)
       | otherwise -> contentLength n
 
 -- The next message on standard input, or `Nothing` when the editor has gone.

@@ -89,8 +89,10 @@ paintStep theme text (out, at) (from, to, class)
           case shownAs theme class of
             Nothing -> piece
             Just on ->
-              joinV "\n" (V.map (\(l : String) ->
-                if S.isEmpty l then l else on ++ l ++ "\u001b[0m") (splitV "\n" piece))
+              piece
+                |> splitV "\n"
+                |> V.map (\(l : String) -> if S.isEmpty l then l else on ++ l ++ "\u001b[0m")
+                |> joinV "\n"
     in (out ++ S.slice text at from ++ shown, to)
 
 -- --- themes ------------------------------------------------------------------
@@ -247,7 +249,7 @@ listedLine on t =
 @pub
 command : String -> Theme -> Vector String -> (String, Theme)
 command line on has =
-  let words = V.filter (\(w : String) -> not (S.isEmpty w)) (splitV " " (S.trim line))
+  let words = line |> S.trim |> splitV " " |> V.filter (\(w : String) -> not (S.isEmpty w))
       listed = joinV "\n" (V.map (\(t : Theme) -> listedLine on t) themes)
   in case (V.getOr "" words 0, V.get words 1) of
     (":theme", Nothing) -> (listed, on)
@@ -397,8 +399,10 @@ commandNamesWith
   -> Vector String
 commandNamesWith commands own =
   let given = V.map commandName commands
-  in V.append given (V.filter (\(n : String) ->
-    not (hasName n given) and hasName n own) (V.map ownName ownCommands))
+  in ownCommands
+    |> V.map ownName
+    |> V.filter (\(n : String) -> not (hasName n given) and hasName n own)
+    |> V.append given
 
 -- What `:help` says: each command, what is written after it, and what it is
 -- for -- the language's first.
@@ -654,7 +658,7 @@ columnsOr u = let cols = fst (T.size ()) in if cols > 0 then cols else 80
 -- is put away, and then gone: the name, if one was.
 @pub
 find : Vector (String, String, String) -> Maybe String ! {Console, Terminal}
-find decls = M.map hitName (findWith (finder decls))
+find decls = decls |> finder |> findWith |> M.map hitName
 
 -- The same, of any finder: what was chosen, if anything was.
 @pub

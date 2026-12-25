@@ -93,7 +93,7 @@ format! {
 -- The tree of `input`, drawn.
 @pub
 drawn : String -> String
-drawn input = dump displayMini (fst (parseMini input))
+drawn input = input |> parseMini |> fst |> dump displayMini
 
 -- --- tests -------------------------------------------------------------------
 
@@ -166,22 +166,22 @@ format! {
 }
 
 laidOut : String -> String
-laidOut src = formatStyle (fst (parseMini src))
+laidOut src = src |> parseMini |> fst |> formatStyle
 
 narrow : String -> String
-narrow src = formatNarrow (fst (parseMini src))
+narrow src = src |> parseMini |> fst |> formatNarrow
 
 formatted : String -> String
-formatted src = formatIndents (fst (parseMini src))
+formatted src = src |> parseMini |> fst |> formatIndents
 
 opens : String -> String
-opens src = indentStyle (fst (parseMini src))
+opens src = src |> parseMini |> fst |> indentStyle
 
 short : String -> String
-short src = formatShort (fst (parseMini src))
+short src = src |> parseMini |> fst |> formatShort
 
 within : Int -> String -> String
-within w src = formatStyleWithin w (fst (parseMini src))
+within w src = src |> parseMini |> fst |> formatStyleWithin w
 
 -- What was written, without the space between: what laying out must not change.
 written : String -> String

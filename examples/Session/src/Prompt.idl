@@ -123,7 +123,7 @@ charKey : Char -> Key
 charKey c = T.key (Code.Character (C.toString c))
 
 typing : String -> Vector Key
-typing text = V.map charKey (V.fromList (S.chars text))
+typing text = text |> S.chars |> V.fromList |> V.map charKey
 
 enter : Vector Key
 enter = V.singleton (T.key Code.Enter)

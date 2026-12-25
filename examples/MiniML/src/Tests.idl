@@ -167,7 +167,7 @@ replReportsTypeAndValue u =
     "value and type"
 
 firstLine : String -> String ! {Thread, Mut, Div}
-firstLine src = M.withDefault "" (L.head (S.split "\n" (replLine src)))
+firstLine src = src |> replLine |> S.split "\n" |> L.head |> M.withDefault ""
 
 @test
 replReportsEachKindOfFailure : () -> () ! {Test, Thread, Mut, Div}

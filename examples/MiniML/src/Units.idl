@@ -281,8 +281,11 @@ usedIn path l =
 compiledPart : Part PartNames String -> Result String String ! Building
 compiledPart x =
   let names =
-        S.join "+" (V.toList (V.map (\(s : (String, String)) ->
-          Path.fileName (fst s)) (partSources x)))
+        x
+          |> partSources
+          |> V.map (\(s : (String, String)) -> Path.fileName (fst s))
+          |> V.toList
+          |> S.join "+"
       u = appendFile (Path.join (partOut x) "compiled.log") (names ++ "\n")
   in Ok names
 
@@ -309,14 +312,14 @@ make! {
 fetchedDeps : String -> String -> String -> Result String (Vector Dep) ! Runtime
 fetchedDeps root dir text =
   V.foldl depOf (Ok V.empty) (V.filter (\(l : String) ->
-    not (S.isEmpty (S.trim l))) (V.fromList (S.lines text)))
+    l |> S.trim |> S.isEmpty |> not) (V.fromList (S.lines text)))
 
 depOf : Result String (Vector Dep) -> String -> Result String (Vector Dep)
 depOf acc l =
   case acc of
     Err e -> Err e
     Ok ds ->
-      let ws = V.fromList (S.split " " (S.trim l))
+      let ws = l |> S.trim |> S.split " " |> V.fromList
       in if V.len ws == 4 and V.getOr "" ws 0 == "git"
         then (case reqOf (V.getOr "" ws 3) of
           Just q ->
