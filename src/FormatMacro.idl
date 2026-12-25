@@ -197,18 +197,17 @@ ruleCode sorts tokenFields ((n, at), body) =
     Nothing ->
       Err (macroLoc at, "no rule of the grammar is called ${n} -- or it is a choice of rules, and has no node of its own")
     Just (Prod _ fs) ->
-      (let
-        ungrouped =
-          (case body of
-            Std.Macro.TokenTree.Word "nogroup" _ :: _ ->
-              not (V.any (\(f : Field) -> case f of Field m _ _ _ -> m == "nogroup") fs)
-            _ -> False)
-      in case elemsCode sorts tokenFields n fs (writtenOf (if ungrouped
-        then L.drop 1 body
-        else body)) of
-        Err e -> Err e
-        Ok code ->
-          Ok "(${quoted n}, ${if ungrouped then "Std.Collections.Vector.pushFront ${code} Lingua.Format.nogroup" else code})")
+      (let ungrouped =
+             (case body of
+               Std.Macro.TokenTree.Word "nogroup" _ :: _ ->
+                 not (V.any (\(f : Field) -> case f of Field m _ _ _ -> m == "nogroup") fs)
+               _ -> False)
+       in case elemsCode sorts tokenFields n fs (writtenOf (if ungrouped
+         then L.drop 1 body
+         else body)) of
+         Err e -> Err e
+         Ok code ->
+           Ok "(${quoted n}, ${if ungrouped then "Std.Collections.Vector.pushFront ${code} Lingua.Format.nogroup" else code})")
 
 @terminating
 elemsCode
@@ -267,19 +266,20 @@ elemCode sorts tokenFields rule fs w =
         Nothing ->
           Err (at, "${rule} has no child called `${n}`: it has ${S.join ", " (V.toList (V.map (\(f : Field) -> "`${fieldName f}`") fs))} -- and its tokens, each written as it is, in quotes")
         Just (Field _ ty _ token) ->
-          (let
-            many =
-              (case ty of
-                Ty.Many _ -> True
-                _ -> False)
-            kinds =
-              if token
-                then V.concatMap (\(tf : TokenField) ->
-                  case tf of
-                    TokenField r f ks ->
-                      if r == rule and f == n then V.map displayedKind ks else V.empty) tokenFields
-                else kindsOf sorts (sortOf ty) V.empty
-          in Ok "Lingua.Format.child (Std.Collections.Vector.fromList #[${S.join ", " (V.toList (V.map quoted kinds))}]) ${if many then "True" else "False"}")
+          (let many =
+                 (case ty of
+                   Ty.Many _ -> True
+                   _ -> False)
+               kinds =
+                 if token
+                   then V.concatMap (\(tf : TokenField) ->
+                     case tf of
+                       TokenField r f ks ->
+                         if r == rule and f == n
+                           then V.map displayedKind ks
+                           else V.empty) tokenFields
+                   else kindsOf sorts (sortOf ty) V.empty
+           in Ok "Lingua.Format.child (Std.Collections.Vector.fromList #[${S.join ", " (V.toList (V.map quoted kinds))}]) ${if many then "True" else "False"}")
 
 wrapped : String -> Result (MacroP.Loc, String) String -> Result (MacroP.Loc, String) String
 wrapped f r =
@@ -340,8 +340,7 @@ displayedKind k
 
 formatCode : String -> String -> String -> Int -> Int -> Vector String -> List String -> List Piece
 formatCode pub name grammar unit width trivia rules =
-  let
-    vec = "Std.Collections.Vector"
-    triviaNames =
-      V.pushBack (V.map displayedKind trivia) "Unknown" |> V.map quoted |> V.toList |> S.join ", "
+  let vec = "Std.Collections.Vector"
+      triviaNames =
+        V.pushBack (V.map displayedKind trivia) "Unknown" |> V.map quoted |> V.toList |> S.join ", "
   in Text "lingua${name}_style : Lingua.Format.Style ${grammar}\nlingua${name}_style = Lingua.Format.style ${showInt unit} ${showInt width} (\\(k : ${grammar}) -> display k) (\\(k : ${grammar}) -> ${vec}.any (\\(t : String) -> t == display k) (${vec}.fromList #[${triviaNames}])) (${vec}.fromList #[${S.join ", " rules}])\n${pub}format${name} : Lingua.Green.Green ${grammar} -> String\nformat${name} g = Lingua.Format.${if width > 0 then "layout" else "reindent"} lingua${name}_style g\n${pub}format${name}Within : Int -> Lingua.Green.Green ${grammar} -> String\nformat${name}Within width g = Lingua.Format.formatWithin lingua${name}_style width g\n${pub}indent${name} : Lingua.Green.Green ${grammar} -> String\nindent${name} g = Lingua.Format.continuation lingua${name}_style g" :: Nil

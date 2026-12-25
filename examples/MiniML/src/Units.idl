@@ -118,30 +118,27 @@ compiling
    : Given Interface
   -> Result String Interface ! {Std.Exn.Exn (Lingua.Query.QueryError SessionKey) | Building}
 compiling u =
-  let
-    sources = unitSources u
-    files = V.range 1 (V.len sources + 1)
-    db = batchSession ()
-    a = setSessionImports db 0 (importsOf u)
-    b =
-      V.foldl (\(acc : ()) (i : Int) ->
-        setSessionSource db i (snd (V.getOr ("", "") sources (i - 1)))) () files
-    exported = sessionExported db files
-    named = V.map (\(s : (String, String)) -> Path.fileStem (fst s)) sources
+  let sources = unitSources u
+      files = V.range 1 (V.len sources + 1)
+      db = batchSession ()
+      a = setSessionImports db 0 (importsOf u)
+      b =
+        V.foldl (\(acc : ()) (i : Int) ->
+          setSessionSource db i (snd (V.getOr ("", "") sources (i - 1)))) () files
+      exported = sessionExported db files
+      named = V.map (\(s : (String, String)) -> Path.fileStem (fst s)) sources
   in if V.all M.isJust exported
-    then (let
-      interface =
-        V.map (\(i : Int) ->
-          (V.getOr "" named i, M.withDefault Ty.Int (V.getOr Nothing exported i))) (V.range 0 (V.len named))
-      e =
-        writeFile (Path.join (unitOut u) "types") (S.join "" (V.toList (V.map (\(x
-           : (String, Ty)) ->
-          fst x ++ " : " ++ typeName (snd x) ++ "\n") interface)))
-    in Ok (Interface interface))
-    else (let
-      linked = sessionLinkedEach db files
-    in Err (S.join "" (V.toList (V.map (\(i : Int) ->
-      reportOf (V.get sources i) (V.get linked i)) (V.range 0 (V.len sources))))))
+    then (let interface =
+                V.map (\(i : Int) ->
+                  (V.getOr "" named i, M.withDefault Ty.Int (V.getOr Nothing exported i))) (V.range 0 (V.len named))
+              e =
+                writeFile (Path.join (unitOut u) "types") (S.join "" (V.toList (V.map (\(x
+                   : (String, Ty)) ->
+                  fst x ++ " : " ++ typeName (snd x) ++ "\n") interface)))
+          in Ok (Interface interface))
+    else (let linked = sessionLinkedEach db files
+          in Err (S.join "" (V.toList (V.map (\(i : Int) ->
+            reportOf (V.get sources i) (V.get linked i)) (V.range 0 (V.len sources))))))
 
 reportOf : Maybe (String, String) -> Maybe (Result (Vector Diagnostic) Ty) -> String ! Process
 reportOf s l =
@@ -164,10 +161,9 @@ make! {
 
 linkProgram : Linking Interface -> Result String () ! Building
 linkProgram l =
-  let
-    names = V.map (\(u : (String, Interface, String)) -> unitName u) (linkUnits l)
-    a = writeFile (Path.join (linkOut l) "program") (S.join "\n" (V.toList names))
-    b = appendFile (Path.join (linkOut l) "runs") "ran\n"
+  let names = V.map (\(u : (String, Interface, String)) -> unitName u) (linkUnits l)
+      a = writeFile (Path.join (linkOut l) "program") (S.join "\n" (V.toList names))
+      b = appendFile (Path.join (linkOut l) "runs") "ran\n"
   in Ok ()
 
 unitName : (String, Interface, String) -> String
@@ -197,15 +193,14 @@ make! {
 
 compileTuned : TunedOptions -> Given Interface -> Result String Interface ! Building
 compileTuned o u =
-  let
-    level =
-      case o.level of
-        TunedLevel.Low -> "low"
-        TunedLevel.High -> "high"
-    w =
-      writeFile (Path.join (unitOut u) "got") (level ++ " " ++ (if o.twice
-        then "twice"
-        else "once") ++ " [" ++ S.join "," (V.toList o.flags) ++ "]")
+  let level =
+        case o.level of
+          TunedLevel.Low -> "low"
+          TunedLevel.High -> "high"
+      w =
+        writeFile (Path.join (unitOut u) "got") (level ++ " " ++ (if o.twice
+          then "twice"
+          else "once") ++ " [" ++ S.join "," (V.toList o.flags) ++ "]")
   in compileUnit u
 
 -- What the tests read of a build's options.
@@ -285,14 +280,13 @@ usedIn path l =
 
 compiledPart : Part PartNames String -> Result String String ! Building
 compiledPart x =
-  let
-    names =
-      x
-        |> partSources
-        |> V.map (\(s : (String, String)) -> Path.fileName (fst s))
-        |> V.toList
-        |> S.join "+"
-    u = appendFile (Path.join (partOut x) "compiled.log") (names ++ "\n")
+  let names =
+        x
+          |> partSources
+          |> V.map (\(s : (String, String)) -> Path.fileName (fst s))
+          |> V.toList
+          |> S.join "+"
+      u = appendFile (Path.join (partOut x) "compiled.log") (names ++ "\n")
   in Ok names
 
 assembledParts : Given PartNames -> Vector String -> Result String PartNames ! Building
@@ -325,8 +319,7 @@ depOf acc l =
   case acc of
     Err e -> Err e
     Ok ds ->
-      let
-        ws = l |> S.trim |> S.split " " |> V.fromList
+      let ws = l |> S.trim |> S.split " " |> V.fromList
       in if V.len ws == 4 and V.getOr "" ws 0 == "git"
         then (case reqOf (V.getOr "" ws 3) of
           Just q ->
@@ -423,8 +416,7 @@ taggedUnit o u = compileUnit u
 
 taggedLink : TaggedOptions -> Linking Interface -> Result String () ! Building
 taggedLink o l =
-  let
-    w = writeFile (Path.join (linkOut l) "tag") (o.tag ++ " from " ++ Path.fileName (linkRoot l))
+  let w = writeFile (Path.join (linkOut l) "tag") (o.tag ++ " from " ++ Path.fileName (linkRoot l))
   in Ok ()
 
 -- With a lock: one, in the home, that a build of some roots only adds to. A

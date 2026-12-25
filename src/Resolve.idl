@@ -51,22 +51,23 @@ use Version.*
 @pub
 versionOf : String -> Maybe Version
 versionOf text =
-  let
-    t0 = if S.startsWith "v" text then S.drop text 1 else text
-    t =
-      case S.split "+" t0 of
-        x :: _ -> x
-        Nil -> ""
+  let t0 = if S.startsWith "v" text then S.drop text 1 else text
+      t =
+        case S.split "+" t0 of
+          x :: _ -> x
+          Nil -> ""
   in case S.indexOf "-" t of
     Just i -> let p = S.drop t (i + 1) in versionParts (S.take t i) p (S.isEmpty p)
     Nothing -> versionParts t "" False
 
 versionParts : String -> String -> Bool -> Maybe Version
 versionParts core pre bad =
-  let
-    parts = V.fromList (S.split "." core)
-    preOk =
-      pre |> S.chars |> V.fromList |> V.all (\(c : Char) -> C.isAlphaNum c or c == '.' or c == '-')
+  let parts = V.fromList (S.split "." core)
+      preOk =
+        pre
+          |> S.chars
+          |> V.fromList
+          |> V.all (\(c : Char) -> C.isAlphaNum c or c == '.' or c == '-')
   in if bad or V.len parts != 3 or not preOk
     then Nothing
     else case (number (V.getOr "" parts 0), number (V.getOr "" parts 1), number (V.getOr "" parts 2)) of
@@ -103,8 +104,7 @@ breaking (Version a b _ _)
 @pub
 compareVersions : Version -> Version -> Int
 compareVersions a b =
-  let
-    byNumbers = cmpTriple (numbers a) (numbers b)
+  let byNumbers = cmpTriple (numbers a) (numbers b)
   in if byNumbers != 0
     then byNumbers
     else case (isPre a, isPre b) of
@@ -121,8 +121,7 @@ cmpInt x y
 
 cmpTriple : (Int, Int, Int) -> (Int, Int, Int) -> Int
 cmpTriple (a, b, c) (x, y, z) =
-  let
-    first = cmpInt a x
+  let first = cmpInt a x
   in if first != 0
     then first
     else let second = cmpInt b y in if second != 0 then second else cmpInt c z
@@ -143,16 +142,15 @@ preGo ps qs i =
     (Nothing, Just _) -> 0 - 1
     (Just _, Nothing) -> 1
     (Just x, Just y) ->
-      let
-        o =
-          case (isNumeric x, isNumeric y) of
-            (True, True) -> cmpInt (M.withDefault 0 (S.toInt x)) (M.withDefault 0 (S.toInt y))
-            (True, False) -> 0 - 1
-            (False, True) -> 1
-            (False, False)
-              | S.lessThan x y -> 0 - 1
-              | S.greaterThan x y -> 1
-              | otherwise -> 0
+      let o =
+            case (isNumeric x, isNumeric y) of
+              (True, True) -> cmpInt (M.withDefault 0 (S.toInt x)) (M.withDefault 0 (S.toInt y))
+              (True, False) -> 0 - 1
+              (False, True) -> 1
+              (False, False)
+                | S.lessThan x y -> 0 - 1
+                | S.greaterThan x y -> 1
+                | otherwise -> 0
       in if o != 0 then o else preGo ps qs (i + 1)
 
 -- What a dependency will take: a release, and anything after it that does
@@ -166,8 +164,7 @@ use Req.*
 @pub
 reqOf : String -> Maybe Req
 reqOf text =
-  let
-    t = S.trim text
+  let t = S.trim text
   in M.map (\(v : Version) -> Req v) (versionOf (if S.startsWith "^" t then S.drop t 1 else t))
 
 least : Req -> Version
@@ -255,9 +252,8 @@ lockedVersion (Locked _ _ _ _ v) = v
 
 unquoted : String -> String
 unquoted s =
-  let
-    t = S.trim s
-    a = if S.startsWith "\"" t then S.drop t 1 else t
+  let t = S.trim s
+      a = if S.startsWith "\"" t then S.drop t 1 else t
   in if S.endsWith "\"" a then S.take a (S.byteLength a - 1) else a
 
 -- The entries of a lock file. One written by a later format is not read at
@@ -282,9 +278,8 @@ lockStep (done, current, ok) line
     case S.indexOf "=" line of
       Nothing -> (done, current, ok)
       Just i ->
-        let
-          key = S.trim (S.take line i)
-          value = unquoted (S.drop line (i + 1))
+        let key = S.trim (S.take line i)
+            value = unquoted (S.drop line (i + 1))
         in case current of
           Nothing -> if key == "version" then (done, current, value == "1") else (done, current, ok)
           Just l -> (done, Just (withField key value l), ok)
@@ -315,8 +310,7 @@ sortsBefore a b
 @pub
 lockText : String -> Vector Locked -> String
 lockText program entries =
-  let
-    sorted = V.foldl (\(acc : Vector Locked) (e : Locked) -> insertSorted acc e) V.empty entries
+  let sorted = V.foldl (\(acc : Vector Locked) (e : Locked) -> insertSorted acc e) V.empty entries
   in "# Written by ${program}. Commit this file: it is what makes a build on\n# another machine the build you tested. Change it with `${program} update`.\n\nversion = 1\n${S.concatAll (V.toList (V.map (\(e : Locked) -> entryText e) sorted))}"
 
 entryText : Locked -> String
@@ -325,8 +319,7 @@ entryText (Locked n s r t v) =
 
 insertSorted : Vector Locked -> Locked -> Vector Locked
 insertSorted xs x =
-  let
-    at = V.foldl (\(i : Int) (y : Locked) -> if sortsBefore y x then i + 1 else i) 0 xs
+  let at = V.foldl (\(i : Int) (y : Locked) -> if sortsBefore y x then i + 1 else i) 0 xs
   in V.append (V.pushBack (V.take xs at) x) (V.drop xs at)
 
 -- --- git addresses -----------------------------------------------------------
@@ -350,8 +343,7 @@ safeUrl url
     helper =
       case S.indexOf "::" url of
         Just i ->
-          let
-            scheme = S.take url i
+          let scheme = S.take url i
           in not (S.isEmpty scheme) and V.all (\(c : Char) ->
             C.isAlphaNum c or c == '+' or c == '.' or c == '-') (V.fromList (S.chars scheme))
         Nothing -> False
@@ -376,22 +368,21 @@ isCommitId s =
 @pub
 slugOf : String -> String
 slugOf url =
-  let
-    trimmed = trimEnd (trimEnd (trimEnd url "/") ".git") "/"
-    parts =
-      trimmed
-        |> S.split "/"
-        |> V.fromList
-        |> V.concatMap (\(p : String) -> V.fromList (S.split ":" p))
-        |> V.filter (\(p : String) -> not (S.isEmpty p))
-    name = V.getOr "repo" parts (V.len parts - 1)
-    safe =
-      name
-        |> S.chars
-        |> Std.Collections.List.map (\(c : Char) ->
-          if C.isAlphaNum c or c == '-' or c == '_' then c else '-')
-        |> S.fromChars
-    h = hash trimmed
+  let trimmed = trimEnd (trimEnd (trimEnd url "/") ".git") "/"
+      parts =
+        trimmed
+          |> S.split "/"
+          |> V.fromList
+          |> V.concatMap (\(p : String) -> V.fromList (S.split ":" p))
+          |> V.filter (\(p : String) -> not (S.isEmpty p))
+      name = V.getOr "repo" parts (V.len parts - 1)
+      safe =
+        name
+          |> S.chars
+          |> Std.Collections.List.map (\(c : Char) ->
+            if C.isAlphaNum c or c == '-' or c == '_' then c else '-')
+          |> S.fromChars
+      h = hash trimmed
   in "${safe}-${if h < 0 then 0 - h else h}"
 
 trimEnd : String -> String -> String
@@ -418,12 +409,11 @@ refspec (Release q) = "refs/tags/v${showVersion (least q)}"
 -- a command, whatever the user's configuration allows.
 git : Maybe String -> List String -> Result String String ! Process
 git dir args =
-  let
-    base = "-c" :: "protocol.ext.allow=never" :: "-c" :: "core.longpaths=true" :: Nil
-    at =
-      case dir of
-        Just d -> "-C" :: d :: Nil
-        Nothing -> Nil
+  let base = "-c" :: "protocol.ext.allow=never" :: "-c" :: "core.longpaths=true" :: Nil
+      at =
+        case dir of
+          Just d -> "-C" :: d :: Nil
+          Nothing -> Nil
   in case P.runCommand (P.withEnv "GIT_TERMINAL_PROMPT" "0" (P.withArgs (L.append base (L.append at args)) (P.command "git"))) of
     Err why -> Err "`git` could not be run, and a git dependency needs it: ${why}"
     Ok out ->
@@ -442,13 +432,12 @@ fetch db url =
     Ok _ ->
       if exists (Path.join db "HEAD")
         then fetched (git (Just db) ("fetch" :: "--quiet" :: "--force" :: "--prune" :: "--" :: url :: "+refs/heads/*:refs/heads/*" :: "+refs/tags/*:refs/tags/*" :: Nil))
-        else (let
-          u =
-            case Path.parent db of
-              Just p -> okOf (createDirAll p)
-              Nothing -> Nothing
-          w = removeDirAll db
-        in fetched (git Nothing ("clone" :: "--quiet" :: "--bare" :: "--" :: url :: db :: Nil)))
+        else (let u =
+                    case Path.parent db of
+                      Just p -> okOf (createDirAll p)
+                      Nothing -> Nothing
+                  w = removeDirAll db
+              in fetched (git Nothing ("clone" :: "--quiet" :: "--bare" :: "--" :: url :: db :: Nil)))
 
 fetched : Result String String -> Result String ()
 fetched (Ok _) = Ok ()
@@ -471,11 +460,10 @@ trimmedOut (Err why) = Err why
 -- interrupted run never leaves a half-written checkout a later build trusts.
 unpack : String -> String -> String -> Result String () ! {Process, Fs}
 unpack db rev path =
-  let
-    parent = M.withDefault "." (Path.parent path)
-    u = createDirAll parent
-    staging = Path.join parent ".${rev}.part"
-    w = removeDirAll staging
+  let parent = M.withDefault "." (Path.parent path)
+      u = createDirAll parent
+      staging = Path.join parent ".${rev}.part"
+      w = removeDirAll staging
   in case git Nothing ("clone" :: "--quiet" :: "--local" :: "--no-checkout" :: db :: staging :: Nil) of
     Err why -> Err why
     Ok _ ->
@@ -508,13 +496,12 @@ checkoutsOf cache url = Path.joinAll (cache :: "checkouts" :: slugOf url :: Nil)
 
 releasesIn : String -> String -> Bool -> Result String (Vector (Version, String)) ! {Process, Fs}
 releasesIn db url offline =
-  let
-    ready =
-      if offline
-        then (if exists (Path.join db "HEAD")
-          then Ok ()
-          else Err "cannot look for the releases of `${url}` while offline")
-        else fetch db url
+  let ready =
+        if offline
+          then (if exists (Path.join db "HEAD")
+            then Ok ()
+            else Err "cannot look for the releases of `${url}` while offline")
+          else fetch db url
   in case ready of
     Err why -> Err why
     Ok _ ->
@@ -524,8 +511,7 @@ releasesIn db url offline =
 
 releaseOf : String -> Vector (Version, String)
 releaseOf line =
-  let
-    t = S.trim line
+  let t = S.trim line
   in if S.isEmpty t
     then V.empty
     else (case versionOf t of
@@ -569,9 +555,8 @@ ensureIn db checkouts url ref pinned offline
         case foundRev db url ref pinned of
           Err why -> Err why
           Ok rev ->
-            let
-              path = Path.join checkouts rev
-              unpacked = if isDir path then Ok () else unpack db rev path
+            let path = Path.join checkouts rev
+                unpacked = if isDir path then Ok () else unpack db rev path
             in case unpacked of
               Err why -> Err why
               Ok _ ->
@@ -630,8 +615,7 @@ use Resolver.*
 @pub
 resolver : String -> String -> Bool -> Bool -> Bool -> Vector String -> Resolver ! {Fs, Mut}
 resolver cache lockPath offline locked update only =
-  let
-    had = lockPath |> readToString |> okOf |> M.withDefault "" |> lockOf
+  let had = lockPath |> readToString |> okOf |> M.withDefault "" |> lockOf
   in Resolver
     cache
     lockPath
@@ -684,15 +668,14 @@ cacheDir cache env =
     Just h -> Path.join h (Path.fileName cache)
     Nothing ->
       if S.startsWith "~" cache
-        then (let
-          home =
-            case getEnv "USERPROFILE" of
-              Just h -> h
-              Nothing -> M.withDefault "." (getEnv "HOME")
-          rest = S.drop cache 1
-        in Path.join home (S.drop rest (if S.startsWith "/" rest or S.startsWith "\\" rest
-          then 1
-          else 0)))
+        then (let home =
+                    case getEnv "USERPROFILE" of
+                      Just h -> h
+                      Nothing -> M.withDefault "." (getEnv "HOME")
+                  rest = S.drop cache 1
+              in Path.join home (S.drop rest (if S.startsWith "/" rest or S.startsWith "\\" rest
+                then 1
+                else 0)))
         else cache
 
 -- The directories `deps` are, for a unit at `from`: a path as it is, beside
@@ -724,23 +707,21 @@ dirsGo r from (d :: rest) dirs =
 resolve : Resolver -> String -> Dep -> Result String String ! {Process, Fs, Mut}
 resolve r from (Dep.Path p) = Ok (Path.normalize (Path.join from p))
 resolve r from (Dep.Git name url ref) =
-  let
-    source = sourceOf url ref
+  let source = sourceOf url ref
   in case r
     |> seenOf
     |> getRef
     |> V.find (\(s : ((String, String), String)) -> fst s == (name, source)) of
     Just s -> Ok (snd s)
     Nothing ->
-      let
-        refresh =
-          updatingOf r and (V.isEmpty (onlyOf r) or V.any (\(n : String) -> n == name) (onlyOf r))
-        had =
-          r
-            |> entriesOf
-            |> getRef
-            |> V.find (\(l : Locked) -> lockedName l == name and lockedSource l == source)
-        pinned = if refresh then Nothing else had
+      let refresh =
+            updatingOf r and (V.isEmpty (onlyOf r) or V.any (\(n : String) -> n == name) (onlyOf r))
+          had =
+            r
+              |> entriesOf
+              |> getRef
+              |> V.find (\(l : Locked) -> lockedName l == name and lockedSource l == source)
+          pinned = if refresh then Nothing else had
       in if lockedOf r and M.isNothing pinned
         then Err "`${name}` from ${described source} is not what the lock file pins, and the build is locked.\nUpdate deliberately to change the lock file."
         else case chosenRef r name url ref pinned of
@@ -749,11 +730,10 @@ resolve r from (Dep.Git name url ref) =
             case ensure (cacheOf r) url actual (M.withDefault "" (M.map lockedRev pinned)) (offlineOf r) of
               Err why -> Err why
               Ok (path, rev, tree) ->
-                let
-                  u = setRef (seenOf r) (V.pushBack (getRef (seenOf r)) ((name, source), path))
-                  w =
-                    setRef (entriesOf r) (V.pushBack (V.filter (\(l : Locked) ->
-                      not (lockedName l == name and lockedSource l == source)) (getRef (entriesOf r))) (Locked name source rev tree version))
+                let u = setRef (seenOf r) (V.pushBack (getRef (seenOf r)) ((name, source), path))
+                    w =
+                      setRef (entriesOf r) (V.pushBack (V.filter (\(l : Locked) ->
+                        not (lockedName l == name and lockedSource l == source)) (getRef (entriesOf r))) (Locked name source rev tree version))
                 in Ok path
 
 -- A release asked for: the one the lock recorded, or the newest that meets
@@ -799,11 +779,10 @@ releaseFor
   -> Req
   -> Result String (GitRef, String) ! {Process, Fs, Mut}
 releaseFor r name url q =
-  let
-    group = (url, breaking (least q))
-    earlier =
-      M.map snd (V.find (\(x : ((String, (Int, Int)), Version)) ->
-        fst x == group) (getRef (releasesHeld r)))
+  let group = (url, breaking (least q))
+      earlier =
+        M.map snd (V.find (\(x : ((String, (Int, Int)), Version)) ->
+          fst x == group) (getRef (releasesHeld r)))
   in case earlier of
     Just v ->
       if allows q v
@@ -823,8 +802,7 @@ newest r name url want =
     Ok have ->
       case bestOf want (V.map fst have) of
         Just v ->
-          let
-            u = held r url v
+          let u = held r url v
           in Ok (Tag (M.withDefault "v${showVersion v}" (M.map snd (V.find (\(x
              : (Version, String)) ->
             fst x == v) have))), showVersion v)
@@ -840,10 +818,9 @@ newestFirst have =
 
 insertNewest : Vector (Version, String) -> (Version, String) -> Vector (Version, String)
 insertNewest xs x =
-  let
-    at =
-      V.foldl (\(i : Int) (y : (Version, String)) ->
-        if compareVersions (fst y) (fst x) >= 0 then i + 1 else i) 0 xs
+  let at =
+        V.foldl (\(i : Int) (y : (Version, String)) ->
+          if compareVersions (fst y) (fst x) >= 0 then i + 1 else i) 0 xs
   in V.append (V.pushBack (V.take xs at) x) (V.drop xs at)
 
 -- The tag a release was written as, as the repository spells it.
@@ -861,8 +838,7 @@ tagOf r url v =
 @pub
 settle : Resolver -> String -> Result String () ! {Fs, Mut}
 settle r program =
-  let
-    seen = getRef (seenOf r)
+  let seen = getRef (seenOf r)
   in lockWritten r program (V.filter (\(l : Locked) ->
     V.any (\(s : ((String, String), String)) ->
       fst s == (lockedName l, lockedSource l)) seen) (getRef (entriesOf r)))
@@ -916,10 +892,9 @@ insertMoved
   -> (String, String, String)
   -> Vector (String, String, String)
 insertMoved xs x =
-  let
-    at =
-      V.foldl (\(i : Int) (y : (String, String, String)) ->
-        if S.lessOrEqual (fst3 y) (fst3 x) then i + 1 else i) 0 xs
+  let at =
+        V.foldl (\(i : Int) (y : (String, String, String)) ->
+          if S.lessOrEqual (fst3 y) (fst3 x) then i + 1 else i) 0 xs
   in V.append (V.pushBack (V.take xs at) x) (V.drop xs at)
 
 fst3 : (String, String, String) -> String

@@ -73,12 +73,11 @@ generateFile source =
   case readTokens source of
     Err e -> Err e
     Ok ts ->
-      let
-        pieces = piecesOf ts
-        first =
-          case V.get pieces 0 of
-            Just (Piece _ a _) -> a
-            Nothing -> S.byteLength source
+      let pieces = piecesOf ts
+          first =
+            case V.get pieces 0 of
+              Just (Piece _ a _) -> a
+              Nothing -> S.byteLength source
       in run source (S.take source first) pieces 0 V.empty V.empty
 
 piecesOf : Vector TokenTree -> Vector Piece
@@ -107,8 +106,7 @@ run source prelude pieces i langs out =
   case V.get pieces i of
     Nothing -> Ok (S.concatAll (V.toList (V.pushFront out (fileHeader prelude))))
     Just (Piece kind a b) ->
-      let
-        text = "${S.repeat " " a}${S.slice source a b}"
+      let text = "${S.repeat " " a}${S.slice source a b}"
       in if kind == "syntax"
         then case Gen.generateWith text of
           Err e -> Err e
@@ -249,13 +247,13 @@ langDecl text langs =
 -- field's type is read, so a field may name a sort written further down.
 applied : String -> Vector Delta -> Lang -> Result (Int, String) Lang
 applied text ds l =
-  let
-    names =
-      V.foldl (\(acc : Vector String) (d : Delta) ->
-        case d of
-          Plus srt _ _ -> if V.any (\(x : String) -> x == srt) acc then acc else V.pushBack acc srt
-          Minus _ _ -> acc
-          Star _ _ -> acc) (V.map sortName (langSorts l)) ds
+  let names =
+        V.foldl (\(acc : Vector String) (d : Delta) ->
+          case d of
+            Plus srt _ _ ->
+              if V.any (\(x : String) -> x == srt) acc then acc else V.pushBack acc srt
+            Minus _ _ -> acc
+            Star _ _ -> acc) (V.map sortName (langSorts l)) ds
   in V.foldl (\(acc : Result (Int, String) Lang) (d : Delta) -> changed text names acc d) (Ok l) ds
 
 -- The root of a language written from nothing: its first sort.
@@ -299,19 +297,17 @@ changed text names (Ok (Lang n root sorts g ps k w)) (Minus s p) =
       then Sort s (V.filter (\(q : Prod) -> prodName q != p) (sortProds x))
       else x) sorts) "" ps k w)
 changed text names (Ok (Lang n root sorts g ps k w)) (Plus s p fs) =
-  let
-    prod = Prod p (V.map (\(f : (String, Int, Int)) -> fieldOfDecl text names f) fs)
-    has = V.any (\(x : Sort) -> sortName x == s) sorts
-    sorts2 =
-      if has
-        then V.map (\(x : Sort) ->
-          if sortName x == s then Sort s (V.pushBack (sortProds x) prod) else x) sorts
-        else V.pushBack sorts (Sort s (V.singleton prod))
+  let prod = Prod p (V.map (\(f : (String, Int, Int)) -> fieldOfDecl text names f) fs)
+      has = V.any (\(x : Sort) -> sortName x == s) sorts
+      sorts2 =
+        if has
+          then V.map (\(x : Sort) ->
+            if sortName x == s then Sort s (V.pushBack (sortProds x) prod) else x) sorts
+          else V.pushBack sorts (Sort s (V.singleton prod))
   in Ok (Lang n root sorts2 "" ps k w)
 
 changed text names (Ok (Lang n root sorts g ps k w)) (Star s fs) =
-  let
-    more = V.map (\(f : (String, Int, Int)) -> fieldOfDecl text names f) fs
+  let more = V.map (\(f : (String, Int, Int)) -> fieldOfDecl text names f) fs
   in Ok (Lang n root (V.map (\(x : Sort) ->
     if sortName x == s
       then Sort
@@ -334,8 +330,7 @@ tyOf names t
 
 unparen : String -> String
 unparen t =
-  let
-    s = S.trim t
+  let s = S.trim t
   in if S.startsWith "(" s and S.endsWith ")" s
     then S.trim (S.slice s 1 (S.byteLength s - 1))
     else s
@@ -356,8 +351,7 @@ pubOf l
 -- A production's tag: its place among them all, sort by sort.
 tagOf : Lang -> Sort -> Prod -> Int
 tagOf l s p =
-  let
-    before = V.takeWhile (\(x : Sort) -> sortName x != sortName s) (langSorts l)
+  let before = V.takeWhile (\(x : Sort) -> sortName x != sortName s) (langSorts l)
   in V.foldl (\(acc : Int) (x : Sort) ->
     acc + V.len (sortProds x)) 0 before + indexOf (prodName p) (V.map prodName (sortProds s))
 
@@ -465,19 +459,18 @@ langCode l =
 
 tablesCode : Lang -> String
 tablesCode l =
-  let
-    n = langName l
-    lower = lowerOf l
-    pub = pubOf l
-    cols = columns l
-    ks = V.range 0 (V.len cols)
-    colTys = cols |> V.map (\(c : String) -> " (Array ${paren c})") |> V.toList |> S.concatAll
-    colBufs = cols |> V.map (\(c : String) -> " (Buf ${paren c})") |> V.toList |> S.concatAll
-    bound = ks |> V.map (\(i : Int) -> " lingua_c${i}") |> V.toList |> S.concatAll
-    unbound = ks |> V.map (\(i : Int) -> " _") |> V.toList |> S.concatAll
-    bufs = ks |> V.map (\(i : Int) -> " LinguaBuf.buffer") |> V.toList |> S.concatAll
-    frozen =
-      ks |> V.map (\(i : Int) -> " (LinguaBuf.freeze lingua_c${i})") |> V.toList |> S.concatAll
+  let n = langName l
+      lower = lowerOf l
+      pub = pubOf l
+      cols = columns l
+      ks = V.range 0 (V.len cols)
+      colTys = cols |> V.map (\(c : String) -> " (Array ${paren c})") |> V.toList |> S.concatAll
+      colBufs = cols |> V.map (\(c : String) -> " (Buf ${paren c})") |> V.toList |> S.concatAll
+      bound = ks |> V.map (\(i : Int) -> " lingua_c${i}") |> V.toList |> S.concatAll
+      unbound = ks |> V.map (\(i : Int) -> " _") |> V.toList |> S.concatAll
+      bufs = ks |> V.map (\(i : Int) -> " LinguaBuf.buffer") |> V.toList |> S.concatAll
+      frozen =
+        ks |> V.map (\(i : Int) -> " (LinguaBuf.freeze lingua_c${i})") |> V.toList |> S.concatAll
   in V.fromList #[
     V.singleton "-- --- the language `${n}` ${S.repeat "-" (60 - S.byteLength n)}\n\n-- `${n}`'s tables, as a program's are kept: its rows (`Lingua.Lang`), and the\n-- columns the fields that are neither nodes, numbers nor truths are kept in.\n${pub}data ${n}Arena = ${n}Arena LangTables${colTys}\n\n-- The same, being written.\n${pub}data ${n}Builder = ${n}Builder LangWriting${colBufs}\n\n-- A `${n}` program: its tables, and its root.\n${pub}data ${n}Program = ${n}Program ${n}Arena Int\n\n${pub}${lower}Arena : ${n}Program -> ${n}Arena\n${lower}Arena (${n}Program a _) = a\n\n${pub}${lower}Root : ${n}Program -> Int\n${lower}Root (${n}Program _ r) = r\n\nlingua_${n}_t : ${n}Arena -> LangTables\nlingua_${n}_t (${n}Arena t${unbound}) = t\n\n",
     V.map (\(k : Int) ->
@@ -496,22 +489,21 @@ tablesCode l =
 -- query compares an answer with to see whether it changed.
 sameCode : Lang -> String
 sameCode l =
-  let
-    n = langName l
-    lower = lowerOf l
-    ks = V.range 0 (V.len (columns l))
-    cols =
-      ks
-        |> V.map (\(k : Int) ->
-          " and LinguaV.fromArray (lingua_${n}_c${k} lingua_l) == LinguaV.fromArray (lingua_${n}_c${k} lingua_r)")
-        |> V.toList
-        |> S.concatAll
-    shown =
-      ks
-        |> V.map (\(k : Int) ->
-          " ++ \" \" ++ debug (LinguaV.fromArray (lingua_${n}_c${k} lingua_a))")
-        |> V.toList
-        |> S.concatAll
+  let n = langName l
+      lower = lowerOf l
+      ks = V.range 0 (V.len (columns l))
+      cols =
+        ks
+          |> V.map (\(k : Int) ->
+            " and LinguaV.fromArray (lingua_${n}_c${k} lingua_l) == LinguaV.fromArray (lingua_${n}_c${k} lingua_r)")
+          |> V.toList
+          |> S.concatAll
+      shown =
+        ks
+          |> V.map (\(k : Int) ->
+            " ++ \" \" ++ debug (LinguaV.fromArray (lingua_${n}_c${k} lingua_a))")
+          |> V.toList
+          |> S.concatAll
   in "instance PartialEq ${n}Arena where\n  (==) lingua_l lingua_r = lingua_${n}_t lingua_l == lingua_${n}_t lingua_r${cols}\n\ninstance Debug ${n}Arena where\n  debug lingua_a = \"${n}Arena \" ++ debug (lingua_${n}_t lingua_a)${shown}\n\ninstance PartialEq ${n}Program where\n  (==) lingua_l lingua_r = ${lower}Arena lingua_l == ${lower}Arena lingua_r and ${lower}Root lingua_l == ${lower}Root lingua_r\n\ninstance Debug ${n}Program where\n  debug lingua_p = \"${n}Program (\" ++ debug (${lower}Arena lingua_p) ++ \") \" ++ debug (${lower}Root lingua_p)\n\n"
 
 -- The types of the elements of lists and options that are not their own
@@ -535,18 +527,16 @@ innerTys _ = V.empty
 
 readHelper : Lang -> Ty -> String
 readHelper l t =
-  let
-    n = langName l
+  let n = langName l
   in "lingua_${n}_read${tyKey t} : ${n}Arena -> Int -> ${valueTy l t}\nlingua_${n}_read${tyKey t} a lingua_x = ${decode l t "lingua_x"}\n\n"
 
 sortCode : Lang -> Sort -> String
 sortCode l s =
-  let
-    n = langName l
-    t = "${n}${sortName s}"
-    prods = sortProds s
-    pub = pubOf l
-    last = V.getOr (Prod "" V.empty) prods (V.len prods - 1)
+  let n = langName l
+      t = "${n}${sortName s}"
+      prods = sortProds s
+      pub = pubOf l
+      last = V.getOr (Prod "" V.empty) prods (V.len prods - 1)
   in if V.isEmpty prods
     then "-- A `${sortName s}` of a `${n}` program: the row of its node.\n${pub}${t} : Type\n${t} = Int\n\n"
     else V.fromList #[
@@ -570,48 +560,46 @@ sortCode l s =
 -- named, as a pass never names it.
 patternMacroCode : Lang -> Sort -> Prod -> String
 patternMacroCode l s p =
-  let
-    t = "${langName l}${sortName s}"
-    dollar = "$"
-    fs = V.map (\(f : Field) -> dollar ++ "lingua_" ++ fieldName f) (prodFields p)
-    pieces = Gen.joinV ", " (V.map (\(x : String) -> x ++ ":pat") fs)
-    put = fs |> V.map (\(x : String) -> " (" ++ x ++ ")") |> V.toList |> S.concatAll
+  let t = "${langName l}${sortName s}"
+      dollar = "$"
+      fs = V.map (\(f : Field) -> dollar ++ "lingua_" ++ fieldName f) (prodFields p)
+      pieces = Gen.joinV ", " (V.map (\(x : String) -> x ++ ":pat") fs)
+      put = fs |> V.map (\(x : String) -> " (" ++ x ++ ")") |> V.toList |> S.concatAll
   in "-- A `${t}` that is a `${prodName p}`, its fields matched: `${lowerOf l}${prodId s p}!{${S.join ", " (V.toList (V.map fieldName (prodFields p)))}}`.\nmacro ${lowerOf l}${prodId s p} where\n  (${pieces}) => ${t}View.${prodName p}${put}\n\n"
 
 -- A production's constructor -- a node written, in `meta`, or in the bytes
 -- from `lingua_s` to `lingua_t` -- and its fields' readers.
 prodCode : Lang -> Sort -> Prod -> String
 prodCode l s p =
-  let
-    n = langName l
-    pub = pubOf l
-    fs = prodFields p
-    idx = V.range 0 (V.len fs)
-    id = prodId s p
-    tys = fs |> V.map (\(f : Field) -> "${valueTy l (fieldTy f)} -> ") |> V.toList |> S.concatAll
-    args = idx |> V.map (\(i : Int) -> " lingua_f${i}") |> V.toList |> S.concatAll
-    sortTy = "${n}${sortName s}"
-    cols = columns l
-    colIdx = V.range 0 (V.len cols)
-    pushed =
-      V.foldl (\(acc : (String, Vector String)) (i : Int) ->
-        pushField l (fieldTy (V.getOr (Field "" (Ty.Prim "Int") "" False) fs i)) i acc) ("", V.map (\(k
-         : Int) ->
-        "lingua_c${k}") colIdx) idx
-    pushes = fst pushed
-    afterCols = pushed |> snd |> V.map (\(c : String) -> " ${c}") |> V.toList |> S.concatAll
-    newCols = colIdx |> V.map (\(k : Int) -> " lingua_c${k}") |> V.toList |> S.concatAll
-    slots = idx |> V.map (\(i : Int) -> " lingua_v${i}") |> V.toList |> S.concatAll
-    lists =
-      idx
-        |> V.map (\(i : Int) ->
-          listField l (fieldTy (V.getOr (Field "" (Ty.Prim "Int") "" False) fs i)) i)
-        |> V.toList
-        |> S.concatAll
-    written =
-      if V.len fs <= 4
-        then "LinguaL.node${V.len fs} ${tagOf l s p} lingua_s lingua_t${slots}"
-        else "(let lingua_first = LinguaL.mark () in ${S.concatAll (V.toList (V.map (\(i : Int) -> "let _ = LinguaL.field lingua_v${i} in ") idx))}LinguaL.node ${tagOf l s p} lingua_s lingua_t lingua_first)"
+  let n = langName l
+      pub = pubOf l
+      fs = prodFields p
+      idx = V.range 0 (V.len fs)
+      id = prodId s p
+      tys = fs |> V.map (\(f : Field) -> "${valueTy l (fieldTy f)} -> ") |> V.toList |> S.concatAll
+      args = idx |> V.map (\(i : Int) -> " lingua_f${i}") |> V.toList |> S.concatAll
+      sortTy = "${n}${sortName s}"
+      cols = columns l
+      colIdx = V.range 0 (V.len cols)
+      pushed =
+        V.foldl (\(acc : (String, Vector String)) (i : Int) ->
+          pushField l (fieldTy (V.getOr (Field "" (Ty.Prim "Int") "" False) fs i)) i acc) ("", V.map (\(k
+           : Int) ->
+          "lingua_c${k}") colIdx) idx
+      pushes = fst pushed
+      afterCols = pushed |> snd |> V.map (\(c : String) -> " ${c}") |> V.toList |> S.concatAll
+      newCols = colIdx |> V.map (\(k : Int) -> " lingua_c${k}") |> V.toList |> S.concatAll
+      slots = idx |> V.map (\(i : Int) -> " lingua_v${i}") |> V.toList |> S.concatAll
+      lists =
+        idx
+          |> V.map (\(i : Int) ->
+            listField l (fieldTy (V.getOr (Field "" (Ty.Prim "Int") "" False) fs i)) i)
+          |> V.toList
+          |> S.concatAll
+      written =
+        if V.len fs <= 4
+          then "LinguaL.node${V.len fs} ${tagOf l s p} lingua_s lingua_t${slots}"
+          else "(let lingua_first = LinguaL.mark () in ${S.concatAll (V.toList (V.map (\(i : Int) -> "let _ = LinguaL.field lingua_v${i} in ") idx))}LinguaL.node ${tagOf l s p} lingua_s lingua_t lingua_first)"
   in V.fromList #[
     V.singleton "-- A `${prodName p}` node, written: its row.\n${pub}new${n}${id} : Meta -> ${tys}${sortTy} ! ${n}Writing\nnew${n}${id} m${args} = new${n}${id}Span (LinguaL.metaStart m) (LinguaL.metaEnd m)${args}\n\n${pub}new${n}${id}Span : Int -> Int -> ${tys}${sortTy} ! ${n}Writing\nnew${n}${id}Span lingua_s lingua_t${args} =\n  case lingua_${n}_get () of\n    ${n}Builder lingua_w${newCols} -> let\n${pushes}      lingua_done = LinguaL.writingWith lingua_w (\\(u : ()) -> lingua_${n}_write${id} lingua_s lingua_t${S.concatAll (V.toList (V.map (\(i : Int) -> " lingua_v${i}") idx))})\n      _ = lingua_${n}_put (${n}Builder (snd lingua_done)${afterCols})\n    in fst lingua_done\n\n",
     V.singleton "lingua_${n}_write${id} : Int -> Int -> ${S.concatAll (V.toList (V.map (\(f : Field) -> "${slotTy l (fieldTy f)} -> ") fs))}Int ! State LangWriting\nlingua_${n}_write${id} lingua_s lingua_t${slotsIn idx} =\n  ${lists}${written}\n\n",
@@ -656,20 +644,18 @@ pushField l t i (code, cur) =
       | n == "Int" -> (code ++ "      lingua_v${i} = lingua_f${i}\n", cur)
       | n == "Bool" -> (code ++ "      lingua_v${i} = if lingua_f${i} then 1 else 0\n", cur)
       | otherwise ->
-        let
-          k = columnOf l n
-          was = V.getOr "" cur k
-          now = "lingua_c${k}_${i}"
+        let k = columnOf l n
+            was = V.getOr "" cur k
+            now = "lingua_c${k}_${i}"
         in (code ++ "      lingua_v${i} = LinguaBuf.len ${was}\n      ${now} = LinguaBuf.push ${was} lingua_f${i}\n", V.set cur k now)
     Ty.Sort _ -> (code ++ "      lingua_v${i} = lingua_f${i}\n", cur)
     _ ->
       case columnTy t of
         Nothing -> (code ++ "      lingua_v${i} = ${plainSlots l t "lingua_f${i}" 0}\n", cur)
         Just c ->
-          let
-            k = columnOf l c
-            was = V.getOr "" cur k
-            now = "lingua_c${k}_${i}"
+          let k = columnOf l c
+              was = V.getOr "" cur k
+              now = "lingua_c${k}_${i}"
           in (code ++ "      lingua_p${i} = lingua_${langName l}_put${tyKey t} ${was} lingua_f${i}\n      lingua_v${i} = fst lingua_p${i}\n      ${now} = snd lingua_p${i}\n", V.set cur k now)
 
 -- What a value with nothing in a column is handed over as: a node or a
@@ -731,11 +717,10 @@ elementNeeds x =
 -- the slot of each element and the column after.
 putHelper : Lang -> Ty -> String
 putHelper l t =
-  let
-    n = langName l
-    c = t |> columnTy |> M.withDefault "Int" |> paren
-    name = "lingua_${n}_put${tyKey t}"
-    head = "${name} : Buf ${c} -> ${valueTy l t} -> (${slotTy l t}, Buf ${c})\n"
+  let n = langName l
+      c = t |> columnTy |> M.withDefault "Int" |> paren
+      name = "lingua_${n}_put${tyKey t}"
+      head = "${name} : Buf ${c} -> ${valueTy l t} -> (${slotTy l t}, Buf ${c})\n"
   in case t of
     Ty.Many x ->
       "${head}${name} lingua_b lingua_xs = LinguaV.foldl lingua_${n}_step${tyKey t} (LinguaV.empty, lingua_b) lingua_xs\n\nlingua_${n}_step${tyKey t} : (Vector ${slotTy l x}, Buf ${c}) -> ${valueTy l x} -> (Vector ${slotTy l x}, Buf ${c})\nlingua_${n}_step${tyKey t} (lingua_rs, lingua_b) lingua_x =\n  case lingua_${n}_put${tyKey x} lingua_b lingua_x of\n    (lingua_r, lingua_b2) -> (LinguaV.pushBack lingua_rs lingua_r, lingua_b2)\n\n"
@@ -766,10 +751,9 @@ listSlots l x v d =
 -- Field `i` of production `p`, read off a node.
 accessor : Lang -> Sort -> Prod -> Int -> String
 accessor l s p i =
-  let
-    n = langName l
-    f = V.getOr (Field "" (Ty.Prim "Int") "" False) (prodFields p) i
-    name = "${lowerOf l}${prodId s p}${Gen.upperFirst (fieldName f)}"
+  let n = langName l
+      f = V.getOr (Field "" (Ty.Prim "Int") "" False) (prodFields p) i
+      name = "${lowerOf l}${prodId s p}${Gen.upperFirst (fieldName f)}"
   in "${pubOf l}${name} : ${n}Arena -> ${n}${sortName s} -> ${valueTy l (fieldTy f)}\n${name} a e = ${fieldRead l (fieldTy f) "${i}"}\n\n"
 
 -- The conversion from the typed AST of the grammar the language was read off:
@@ -777,10 +761,9 @@ accessor l s p i =
 -- row, or -1 for a tree with something missing in it.
 fromCode : Lang -> String
 fromCode l =
-  let
-    n = langName l
-    lower = lowerOf l
-    g = langGrammar l
+  let n = langName l
+      lower = lowerOf l
+      g = langGrammar l
   in V.fromList #[
     V.concatMap (\(s : Sort) -> fromSort l s) (langSorts l),
     V.singleton "-- The `${n}` program a tree `parse${g}` made, if nothing is missing from it.\n${pubOf l}${lower}From${g} : Green ${g} -> Maybe ${n}Program\n${lower}From${g} lingua_g =\n  let\n    lingua_p = written${n} (\\(u : ()) -> lingua_${n}_fromRoot lingua_g)\n  in if ${lower}Root lingua_p < 0 then Nothing else Just lingua_p\n\nlingua_${n}_fromRoot : Green ${g} -> Int ! ${n}Writing\nlingua_${n}_fromRoot lingua_g =\n  case ast${g} lingua_g of\n    Just lingua_f -> ${lower}Of${langRoot l} lingua_f\n    Nothing -> 0 - 1\n\n"
@@ -797,11 +780,10 @@ isSingle s =
 
 fromSort : Lang -> Sort -> Vector String
 fromSort l s =
-  let
-    n = langName l
-    g = langGrammar l
-    lower = lowerOf l
-    head = "@terminating\n${lower}Of${sortName s} : ${g}${sortName s} -> Int ! ${n}Writing\n"
+  let n = langName l
+      g = langGrammar l
+      lower = lowerOf l
+      head = "@terminating\n${lower}Of${sortName s} : ${g}${sortName s} -> Int ! ${n}Writing\n"
   in if isSingle s
     then V.pushFront (buildSteps l s (V.getOr (Prod "" V.empty) (sortProds s) 0)) "${head}${lower}Of${sortName s} y = ${stepName l s (V.getOr (Prod "" V.empty) (sortProds s) 0) 0} y\n\n"
     else V.pushFront (V.concatMap (\(p : Prod) ->
@@ -819,18 +801,17 @@ buildSteps l s p =
 
 buildStep : Lang -> Sort -> Prod -> Int -> String
 buildStep l s p i =
-  let
-    n = langName l
-    g = langGrammar l
-    fs = prodFields p
-    before = V.take fs i
-    tys =
-      before |> V.map (\(f : Field) -> "${valueTy l (fieldTy f)} -> ") |> V.toList |> S.concatAll
-    vs = V.range 0 i |> V.map (\(j : Int) -> " v${j}") |> V.toList |> S.concatAll
-    yTy = if isSingle s then "${g}${sortName s}" else "${g}${prodName p}"
-    head =
-      "@terminating\n${stepName l s p i} : ${yTy} -> ${tys}Int ! ${n}Writing\n${stepName l s p i} y${vs} =\n"
-    next = \(v : String) -> "${stepName l s p (i + 1)} y${vs} ${v}"
+  let n = langName l
+      g = langGrammar l
+      fs = prodFields p
+      before = V.take fs i
+      tys =
+        before |> V.map (\(f : Field) -> "${valueTy l (fieldTy f)} -> ") |> V.toList |> S.concatAll
+      vs = V.range 0 i |> V.map (\(j : Int) -> " v${j}") |> V.toList |> S.concatAll
+      yTy = if isSingle s then "${g}${sortName s}" else "${g}${prodName p}"
+      head =
+        "@terminating\n${stepName l s p i} : ${yTy} -> ${tys}Int ! ${n}Writing\n${stepName l s p i} y${vs} =\n"
+      next = \(v : String) -> "${stepName l s p (i + 1)} y${vs} ${v}"
   in case V.get fs i of
     Nothing ->
       "${head}  let\n    lingua_sy = syntax${yTy} y\n  in new${n}${prodId s p}Span (LinguaR.offset lingua_sy) (LinguaR.endOffset lingua_sy)${vs}\n\n"
@@ -1013,19 +994,18 @@ passDecl text langs =
 
 headed : String -> Vector Lang -> Head -> Vector Case -> Result (Int, String) String
 headed text langs h cases =
-  let
-    pub = h.hPub
-    name = h.hName
-    fromN = fst h.hFrom
-    fromAt = snd h.hFrom
-    toR = h.hTo
-    ctx = h.hCtx
-    starts = h.hStarts
-    fo = h.hFold
-    fx = h.hFx
-    toN = S.trim (S.slice text (fst toR) (snd toR))
-    pubS = if pub then "@pub\n" else ""
-    fxs = effectsText text fx
+  let pub = h.hPub
+      name = h.hName
+      fromN = fst h.hFrom
+      fromAt = snd h.hFrom
+      toR = h.hTo
+      ctx = h.hCtx
+      starts = h.hStarts
+      fo = h.hFold
+      fx = h.hFx
+      toN = S.trim (S.slice text (fst toR) (snd toR))
+      pubS = if pub then "@pub\n" else ""
+      fxs = effectsText text fx
   in case findLang langs fromN of
     Nothing -> Err (fromAt, "no language is called `${fromN}`")
     Just from ->
@@ -1035,8 +1015,7 @@ headed text langs h cases =
           case ctx of
             Just (c, (0, 0)) -> Err (fromAt, "say the context's type: `with ${c} : Int`")
             _ ->
-              let
-                tp = TreePass text pubS name (ctxOf text ctx) starts fxs from cases
+              let tp = TreePass text pubS name (ctxOf text ctx) starts fxs from cases
               in case fo of
                 Just (e, c) ->
                   if isTreeLang from
@@ -1093,13 +1072,12 @@ tablePass
   -> Vector Case
   -> Result (Int, String) String
 tablePass text pub pass fx ctx from to cases =
-  let
-    c = ctxArg ctx
-    f = langName from
-    t = langName to
-    problems =
-      V.concatMap (\(s : Sort) ->
-        V.concatMap (\(p : Prod) -> copyProblem from to cases s p) (sortProds s)) (langSorts from)
+  let c = ctxArg ctx
+      f = langName from
+      t = langName to
+      problems =
+        V.concatMap (\(s : Sort) ->
+          V.concatMap (\(p : Prod) -> copyProblem from to cases s p) (sortProds s)) (langSorts from)
   in case V.get problems 0 of
     Just e -> Err e
     Nothing ->
@@ -1135,10 +1113,9 @@ sortPass
   -> Sort
   -> String
 sortPass text pub pass fx ctx from to cases s =
-  let
-    f = langName from
-    t = langName to
-    sn = sortName s
+  let f = langName from
+      t = langName to
+      sn = sortName s
   in V.fromList #[
     V.singleton "${pub}@terminating\n${pass}${sn} : ${f}Arena -> ${ctxTyArrow ctx}${f}${sn} -> ${t}${sn} ! {${fx}${t}Writing}\n${pass}${sn} src ${ctxArg ctx}e =\n  case kind${f}${sn} src e of\n",
     V.map (\(p : Prod) ->
@@ -1154,14 +1131,13 @@ sortPass text pub pass fx ctx from to cases s =
 -- does not stop on small functions that call each other back from two places.
 arm : String -> String -> Maybe CtxDecl -> Lang -> Lang -> Vector Case -> Sort -> Prod -> String
 arm text pass ctx from to cases s p =
-  let
-    c = ctxArg ctx
-    f = langName from
-    t = langName to
-    id = prodId s p
-    head =
-      "(let\n        lingua_s = ${lowerOf from}Start src e\n        lingua_t = ${lowerOf from}End src e\n"
-    read = \(fd : Field) -> "${lowerOf from}${id}${Gen.upperFirst (fieldName fd)} src e"
+  let c = ctxArg ctx
+      f = langName from
+      t = langName to
+      id = prodId s p
+      head =
+        "(let\n        lingua_s = ${lowerOf from}Start src e\n        lingua_t = ${lowerOf from}End src e\n"
+      read = \(fd : Field) -> "${lowerOf from}${id}${Gen.upperFirst (fieldName fd)} src e"
   in case V.find (isFor s p) cases of
     Just (Case _ _ binds a b) ->
       "${head}${S.concatAll (V.toList (V.map (\(bd : (String, Int)) -> bindField pass ctx p bd read) binds))}${if S.contains "here" (S.slice text a b) then "        here = LinguaL.spanMeta lingua_s lingua_t\n" else ""}      in ${rewrite text to (sortName s) a b})"
@@ -1218,10 +1194,9 @@ rewrite text to sort a b =
 @terminating
 rewritten : String -> Lang -> String -> Vector TokenTree -> Int -> Int -> String
 rewritten text to sort ts a b =
-  let
-    done =
-      V.foldl (\(acc : (Int, String, Int)) (i : Int) ->
-        rewriteAt text to sort ts acc i) (a, "", 0 - 1) (V.range 0 (V.len ts))
+  let done =
+        V.foldl (\(acc : (Int, String, Int)) (i : Int) ->
+          rewriteAt text to sort ts acc i) (a, "", 0 - 1) (V.range 0 (V.len ts))
   in case done of (at, out, _) -> out ++ S.slice text at b
 
 -- At token `i`: a production followed by braces is written as its node; the
@@ -1272,19 +1247,17 @@ prodFor to sort w =
 
 anySort : Lang -> String -> Maybe (Sort, Prod)
 anySort to w =
-  let
-    found =
-      V.concatMap (\(s : Sort) ->
-        V.concatMap (\(q : Prod) ->
-          if prodName q == w then V.singleton (s, q) else V.empty) (sortProds s)) (langSorts to)
+  let found =
+        V.concatMap (\(s : Sort) ->
+          V.concatMap (\(q : Prod) ->
+            if prodName q == w then V.singleton (s, q) else V.empty) (sortProds s)) (langSorts to)
   in if V.len found == 1 then V.get found 0 else Nothing
 
 -- `Prim { op, args = … }`: the node, each field as given or by its name.
 @terminating
 construct : String -> Lang -> Sort -> Prod -> Vector TokenTree -> String
 construct text to s p inner =
-  let
-    given = fieldsGiven text to (sortName s) inner
+  let given = fieldsGiven text to (sortName s) inner
   in if isTreeLang to
     then "(LinguaW.node lingua_src ${langName to}.Node${prodName p} (LinguaV.concat (LinguaV.fromList #[${Gen.joinV ", " (V.map (\(f : Field) -> "${shapeOf (fieldTy f)}(${valueGiven given (fieldName f)})") (prodFields p))}])))"
     else "(new${langName to}${prodId s p}Span lingua_s lingua_t${S.concatAll (V.toList (V.map (\(f : Field) -> " (${valueGiven given (fieldName f)})") (prodFields p)))})"
@@ -1323,12 +1296,11 @@ fieldGiven text to sort part =
 
 splitCommas : Vector TokenTree -> Vector (Vector TokenTree)
 splitCommas ts =
-  let
-    parts =
-      V.foldl (\(acc : Vector (Vector TokenTree)) (t : TokenTree) ->
-        if isPunct "," t
-          then V.pushBack acc V.empty
-          else V.pushBack (V.popBack acc) (V.pushBack (V.getOr V.empty acc (V.len acc - 1)) t)) (V.singleton V.empty) ts
+  let parts =
+        V.foldl (\(acc : Vector (Vector TokenTree)) (t : TokenTree) ->
+          if isPunct "," t
+            then V.pushBack acc V.empty
+            else V.pushBack (V.popBack acc) (V.pushBack (V.getOr V.empty acc (V.len acc - 1)) t)) (V.singleton V.empty) ts
   in V.filter (\(p : Vector TokenTree) -> not (V.isEmpty p)) parts
 
 -- --- as macros -----------------------------------------------------------------
@@ -1386,8 +1358,7 @@ ctxTyArrow Nothing = ""
 -- The sorts a pass comes to from `starts` (or the language's root).
 reachableSorts : Lang -> Vector String -> Vector Sort
 reachableSorts l starts =
-  let
-    seen = reach l V.empty (if V.isEmpty starts then V.singleton (langRoot l) else starts)
+  let seen = reach l V.empty (if V.isEmpty starts then V.singleton (langRoot l) else starts)
   in V.filter (\(s : Sort) -> V.any (\(n : String) -> n == sortName s) seen) (langSorts l)
 
 @terminating
@@ -1468,15 +1439,13 @@ tokOf pass
 -- it), or `later` (a function from a context to the child translated in it).
 treeBind : TreePass -> Prod -> (String, Int) -> String
 treeBind (TreePass _ _ pass ctx _ _ from _) p (n, how) =
-  let
-    g = langGrammar from
-    idx = V.findIndex (\(f : Field) -> fieldName f == n) (prodFields p)
+  let g = langGrammar from
+      idx = V.findIndex (\(f : Field) -> fieldName f == n) (prodFields p)
   in case idx of
     Nothing -> "        ${n} = ()\n"
     Just i ->
-      let
-        f = V.getOr (Field "" (Ty.Prim "") "" False) (prodFields p) i
-        v = "lingua_f${i}"
+      let f = V.getOr (Field "" (Ty.Prim "") "" False) (prodFields p) i
+          v = "lingua_f${i}"
       in if how == 1
         then "        ${n} = ${asSyntax g (fieldTy f) v}\n"
         else if how == 2
@@ -1492,36 +1461,34 @@ treeBind (TreePass _ _ pass ctx _ _ from _) p (n, how) =
 -- through one `case`, which answers `fallback` without them.
 withFields : Prod -> String -> String -> String -> String
 withFields p binds result fallback =
-  let
-    fs = prodFields p
-    idx = V.range 0 (V.len fs)
-    req = V.filter (\(i : Int) -> isRequired (V.getOr (Field "" (Ty.Prim "") "" False) fs i)) idx
-    rest =
-      V.filter (\(i : Int) -> not (isRequired (V.getOr (Field "" (Ty.Prim "") "" False) fs i))) idx
-    reads = \(i : Int) -> fieldOfY (V.getOr (Field "" (Ty.Prim "") "" False) fs i)
-    bound =
-      "${S.concatAll (V.toList (V.map (\(i : Int) -> "        lingua_f${i} = ${reads i}\n") rest))}${binds}"
+  let fs = prodFields p
+      idx = V.range 0 (V.len fs)
+      req = V.filter (\(i : Int) -> isRequired (V.getOr (Field "" (Ty.Prim "") "" False) fs i)) idx
+      rest =
+        V.filter (\(i : Int) ->
+          not (isRequired (V.getOr (Field "" (Ty.Prim "") "" False) fs i))) idx
+      reads = \(i : Int) -> fieldOfY (V.getOr (Field "" (Ty.Prim "") "" False) fs i)
+      bound =
+        "${S.concatAll (V.toList (V.map (\(i : Int) -> "        lingua_f${i} = ${reads i}\n") rest))}${binds}"
   in if V.isEmpty req
     then (if bound == "" then result else "let\n${bound}    in ${result}")
-    else let
-      body = if bound == "" then result else "let\n${bound}      in ${result}"
-    in if V.len req == 1
-      then "case ${reads (V.getOr 0 req 0)} of\n      Just lingua_f${V.getOr 0 req 0} -> ${body}\n      _ -> ${fallback}"
-      else "case (${Gen.joinV ", " (V.map reads req)}) of\n      (${Gen.joinV ", " (V.map (\(i : Int) -> "Just lingua_f${i}") req)}) -> ${body}\n      _ -> ${fallback}"
+    else let body = if bound == "" then result else "let\n${bound}      in ${result}"
+         in if V.len req == 1
+           then "case ${reads (V.getOr 0 req 0)} of\n      Just lingua_f${V.getOr 0 req 0} -> ${body}\n      _ -> ${fallback}"
+           else "case (${Gen.joinV ", " (V.map reads req)}) of\n      (${Gen.joinV ", " (V.map (\(i : Int) -> "Just lingua_f${i}") req)}) -> ${body}\n      _ -> ${fallback}"
 
 -- A sort's function from a tree, its arms written by `armOf`.
 treeSortFn : TreePass -> String -> String -> String -> (Sort -> Prod -> String) -> Sort -> String
 treeSortFn (TreePass _ pub pass ctx _ _ from _) answer row fallback armOf s =
-  let
-    g = langGrammar from
-    sn = sortName s
-    head =
-      "${pub}@terminating\n${pass}${sn} : ${ctxTyArrow ctx}LinguaR.Syntax ${g} -> ${answer}${row}\n${pass}${sn} ${ctxArg ctx}lingua_x =\n  case as${g}${sn} lingua_x of\n"
-    arms =
-      if isSingle s
-        then "    Just y -> ${armOf s (V.getOr (Prod "" V.empty) (sortProds s) 0)}\n"
-        else S.concatAll (V.toList (V.map (\(p : Prod) ->
-          "    Just (${g}${sn}.${prodName p} y) -> ${armOf s p}\n") (sortProds s)))
+  let g = langGrammar from
+      sn = sortName s
+      head =
+        "${pub}@terminating\n${pass}${sn} : ${ctxTyArrow ctx}LinguaR.Syntax ${g} -> ${answer}${row}\n${pass}${sn} ${ctxArg ctx}lingua_x =\n  case as${g}${sn} lingua_x of\n"
+      arms =
+        if isSingle s
+          then "    Just y -> ${armOf s (V.getOr (Prod "" V.empty) (sortProds s) 0)}\n"
+          else S.concatAll (V.toList (V.map (\(p : Prod) ->
+            "    Just (${g}${sn}.${prodName p} y) -> ${armOf s p}\n") (sortProds s)))
   in "${head}${arms}    Nothing -> ${fallback}\n\n"
 
 -- The bindings a case's body may name: where its node is (`here`) and the
@@ -1541,18 +1508,17 @@ treeToTables : TreePass -> Lang -> Result (Int, String) String
 treeToTables tp to =
   case tp of
     TreePass text pub pass ctx starts fx from cases ->
-      let
-        t = langName to
-        g = langGrammar from
-        sorts = reachableSorts from starts
-        problems =
-          V.concatMap (\(s : Sort) ->
-            V.concatMap (\(p : Prod) -> copyProblem from to cases s p) (sortProds s)) sorts
-        row = " ! {${fx}${t}Writing}"
-        entry =
-          if V.isEmpty starts
-            then "${pub}${pass} : ${ctxTyArrow ctx}LinguaR.Syntax ${g} -> ${t}Program${if fx == "" then "" else " ! {${S.take fx (S.byteLength fx - 2)}}"}\n${pass} ${ctxArg ctx}lingua_root = written${t} (\\(u : ()) -> ${pass}${langRoot from} ${ctxArg ctx}lingua_root)\n\n"
-            else ""
+      let t = langName to
+          g = langGrammar from
+          sorts = reachableSorts from starts
+          problems =
+            V.concatMap (\(s : Sort) ->
+              V.concatMap (\(p : Prod) -> copyProblem from to cases s p) (sortProds s)) sorts
+          row = " ! {${fx}${t}Writing}"
+          entry =
+            if V.isEmpty starts
+              then "${pub}${pass} : ${ctxTyArrow ctx}LinguaR.Syntax ${g} -> ${t}Program${if fx == "" then "" else " ! {${S.take fx (S.byteLength fx - 2)}}"}\n${pass} ${ctxArg ctx}lingua_root = written${t} (\\(u : ()) -> ${pass}${langRoot from} ${ctxArg ctx}lingua_root)\n\n"
+              else ""
       in case V.get problems 0 of
         Just e -> Err e
         Nothing ->
@@ -1585,8 +1551,7 @@ otherwiseOf cases s = V.find (\(c : Case) -> caseName c == "?${sortName s}") cas
 -- The type a body `(e : T)` says it is.
 ascribed : String -> String -> String
 ascribed body orElse =
-  let
-    b = unparen (S.trim body)
+  let b = unparen (S.trim body)
   in case S.indexOf " : " b of
     Just i -> S.trim (S.drop b (i + 3))
     Nothing -> orElse
@@ -1596,15 +1561,13 @@ tableArm : TreePass -> Lang -> Sort -> Prod -> String
 tableArm tp to s p =
   case tp of
     TreePass text pub pass ctx starts fx from cases ->
-      let
-        g = langGrammar from
-        t = langName to
-        spans =
-          "        lingua_s = LinguaR.offset lingua_x\n        lingua_t = LinguaR.endOffset lingua_x\n"
+      let g = langGrammar from
+          t = langName to
+          spans =
+            "        lingua_s = LinguaR.offset lingua_x\n        lingua_t = LinguaR.endOffset lingua_x\n"
       in case V.find (isFor s p) cases of
         Just (Case _ _ binds a b) ->
-          let
-            body = S.slice text a b
+          let body = S.slice text a b
           in withFields p "${spans}${caseExtras body}${S.concatAll (V.toList (V.map (\(bd : (String, Int)) -> treeBind tp p bd) binds))}" "(${rewrite text to (sortName s) a b})" (fallbackOf text cases s)
         Nothing ->
           withFields p spans "new${t}${prodIdIn to (sortName s) (prodName p)}Span lingua_s lingua_t${S.concatAll (V.toList (V.map (\(i : Int) -> " ${treeTranslate pass g (ctxArg ctx) (fieldTy (V.getOr (Field "" (Ty.Prim "") "" False) (prodFields p) i)) "lingua_f${i}"}") (V.range 0 (V.len (prodFields p)))))}" (fallbackOf text cases s)
@@ -1615,15 +1578,14 @@ foldTree : TreePass -> String -> String -> String -> String
 foldTree tp answer empty combine =
   case tp of
     TreePass text pub pass ctx starts fx from cases ->
-      let
-        g = langGrammar from
-        sorts = reachableSorts from starts
-        row = if fx == "" then "" else " ! {${S.take fx (S.byteLength fx - 2)}}"
-        ans = paren answer
-        entry =
-          if V.isEmpty starts
-            then "${pub}${pass} : ${ctxTyArrow ctx}LinguaR.Syntax ${g} -> ${answer}${row}\n${pass} ${ctxArg ctx}lingua_root = ${pass}${langRoot from} ${ctxArg ctx}lingua_root\n\n"
-            else ""
+      let g = langGrammar from
+          sorts = reachableSorts from starts
+          row = if fx == "" then "" else " ! {${S.take fx (S.byteLength fx - 2)}}"
+          ans = paren answer
+          entry =
+            if V.isEmpty starts
+              then "${pub}${pass} : ${ctxTyArrow ctx}LinguaR.Syntax ${g} -> ${answer}${row}\n${pass} ${ctxArg ctx}lingua_root = ${pass}${langRoot from} ${ctxArg ctx}lingua_root\n\n"
+              else ""
       in V.fromList #[
         V.singleton "use Lingua.Red (Syntax)\n\n-- --- the fold `${pass}` ${S.repeat "-" (62 - S.byteLength pass)}\n\nlingua_${pass}_empty : () -> ${answer}\nlingua_${pass}_empty u = ${empty}\n\nlingua_${pass}_combine : ${ans} -> ${ans} -> ${answer}\nlingua_${pass}_combine lingua_a lingua_b = ${combine} lingua_a lingua_b\n\n${entry}",
         V.map (\(s : Sort) ->
@@ -1640,16 +1602,14 @@ foldArm : TreePass -> String -> Sort -> Prod -> String
 foldArm tp ans s p =
   case tp of
     TreePass text pub pass ctx starts fx from cases ->
-      let
-        g = langGrammar from
-        fs = prodFields p
-        empty = "(lingua_${pass}_empty ())"
+      let g = langGrammar from
+          fs = prodFields p
+          empty = "(lingua_${pass}_empty ())"
       in case V.find (isFor s p) cases of
         Just (Case _ _ binds a b) ->
-          let
-            body = S.slice text a b
-            lets =
-              "${caseExtras body}${S.concatAll (V.toList (V.map (\(bd : (String, Int)) -> treeBind tp p bd) binds))}"
+          let body = S.slice text a b
+              lets =
+                "${caseExtras body}${S.concatAll (V.toList (V.map (\(bd : (String, Int)) -> treeBind tp p bd) binds))}"
           in withFields p lets "(${body})" empty
         Nothing ->
           withFields p "" (V.foldl (\(acc : String) (i : Int) ->
@@ -1737,23 +1697,22 @@ anyOf v ks
 
 treeLangCode : Lang -> String
 treeLangCode l =
-  let
-    n = langName l
-    lower = lowerOf l
-    pub = pubOf l
-    ctors =
-      V.concat (V.fromList #[
-        V.map (\(p : String) -> "Node${p}") (treeNodes l),
-        treeTokens l,
-        V.fromList #["ErrorNode", "Eof", "Unknown"]
-      ])
-    shown =
-      \(c : String) ->
-        if S.startsWith "Node" c
-          then S.drop c 4
-          else if S.startsWith "Token" c then S.drop c 5 else c
-    trivia = V.pushBack (V.map (\(t : String) -> "${n}.${t}") (treeTrivia l)) "${n}.Unknown"
-    tokens = V.map (\(t : String) -> "${n}.${t}") (treeTokens l)
+  let n = langName l
+      lower = lowerOf l
+      pub = pubOf l
+      ctors =
+        V.concat (V.fromList #[
+          V.map (\(p : String) -> "Node${p}") (treeNodes l),
+          treeTokens l,
+          V.fromList #["ErrorNode", "Eof", "Unknown"]
+        ])
+      shown =
+        \(c : String) ->
+          if S.startsWith "Node" c
+            then S.drop c 4
+            else if S.startsWith "Token" c then S.drop c 5 else c
+      trivia = V.pushBack (V.map (\(t : String) -> "${n}.${t}") (treeTrivia l)) "${n}.Unknown"
+      tokens = V.map (\(t : String) -> "${n}.${t}") (treeTokens l)
   in V.fromList #[
     V.singleton "use Lingua.Red (Syntax)\nuse Lingua.Rewrite as LinguaW\n\n-- --- the tree language `${n}` ${S.repeat "-" (55 - S.byteLength n)}\n\n-- Every kind of node and token a tree of `${n}` holds.\n${pub}@derive(Debug, PartialEq)\ndata ${n} = ${Gen.joinV " | " ctors}\n\ninstance Display ${n} where\n  display x = display${n} x\n\n-- A kind's name: its rule's, or its token's.\n${pub}display${n} : ${n} -> String\n",
     V.map (\(c : String) -> "display${n} ${n}.${c} = \"${shown c}\"\n") ctors,
@@ -1769,12 +1728,11 @@ treeLangCode l =
 @pub
 treeReadersCode : Lang -> String
 treeReadersCode l =
-  let
-    n = langName l
-    lower = lowerOf l
-    pub = pubOf l
-    trivia = V.pushBack (V.map (\(t : String) -> "${n}.${t}") (treeTrivia l)) "${n}.Unknown"
-    tokens = V.map (\(t : String) -> "${n}.${t}") (treeTokens l)
+  let n = langName l
+      lower = lowerOf l
+      pub = pubOf l
+      trivia = V.pushBack (V.map (\(t : String) -> "${n}.${t}") (treeTrivia l)) "${n}.Unknown"
+      tokens = V.map (\(t : String) -> "${n}.${t}") (treeTokens l)
   in V.fromList #[
     V.singleton "-- Whether a kind of `${n}`'s trees is trivia, which a node's fields pass over.\n${pub}${lower}IsTrivia : ${n} -> Bool\n${lower}IsTrivia lingua_k = ${anyOf "lingua_k" trivia}\n\n-- Whether a kind of `${n}`'s trees is a token's.\n${pub}${lower}IsToken : ${n} -> Bool\n${lower}IsToken lingua_k = ${anyOf "lingua_k" tokens}\n\n",
     V.map (\(s : Sort) ->
@@ -1791,8 +1749,7 @@ treeReadersCode l =
 -- a token -- of the kinds the grammar says, where it says.
 acceptOf : Lang -> Prod -> Field -> String
 acceptOf l p f =
-  let
-    n = langName l
+  let n = langName l
   in if isTokenTy (fieldTy f)
     then (case V.find (\(tf : TokenField) ->
       case tf of
@@ -1800,18 +1757,16 @@ acceptOf l p f =
           q == prodName p and x == fieldName f and not (V.isEmpty ks)) (tokenFields l) of
       Just _ -> "lingua_${n}_tok${prodName p}${Gen.upperFirst (fieldName f)}"
       Nothing -> "${lowerOf l}IsToken")
-    else (let
-      s = sortOfTy (fieldTy f)
-    in if V.any (\(x : Sort) -> sortName x == s) (langSorts l)
-      then "lingua_${n}_is${s}"
-      -- A field whose type is one production of a sort: that production's
-      -- nodes alone.
-      else "(\\(lingua_k : ${n}) -> lingua_k == ${n}.Node${s})")
+    else (let s = sortOfTy (fieldTy f)
+          in if V.any (\(x : Sort) -> sortName x == s) (langSorts l)
+            then "lingua_${n}_is${s}"
+            -- A field whose type is one production of a sort: that production's
+            -- nodes alone.
+            else "(\\(lingua_k : ${n}) -> lingua_k == ${n}.Node${s})")
 
 tokenAccepts : Lang -> Prod -> String
 tokenAccepts l p =
-  let
-    n = langName l
+  let n = langName l
   in l
     |> tokenFields
     |> V.map (\(tf : TokenField) ->
@@ -1836,40 +1791,40 @@ isOpt _ = False
 -- without it; maybe one as a `Maybe`; several as a list -- if the node is one.
 treeMatcher : Lang -> Prod -> String
 treeMatcher l p =
-  let
-    n = langName l
-    lower = lowerOf l
-    fs = prodFields p
-    idx = V.range 0 (V.len fs)
-    fAt = \(i : Int) -> V.getOr (Field "" (Ty.Prim "") "" False) fs i
-    sy = "LinguaR.Syntax ${n}"
-    tyOfF =
-      \(f : Field) ->
-        if isMany (fieldTy f)
-          then "(Vector (${sy}))"
-          else if isOpt (fieldTy f) then "(Maybe (${sy}))" else "(${sy})"
-    answer =
-      if V.isEmpty fs
-        then "Bool"
-        else if V.len fs == 1
-          then "Maybe ${tyOfF (fAt 0)}"
-          else "Maybe (${Gen.joinV ", " (V.map tyOfF fs)})"
-    name = "${lower}${prodName p}"
-    wants =
-      Gen.joinV ", " (V.map (\(f : Field) ->
-        "(${acceptOf l p f}, ${if isMany (fieldTy f) then "True" else "False"})") fs)
-    got = \(i : Int) -> "(LinguaV.getOr LinguaV.empty lingua_c ${i})"
-    readOf = \(i : Int) -> if isMany (fieldTy (fAt i)) then got i else "(LinguaV.get ${got i} 0)"
-    req =
-      V.filter (\(i : Int) -> not (isMany (fieldTy (fAt i))) and not (isOpt (fieldTy (fAt i)))) idx
-    valueOf = \(i : Int) -> if V.any (\(j : Int) -> j == i) req then "lingua_v${i}" else readOf i
-    tuple = if V.len fs == 1 then valueOf 0 else "(${Gen.joinV ", " (V.map valueOf idx)})"
-    matched =
-      if V.isEmpty req
-        then "Just ${tuple}"
-        else if V.len req == 1
-          then "case ${readOf (V.getOr 0 req 0)} of\n    Just lingua_v${V.getOr 0 req 0} -> Just ${tuple}\n    Nothing -> Nothing"
-          else "case (${Gen.joinV ", " (V.map readOf req)}) of\n    (${Gen.joinV ", " (V.map (\(i : Int) -> "Just lingua_v${i}") req)}) -> Just ${tuple}\n    _ -> Nothing"
+  let n = langName l
+      lower = lowerOf l
+      fs = prodFields p
+      idx = V.range 0 (V.len fs)
+      fAt = \(i : Int) -> V.getOr (Field "" (Ty.Prim "") "" False) fs i
+      sy = "LinguaR.Syntax ${n}"
+      tyOfF =
+        \(f : Field) ->
+          if isMany (fieldTy f)
+            then "(Vector (${sy}))"
+            else if isOpt (fieldTy f) then "(Maybe (${sy}))" else "(${sy})"
+      answer =
+        if V.isEmpty fs
+          then "Bool"
+          else if V.len fs == 1
+            then "Maybe ${tyOfF (fAt 0)}"
+            else "Maybe (${Gen.joinV ", " (V.map tyOfF fs)})"
+      name = "${lower}${prodName p}"
+      wants =
+        Gen.joinV ", " (V.map (\(f : Field) ->
+          "(${acceptOf l p f}, ${if isMany (fieldTy f) then "True" else "False"})") fs)
+      got = \(i : Int) -> "(LinguaV.getOr LinguaV.empty lingua_c ${i})"
+      readOf = \(i : Int) -> if isMany (fieldTy (fAt i)) then got i else "(LinguaV.get ${got i} 0)"
+      req =
+        V.filter (\(i : Int) ->
+          not (isMany (fieldTy (fAt i))) and not (isOpt (fieldTy (fAt i)))) idx
+      valueOf = \(i : Int) -> if V.any (\(j : Int) -> j == i) req then "lingua_v${i}" else readOf i
+      tuple = if V.len fs == 1 then valueOf 0 else "(${Gen.joinV ", " (V.map valueOf idx)})"
+      matched =
+        if V.isEmpty req
+          then "Just ${tuple}"
+          else if V.len req == 1
+            then "case ${readOf (V.getOr 0 req 0)} of\n    Just lingua_v${V.getOr 0 req 0} -> Just ${tuple}\n    Nothing -> Nothing"
+            else "case (${Gen.joinV ", " (V.map readOf req)}) of\n    (${Gen.joinV ", " (V.map (\(i : Int) -> "Just lingua_v${i}") req)}) -> Just ${tuple}\n    _ -> Nothing"
   in if V.isEmpty fs
     then "-- Whether a node is a `${prodName p}`.\n${pubOf l}${name} : ${sy} -> Bool\n${name} lingua_s = LinguaR.kindOf lingua_s == ${n}.Node${prodName p}\n\n"
     else "${tokenAccepts l p}-- A `${prodName p}` node's fields, if it is one.\n${pubOf l}${name} : ${sy} -> ${answer}\n${name} lingua_s = if LinguaR.kindOf lingua_s == ${n}.Node${prodName p} then lingua_${n}_m${prodName p} (LinguaW.slotsOf ${lower}IsTrivia (LinguaV.fromList #[${wants}]) lingua_s) else Nothing\n\nlingua_${n}_m${prodName p} : Vector (Vector (${sy})) -> ${answer}\nlingua_${n}_m${prodName p} lingua_c =\n  ${matched}\n\n"
@@ -1886,33 +1841,33 @@ treeToTree : TreePass -> Lang -> Result (Int, String) String
 treeToTree tp to =
   case tp of
     TreePass text pub pass ctx starts fx from cases ->
-      let
-        f = langName from
-        t = langName to
-        g = langGrammar from
-        c = ctxArg ctx
-        cty = ctxTyArrow ctx
-        row = if fx == "" then "" else " ! {${S.take fx (S.byteLength fx - 2)}}"
-        sorts = langSorts from
-        fnTy = "LinguaW.Origin ${f} ${t} -> ${cty}LinguaR.Syntax ${f} -> LinguaW.Part ${t}${row}"
-        rebuild =
-          "LinguaW.rebuild lingua_src (\\(lingua_y : LinguaR.Syntax ${f}) -> ${pass}Any lingua_src ${c}lingua_y) lingua_x"
-        targets = treeNodes to
-        nodes = V.filter (\(x : String) -> V.any (\(y : String) -> y == x) targets) (treeNodes from)
-        toks =
-          V.filter (\(x : String) ->
-            V.any (\(y : String) -> y == x) (treeTokens to)) (treeTokens from)
-        problems =
-          V.concatMap (\(s : Sort) ->
-            V.concatMap (\(p : Prod) ->
-              if innerEnum p or V.any (isFor s p) cases or V.any (\(x : String) ->
-                x == prodName p) targets
-                then V.empty
-                else V.singleton (0, "`${prodName p}` is not in `${t}`: it needs a case")) (sortProds s)) sorts
-        entry =
-          if V.isEmpty starts
-            then "-- `${pass}`: a `${f}` tree as a `${t}` one, kept where nothing changed.\n${pub}${pass} : ${cty}LinguaR.Syntax ${f} -> LinguaG.Green ${t}${row}\n${pass} ${c}lingua_root =\n  let\n    lingua_src = LinguaW.sourceOfWith ${pass}Kind lingua_root\n  in LinguaW.green lingua_src (${pass}${langRoot from} lingua_src ${c}lingua_root)\n\n"
-            else ""
+      let f = langName from
+          t = langName to
+          g = langGrammar from
+          c = ctxArg ctx
+          cty = ctxTyArrow ctx
+          row = if fx == "" then "" else " ! {${S.take fx (S.byteLength fx - 2)}}"
+          sorts = langSorts from
+          fnTy = "LinguaW.Origin ${f} ${t} -> ${cty}LinguaR.Syntax ${f} -> LinguaW.Part ${t}${row}"
+          rebuild =
+            "LinguaW.rebuild lingua_src (\\(lingua_y : LinguaR.Syntax ${f}) -> ${pass}Any lingua_src ${c}lingua_y) lingua_x"
+          targets = treeNodes to
+          nodes =
+            V.filter (\(x : String) -> V.any (\(y : String) -> y == x) targets) (treeNodes from)
+          toks =
+            V.filter (\(x : String) ->
+              V.any (\(y : String) -> y == x) (treeTokens to)) (treeTokens from)
+          problems =
+            V.concatMap (\(s : Sort) ->
+              V.concatMap (\(p : Prod) ->
+                if innerEnum p or V.any (isFor s p) cases or V.any (\(x : String) ->
+                  x == prodName p) targets
+                  then V.empty
+                  else V.singleton (0, "`${prodName p}` is not in `${t}`: it needs a case")) (sortProds s)) sorts
+          entry =
+            if V.isEmpty starts
+              then "-- `${pass}`: a `${f}` tree as a `${t}` one, kept where nothing changed.\n${pub}${pass} : ${cty}LinguaR.Syntax ${f} -> LinguaG.Green ${t}${row}\n${pass} ${c}lingua_root =\n  let\n    lingua_src = LinguaW.sourceOfWith ${pass}Kind lingua_root\n  in LinguaW.green lingua_src (${pass}${langRoot from} lingua_src ${c}lingua_root)\n\n"
+              else ""
       in case V.get problems 0 of
         Just e -> Err e
         Nothing ->
@@ -1934,20 +1889,19 @@ treeTreeSort : TreePass -> Lang -> String -> String -> Sort -> String
 treeTreeSort tp to fnTy rebuild s =
   case tp of
     TreePass text pub pass ctx starts fx from cases ->
-      let
-        g = langGrammar from
-        sn = sortName s
-        head =
-          "${pub}@terminating\n${pass}${sn} : ${fnTy}\n${pass}${sn} lingua_src ${ctxArg ctx}lingua_x =\n  case as${g}${sn} lingua_x of\n"
-        armOf = \(p : Prod) -> treeTreeArm tp to rebuild s p
-        arms =
-          if isSingle s
-            then "    Just y -> ${armOf (V.getOr (Prod "" V.empty) (sortProds s) 0)}\n"
-            else s
-              |> sortProds
-              |> V.map (\(p : Prod) -> "    Just (${g}${sn}.${prodName p} y) -> ${armOf p}\n")
-              |> V.toList
-              |> S.concatAll
+      let g = langGrammar from
+          sn = sortName s
+          head =
+            "${pub}@terminating\n${pass}${sn} : ${fnTy}\n${pass}${sn} lingua_src ${ctxArg ctx}lingua_x =\n  case as${g}${sn} lingua_x of\n"
+          armOf = \(p : Prod) -> treeTreeArm tp to rebuild s p
+          arms =
+            if isSingle s
+              then "    Just y -> ${armOf (V.getOr (Prod "" V.empty) (sortProds s) 0)}\n"
+              else s
+                |> sortProds
+                |> V.map (\(p : Prod) -> "    Just (${g}${sn}.${prodName p} y) -> ${armOf p}\n")
+                |> V.toList
+                |> S.concatAll
       in "${head}${arms}    Nothing -> ${rebuild}\n\n"
 
 -- A production's arm, to a tree: its case, the node made and covering the
@@ -1959,11 +1913,10 @@ treeTreeArm tp to rebuild s p =
       case V.find (isFor s p) cases of
         Nothing -> rebuild
         Just (Case _ _ binds a b) ->
-          let
-            body = S.slice text a b
-            inner = TreePass text pub "${pass} lingua_src" ctx starts fx from cases
-            extras =
-              "${caseExtras body}${if S.contains "out" body then "        out = lingua_src\n" else ""}"
+          let body = S.slice text a b
+              inner = TreePass text pub "${pass} lingua_src" ctx starts fx from cases
+              extras =
+                "${caseExtras body}${if S.contains "out" body then "        out = lingua_src\n" else ""}"
           in withFields p "${extras}${S.concatAll (V.toList (V.map (\(bd : (String, Int)) -> treeBind inner p bd) binds))}" "LinguaW.cover lingua_src (fst (LinguaR.textRange lingua_x)) (snd (LinguaR.textRange lingua_x)) (${rewrite text to (sortName s) a b})" rebuild
 
 -- --- a fold of tables ---
@@ -1972,17 +1925,16 @@ foldTables : TreePass -> String -> String -> String -> String
 foldTables tp answer empty combine =
   case tp of
     TreePass text pub pass ctx starts fx from cases ->
-      let
-        f = langName from
-        lower = lowerOf from
-        sorts = reachableSorts from starts
-        row = if fx == "" then "" else " ! {${S.take fx (S.byteLength fx - 2)}}"
-        ans = paren answer
-        c = ctxArg ctx
-        entry =
-          if V.isEmpty starts
-            then "${pub}${pass} : ${ctxTyArrow ctx}${f}Program -> ${answer}${row}\n${pass} ${c}lingua_p = ${pass}${langRoot from} (${lower}Arena lingua_p) ${c}(${lower}Root lingua_p)\n\n"
-            else ""
+      let f = langName from
+          lower = lowerOf from
+          sorts = reachableSorts from starts
+          row = if fx == "" then "" else " ! {${S.take fx (S.byteLength fx - 2)}}"
+          ans = paren answer
+          c = ctxArg ctx
+          entry =
+            if V.isEmpty starts
+              then "${pub}${pass} : ${ctxTyArrow ctx}${f}Program -> ${answer}${row}\n${pass} ${c}lingua_p = ${pass}${langRoot from} (${lower}Arena lingua_p) ${c}(${lower}Root lingua_p)\n\n"
+              else ""
       in V.fromList #[
         V.singleton "-- --- the fold `${pass}` ${S.repeat "-" (62 - S.byteLength pass)}\n\nlingua_${pass}_empty : () -> ${answer}\nlingua_${pass}_empty u = ${empty}\n\nlingua_${pass}_combine : ${ans} -> ${ans} -> ${answer}\nlingua_${pass}_combine lingua_a lingua_b = ${combine} lingua_a lingua_b\n\n${entry}",
         V.map (\(s : Sort) -> foldTableSort tp answer ans row s) sorts
@@ -1995,11 +1947,10 @@ foldTableSort : TreePass -> String -> String -> String -> Sort -> String
 foldTableSort tp answer ans row s =
   case tp of
     TreePass text pub pass ctx starts fx from cases ->
-      let
-        f = langName from
-        sn = sortName s
-        head =
-          "${pub}@terminating\n${pass}${sn} : ${f}Arena -> ${ctxTyArrow ctx}${f}${sn} -> ${answer}${row}\n${pass}${sn} src ${ctxArg ctx}e =\n"
+      let f = langName from
+          sn = sortName s
+          head =
+            "${pub}@terminating\n${pass}${sn} : ${f}Arena -> ${ctxTyArrow ctx}${f}${sn} -> ${answer}${row}\n${pass}${sn} src ${ctxArg ctx}e =\n"
       in if V.isEmpty (sortProds s)
         then "${head}  lingua_${pass}_empty ()\n\n"
         else "${head}  case kind${f}${sn} src e of\n${S.concatAll (V.toList (V.map (\(p : Prod) -> "    ${f}${sn}Kind.${prodName p} -> ${foldTableArm tp ans s p}\n") (sortProds s)))}\n"
@@ -2010,25 +1961,23 @@ foldTableArm : TreePass -> String -> Sort -> Prod -> String
 foldTableArm tp ans s p =
   case tp of
     TreePass text pub pass ctx starts fx from cases ->
-      let
-        f = langName from
-        id = prodId s p
-        read = \(fd : Field) -> "(${lowerOf from}${id}${Gen.upperFirst (fieldName fd)} src e)"
-        c = ctxArg ctx
+      let f = langName from
+          id = prodId s p
+          read = \(fd : Field) -> "(${lowerOf from}${id}${Gen.upperFirst (fieldName fd)} src e)"
+          c = ctxArg ctx
       in case V.find (isFor s p) cases of
         Just (Case _ _ binds a b) ->
-          let
-            body = S.slice text a b
-            lets =
-              binds
-                |> V.map (\(bd : (String, Int)) ->
-                  bindField pass ctx p bd (\(fd : Field) -> read fd))
-                |> V.toList
-                |> S.concatAll
-            here =
-              if S.contains "here" body
-                then "        here = LinguaL.spanMeta (${lowerOf from}Start src e) (${lowerOf from}End src e)\n"
-                else ""
+          let body = S.slice text a b
+              lets =
+                binds
+                  |> V.map (\(bd : (String, Int)) ->
+                    bindField pass ctx p bd (\(fd : Field) -> read fd))
+                  |> V.toList
+                  |> S.concatAll
+              here =
+                if S.contains "here" body
+                  then "        here = LinguaL.spanMeta (${lowerOf from}Start src e) (${lowerOf from}End src e)\n"
+                  else ""
           in if lets == "" and here == ""
             then "(${body})"
             else "(let\n${here}${lets}      in (${body}))"
@@ -2050,25 +1999,25 @@ foldTableInto pass f c ans t v acc =
 
 reflectCode : Lang -> String
 reflectCode l =
-  let
-    n = langName l
-    cols = columns l
-    ks = V.range 0 (V.len cols)
-    k = V.len cols
-    bound = ks |> V.map (\(i : Int) -> " lingua_c${i}") |> V.toList |> S.concatAll
-    writes =
-      ks
-        |> V.map (\(i : Int) -> ", LinguaD.toDatum (LinguaV.fromArray lingua_c${i})")
-        |> V.toList
-        |> S.concatAll
-    reads =
-      ks
-        |> V.map (\(i : Int) ->
-          "lingua_${n}_col${i} : Vector LinguaD.Datum -> Result String (Vector ${paren (V.getOr "" cols i)})\nlingua_${n}_col${i} lingua_ds = LinguaD.fieldAt lingua_ds ${i + 1}\n\n")
-        |> V.toList
-        |> S.concatAll
-    gets = ks |> V.map (\(i : Int) -> ", lingua_${n}_col${i} lingua_ds") |> V.toList |> S.concatAll
-    oks = ks |> V.map (\(i : Int) -> ", Ok lingua_c${i}") |> V.toList |> S.concatAll
-    arrays =
-      ks |> V.map (\(i : Int) -> " (LinguaV.toArray lingua_c${i})") |> V.toList |> S.concatAll
+  let n = langName l
+      cols = columns l
+      ks = V.range 0 (V.len cols)
+      k = V.len cols
+      bound = ks |> V.map (\(i : Int) -> " lingua_c${i}") |> V.toList |> S.concatAll
+      writes =
+        ks
+          |> V.map (\(i : Int) -> ", LinguaD.toDatum (LinguaV.fromArray lingua_c${i})")
+          |> V.toList
+          |> S.concatAll
+      reads =
+        ks
+          |> V.map (\(i : Int) ->
+            "lingua_${n}_col${i} : Vector LinguaD.Datum -> Result String (Vector ${paren (V.getOr "" cols i)})\nlingua_${n}_col${i} lingua_ds = LinguaD.fieldAt lingua_ds ${i + 1}\n\n")
+          |> V.toList
+          |> S.concatAll
+      gets =
+        ks |> V.map (\(i : Int) -> ", lingua_${n}_col${i} lingua_ds") |> V.toList |> S.concatAll
+      oks = ks |> V.map (\(i : Int) -> ", Ok lingua_c${i}") |> V.toList |> S.concatAll
+      arrays =
+        ks |> V.map (\(i : Int) -> " (LinguaV.toArray lingua_c${i})") |> V.toList |> S.concatAll
   in "use Lingua.Data as LinguaD\nuse Lingua.Data (Reflect)\n\n-- A `${n}` program as a `Datum` -- its rows, its columns and its root --\n-- and back.\ninstance Reflect ${n}Program where\n  toDatum lingua_p = lingua_${n}_toDatum lingua_p\n  fromDatum lingua_d = lingua_${n}_fromDatum lingua_d\n\nlingua_${n}_toDatum : ${n}Program -> LinguaD.Datum\nlingua_${n}_toDatum (${n}Program (${n}Arena lingua_t${bound}) lingua_r) = LinguaD.ctor \"${n}Program\" (LinguaV.fromList #[LinguaD.toDatum (LinguaL.tableRows lingua_t)${writes}, LinguaD.toDatum lingua_r])\n\nlingua_${n}_rows : Vector LinguaD.Datum -> Result String (Vector (Vector Int))\nlingua_${n}_rows lingua_ds = LinguaD.fieldAt lingua_ds 0\n\nlingua_${n}_root : Vector LinguaD.Datum -> Result String Int\nlingua_${n}_root lingua_ds = LinguaD.fieldAt lingua_ds ${k + 1}\n\n${reads}lingua_${n}_fromDatum : LinguaD.Datum -> Result String ${n}Program\nlingua_${n}_fromDatum lingua_d =\n  case LinguaD.fieldsOf \"${n}Program\" ${k + 2} lingua_d of\n    Err lingua_e -> Err lingua_e\n    Ok lingua_ds -> case (lingua_${n}_rows lingua_ds${gets}, lingua_${n}_root lingua_ds) of\n      (Ok lingua_rows${oks}, Ok lingua_r) -> case LinguaL.tablesOfRows lingua_rows of\n        Just lingua_t -> Ok (${n}Program (${n}Arena lingua_t${arrays}) lingua_r)\n        Nothing -> Err \"not a `${n}Program`'s rows\"\n      _ -> Err \"not a `${n}Program`\"\n\n"

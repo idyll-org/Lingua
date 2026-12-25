@@ -75,11 +75,10 @@ config = BenchConfig { warmupNanos = 0, sampleNanos = 1, samples = 3 }
 @pub
 benchmark : Int -> () ! {Console, Time}
 benchmark n =
-  let
-    src = program n
-    bytes = S.byteLength src
-    u = println "a program of ${n} lets, ${bytes} bytes\n"
-    parsed = parseMini src
+  let src = program n
+      bytes = S.byteLength src
+      u = println "a program of ${n} lets, ${bytes} bytes\n"
+      parsed = parseMini src
   in if parsed |> snd |> V.isEmpty |> not
     then println "the generated program does not parse: ${S.join ", " (V.toList (V.map shownError (snd parsed)))}"
     else (case surfaceFromMini (fst parsed) of
@@ -101,9 +100,8 @@ desugared surface =
 
 phases : String -> Int -> SurfaceProgram -> () ! {Console, Time}
 phases src bytes surface =
-  let
-    core = desugared surface
-    a = println "it is ${shownResult (typeOf core)}, and runs to ${shownResult (run core)}\n"
+  let core = desugared surface
+      a = println "it is ${shownResult (typeOf core)}, and runs to ${shownResult (run core)}\n"
   in report (V.fromList #[
     benchUnitsWith config "parse" bytes (\(u : ()) -> parseMini src),
     benchUnitsWith config "surface" bytes (\(u : ()) -> src |> parseMini |> fst |> surfaceFromMini),
@@ -140,14 +138,13 @@ typedEach db ids = isOk (toResult (\(u : ()) -> V.map (\(i : Int) -> sessionType
 @pub
 drivers : Int -> Int -> () ! {Console, Time, Thread, Mut, Div}
 drivers files n =
-  let
-    srcs = V.map (\(i : Int) -> program (n + i)) (V.range 0 files)
-    ids = V.range 1 (files + 1)
-    bytes = V.foldl (\(acc : Int) (s : String) -> acc + S.byteLength s) 0 srcs
-    u = println "\n${files} files of about ${n} lets, ${bytes} bytes\n"
-    warm = filledFrom srcs 0 (newSession ())
-    w = typedAll warm ids
-    first = V.getOr "" srcs 0
+  let srcs = V.map (\(i : Int) -> program (n + i)) (V.range 0 files)
+      ids = V.range 1 (files + 1)
+      bytes = V.foldl (\(acc : Int) (s : String) -> acc + S.byteLength s) 0 srcs
+      u = println "\n${files} files of about ${n} lets, ${bytes} bytes\n"
+      warm = filledFrom srcs 0 (newSession ())
+      w = typedAll warm ids
+      first = V.getOr "" srcs 0
   in report (V.fromList #[
     benchUnitsWith config "passes, in turn" bytes (\(v : ()) -> V.map straight srcs),
     benchUnitsWith config "passes, threads" bytes (\(v : ()) ->
@@ -168,10 +165,9 @@ drivers files n =
 
 edited : Db SessionKey SessionValue -> String -> Vector Int -> Bool ! {Thread, Mut, Div}
 edited warm first ids =
-  let
-    a = setSessionSource warm 1 "${first} -- edited\n"
-    b = typedEach warm ids
-    c = setSessionSource warm 1 first
+  let a = setSessionSource warm 1 "${first} -- edited\n"
+      b = typedEach warm ids
+      c = setSessionSource warm 1 first
   in typedEach warm ids
 
 -- --- tests -------------------------------------------------------------------
@@ -179,7 +175,6 @@ edited warm first ids =
 @test
 theGeneratedProgramTypesAndRuns : () -> () ! Test
 theGeneratedProgramTypesAndRuns u =
-  let
-    src = program 40
-    _ = assertEq (typeOfSource src) (Ok "Int") "an `Int`"
+  let src = program 40
+      _ = assertEq (typeOfSource src) (Ok "Int") "an `Int`"
   in assertEq (isOk (runSource src)) True "and runs"

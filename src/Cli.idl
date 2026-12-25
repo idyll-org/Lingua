@@ -108,8 +108,7 @@ hasText x xs = V.any (\(y : String) -> y == x) xs
 
 dashedChar : Char -> String
 dashedChar c =
-  let
-    n = C.code c
+  let n = C.code c
   in if n >= 65 and n <= 90 then "-" ++ C.toString (C.fromCode (n + 32)) else C.toString c
 
 -- A field's name as a flag: a capital in it is a dash and the letter small.
@@ -300,10 +299,9 @@ commandLine s args = joinV " " (V.pushFront args (program s))
 -- Where argument `i` is in `commandLine`.
 argAt : Spec -> Vector String -> Int -> Meta
 argAt s args i =
-  let
-    start =
-      V.foldl (\(acc : Int) (a : String) ->
-        acc + S.byteLength a + 1) (S.byteLength (program s) + 1) (V.take args i)
+  let start =
+        V.foldl (\(acc : Int) (a : String) ->
+          acc + S.byteLength a + 1) (S.byteLength (program s) + 1) (V.take args i)
   in spanMeta start (start + S.byteLength (M.withDefault "" (V.get args i)))
 
 -- What `args` ask of a program whose command line is `s`. The options every
@@ -313,8 +311,7 @@ argAt s args i =
 @pub
 ask : Spec -> Vector String -> Asked
 ask s args =
-  let
-    line = commandLine s args
+  let line = commandLine s args
   in case leading s args 0 (defaults (Command.Command "" "" (everywhereOf s))) of
     Step.Bad d -> Asked.Wrong d line
     Step.Next from before -> asking s args line from before
@@ -325,10 +322,9 @@ runCommand s args line before c i =
 
 asking : Spec -> Vector String -> String -> Int -> Vector (String, Value) -> Asked
 asking s args line from before =
-  let
-    none =
-      V.find (\(c : Command) ->
-        not (S.isEmpty (givenNoneOf s)) and commandName c == givenNoneOf s) (commandsOf s)
+  let none =
+        V.find (\(c : Command) ->
+          not (S.isEmpty (givenNoneOf s)) and commandName c == givenNoneOf s) (commandsOf s)
   in case V.get args from of
     Nothing ->
       case none of
@@ -438,20 +434,18 @@ nowGiven n vals = set "" (Value.List (V.pushBack (listOf (valueOf "" vals)) (Val
 flagIn : Command -> String -> Maybe (String, Maybe Arg, Maybe String)
 flagIn c a
   | S.startsWith "--" a =
-    let
-      body = S.drop a 2
-      cut = S.indexOf "=" body
-      name =
-        case cut of
-          Just k -> S.take body k
-          Nothing -> body
+    let body = S.drop a 2
+        cut = S.indexOf "=" body
+        name =
+          case cut of
+            Just k -> S.take body k
+            Nothing -> body
     in Just ("--" ++ name, V.find (\(f : Arg) ->
       longOf f == name or hasText name (aliasesOf f)) (flagsOf c), M.map (\(k : Int) ->
       S.drop body (k + 1)) cut)
   | S.byteLength a >= 2 and S.startsWith "-" a and isLetter (M.withDefault 0 (S.byteAt a 1)) =
-    let
-      letter = S.slice a 1 2
-      more = S.drop a 2
+    let letter = S.slice a 1 2
+        more = S.drop a 2
     in Just ("-" ++ letter, V.find (\(f : Arg) ->
       shortOf f == letter) (flagsOf c), if S.isEmpty more
       then Nothing
@@ -516,12 +510,11 @@ taken
   -> Int
   -> Step
 taken s args vals f k shown v i w j =
-  let
-    n = argName f
+  let n = argName f
   in case k of
     Kind.Many inner ->
-      let
-        pieces = if S.isEmpty (splitOf f) then V.singleton v else V.fromList (S.split (splitOf f) v)
+      let pieces =
+            if S.isEmpty (splitOf f) then V.singleton v else V.fromList (S.split (splitOf f) v)
       in case V.foldl (\(acc : Result String (Vector Value)) (piece : String) ->
         readPiece inner acc piece) (Ok V.empty) pieces of
         Ok xs -> Step.Next j (set n (Value.List (V.append (listOf (valueOf n vals)) xs)) vals)
@@ -706,19 +699,16 @@ orExit asked =
   case asked of
     Ok x -> x
     Err (Asked.Help h) ->
-      let
-        u = putStr h
-        w = exit 0
+      let u = putStr h
+          w = exit 0
       in abort "the process has ended"
     Err (Asked.Complete c) ->
-      let
-        u = putStr c
-        w = exit 0
+      let u = putStr c
+          w = exit 0
       in abort "the process has ended"
     Err (Asked.Wrong d line) ->
-      let
-        u = d |> V.singleton |> renderToOutput "command line" line |> putStr
-        w = exit 2
+      let u = d |> V.singleton |> renderToOutput "command line" line |> putStr
+          w = exit 2
       in abort "the process has ended"
     Err (Asked.Ran name vals) -> abort "the process has ended"
 
@@ -743,8 +733,7 @@ arguments u = V.fromArray (argv ())
 
 signature : Arg -> String
 signature a =
-  let
-    n = argName a
+  let n = argName a
   in case argKind a of
     Kind.Text -> "<" ++ n ++ ">"
     Kind.Num -> "<" ++ n ++ ">"
@@ -766,8 +755,7 @@ tableRow width (a, b) = "  " ++ a ++ S.repeat " " (width - S.byteLength a + 3) +
 -- Rows of two columns, the first padded to the widest.
 table : Vector (String, String) -> String
 table rows =
-  let
-    width = V.foldl (\(w : Int) (r : (String, String)) -> max w (S.byteLength (fst r))) 0 rows
+  let width = V.foldl (\(w : Int) (r : (String, String)) -> max w (S.byteLength (fst r))) 0 rows
   in joinV "" (V.map (\(r : (String, String)) -> tableRow width r) rows)
 
 -- What help says of a flag: what was said of it, and what its declaration
@@ -775,21 +763,20 @@ table rows =
 -- called.
 flagHelp : Arg -> String
 flagHelp a =
-  let
-    choices =
-      case argKind a of
-        Kind.Option (Kind.Choice names) -> " [possible values: " ++ joinV ", " names ++ "]"
-        Kind.Option (Kind.Many (Kind.Choice names)) ->
-          " [possible values: " ++ joinV ", " names ++ "]"
-        _ -> ""
-    otherwise =
-      case otherwiseOf a of
-        Just d -> " [default: " ++ d ++ "]"
-        Nothing -> ""
-    aliases =
-      if V.isEmpty (aliasesOf a)
-        then ""
-        else " [alias: " ++ joinV ", " (V.map (\(n : String) -> "--" ++ n) (aliasesOf a)) ++ "]"
+  let choices =
+        case argKind a of
+          Kind.Option (Kind.Choice names) -> " [possible values: " ++ joinV ", " names ++ "]"
+          Kind.Option (Kind.Many (Kind.Choice names)) ->
+            " [possible values: " ++ joinV ", " names ++ "]"
+          _ -> ""
+      otherwise =
+        case otherwiseOf a of
+          Just d -> " [default: " ++ d ++ "]"
+          Nothing -> ""
+      aliases =
+        if V.isEmpty (aliasesOf a)
+          then ""
+          else " [alias: " ++ joinV ", " (V.map (\(n : String) -> "--" ++ n) (aliasesOf a)) ++ "]"
   in argHelp a ++ choices ++ otherwise ++ aliases
 
 flagRows : Vector Arg -> Vector (String, String)
@@ -818,18 +805,17 @@ noneSaid s
 @pub
 usage : Spec -> String
 usage s =
-  let
-    p = program s
-    about = case s of Spec.Spec q a cs w -> a
-    rows =
-      V.append (V.map commandRow (namedOf s)) (V.fromList #[
-        ("help [<command>]", "Say what the program or a command takes"),
-        ("completions bash", "Print a completion script for bash")
-      ])
-    options =
-      V.append (flagRows (everywhereOf s)) (if S.isEmpty (versionOf s)
-        then V.empty
-        else V.singleton ("-V, --version", "Say which version this is"))
+  let p = program s
+      about = case s of Spec.Spec q a cs w -> a
+      rows =
+        V.append (V.map commandRow (namedOf s)) (V.fromList #[
+          ("help [<command>]", "Say what the program or a command takes"),
+          ("completions bash", "Print a completion script for bash")
+        ])
+      options =
+        V.append (flagRows (everywhereOf s)) (if S.isEmpty (versionOf s)
+          then V.empty
+          else V.singleton ("-V, --version", "Say which version this is"))
   in p ++ " -- " ++ about ++ "\n\nUsage: " ++ p ++ " <command> [arguments]\n\nCommands:\n" ++ table rows ++ (if V.isEmpty options
     then ""
     else "\nOptions:\n" ++ table options) ++ noneSaid s ++ "\n`" ++ p ++ " help <command>` says what a command takes.\n"
@@ -849,16 +835,14 @@ commandUsage s c =
 
 flagSignature : Arg -> String
 flagSignature a =
-  let
-    short = if S.isEmpty (shortOf a) then "" else "-" ++ shortOf a ++ ", "
+  let short = if S.isEmpty (shortOf a) then "" else "-" ++ shortOf a ++ ", "
   in case argKind a of
     Kind.Option x -> short ++ "--" ++ longOf a ++ " <" ++ valueNameOf a ++ ">"
     _ -> short ++ "--" ++ longOf a
 
 flagsNote : Command -> String
 flagsNote c =
-  let
-    fs = flagsOf c
+  let fs = flagsOf c
   in if V.isEmpty fs
     then "`" ++ commandName c ++ "` takes no flags"
     else "`" ++ commandName c ++ "` takes " ++ joinV ", " (V.map (\(f : Arg) ->
@@ -878,10 +862,9 @@ completionArm s c =
 @pub
 bashCompletion : Spec -> String
 bashCompletion s =
-  let
-    p = program s
-    fn = "_" ++ S.join "_" (S.split "-" p)
-    words =
-      joinV " " (V.append (V.map commandName (namedOf s)) (V.fromList #["help", "completions"]))
-    arms = joinV "" (V.map (\(c : Command) -> completionArm s c) (namedOf s))
+  let p = program s
+      fn = "_" ++ S.join "_" (S.split "-" p)
+      words =
+        joinV " " (V.append (V.map commandName (namedOf s)) (V.fromList #["help", "completions"]))
+      arms = joinV "" (V.map (\(c : Command) -> completionArm s c) (namedOf s))
   in fn ++ "() {\n  local cur=\"\${COMP_WORDS[COMP_CWORD]}\"\n  if [ \"$COMP_CWORD\" -eq 1 ]; then\n    COMPREPLY=($(compgen -W \"" ++ words ++ "\" -- \"$cur\"))\n    return\n  fi\n  case \"\${COMP_WORDS[1]}\" in\n" ++ arms ++ "  esac\n}\ncomplete -o default -F " ++ fn ++ " " ++ p ++ "\n"

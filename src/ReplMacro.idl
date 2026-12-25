@@ -179,8 +179,7 @@ writtenWrong feature value
 -- original's order and words.
 replProblems : Vector ReplFeature -> Maybe (Loc, String)
 replProblems fs =
-  let
-    listed = replFeatures |> V.map (\(x : String) -> "`${x}`") |> V.toList |> S.join ", "
+  let listed = replFeatures |> V.map (\(x : String) -> "`${x}`") |> V.toList |> S.join ", "
   in case V.find (\(f : ReplFeature) -> not (hasName (featureName f) replFeatures)) fs of
     Just f -> Just (featureAt f, "a prompt has no `${featureName f}`: it has ${listed}")
     Nothing ->
@@ -219,11 +218,10 @@ repl call =
         Nothing ->
           -- The database's language server, if one is declared: a prompt
           -- colours what is typed as it colours a file.
-          let
-            server =
-              case MacroP.lookupAs (serverOf db) of
-                Ok s -> Just s
-                Err _ -> Nothing
+          let server =
+                case MacroP.lookupAs (serverOf db) of
+                  Ok s -> Just s
+                  Err _ -> Nothing
           in templates (holesOf call more fs) (replCode (if pub
             then "@pub\n"
             else "") name lang db mode more server fs)
@@ -297,60 +295,61 @@ replCode
   -> Vector ReplFeature
   -> List Piece
 replCode pub name lang db mode more server fs =
-  let
-    paint =
-      case server of
-        Just s -> "(Just (Lingua.Repl.paintedIn lingua_db $f_text tokens${s}))"
-        Nothing -> "Nothing"
-    errors = if has fs "errors" then typed "errors" else "Lingua.Repl.noErrors"
-    indent = if has fs "indent" then "$f_indent" else "Lingua.Repl.noIndent"
-    completion = if has fs "completion" then typedAt "completion" else "Lingua.Repl.noCompletions"
-    -- What the finder shows: what the language's `search` finds, or else
-    -- its declarations ranked by the letters of the query.
-    decls =
-      if has fs "search"
-        then typedAt "search"
-        else if has fs "declarations"
-          then "(Lingua.Repl.declaredIn lingua_db $f_text $f_declarations)"
-          else "Lingua.Repl.noneFound"
-    commands = if has fs "commands" then "$f_commands" else "Std.Collections.Vector.empty"
-    panes =
-      if has fs "panes"
-        then "(Lingua.Repl.panesIn lingua_db $f_text $f_panes)"
-        else "Std.Collections.Vector.empty"
-    modes =
-      if has fs "modes"
-        then "(Lingua.Repl.modesIn lingua_db $f_modes)"
-        else "Std.Collections.Vector.empty"
-    status =
-      if has fs "status"
-        then "(Lingua.Repl.statusIn lingua_db $f_status)"
-        else "Lingua.Repl.noStatus"
-    -- How the prompt goes about what is not an entry.
-    own =
-      "(Std.Collections.Vector.fromList #[${S.join ", " (V.toList (V.map quoted (M.withDefault (V.fromList #["help", "quit", "theme"]) (M.map ownNamed (given fs "own")))))}])"
-    unknown =
-      if has fs "unknown" then "(Just (Lingua.Repl.unknownIn lingua_db $f_unknown))" else "Nothing"
-    manner =
-      "(Lingua.Repl.manner ${own} ${unknown} ${flag (given fs "remember" == Just "lines")} ${flag (given fs "interrupt" == Just "quit")})"
-    -- What entering an entry answers, a part at a time.
-    eval =
-      if has fs "answer"
-        then typed "answer"
-        else if has fs "speak"
-          then "(Lingua.Repl.spokenIn lingua_db $f_text $f_speak)"
-          else "(Lingua.Repl.saying ${typed "eval"})"
-    prompt = quoted (M.withDefault "> " (given fs "prompt"))
-    editorOn =
-      if has fs "tree"
-        then "(Lingua.Repl.editorWith ${prompt} ${paint} ${typed "tree"} ${errors} display ${indent} ${completion} ${decls} (Lingua.Repl.commandNamesWith ${commands} ${own}) ${panes})"
-        else "(Lingua.Repl.editorWithout ${prompt} ${paint} ${decls} (Lingua.Repl.commandNamesWith ${commands} ${own}) ${panes})"
-    rest =
-      "${quoted (M.withDefault "" (given fs "theme"))} ${quoted (M.withDefault "" (given fs "history"))} ${eval} lingua_db ${commands} ${panes} ${modes} ${status} ${manner}"
-    dbTy = "Lingua.Query.Db ${db}Key ${db}Value"
-    effects = Text "${pub}effect ${name}Effects = {Console, Terminal, Fs, Mut, Thread, Div $more}"
-    body =
-      if mode
-        then Text "${pub}mode${name} : ${dbTy} -> String -> Maybe String ! ${name}Effects\nmode${name} lingua_db lingua_arg = let { ${startedOf fs "lingua_arg"} } in Lingua.Repl.runMode ${editorOn} ${rest}"
-        else Text "${pub}run${name} : () -> () ! ${name}Effects\nrun${name} lingua_u = let { lingua_db = new${db} (); ${startedOf fs "\"\""} } in Lingua.Repl.run ${editorOn} ${rest}"
+  let paint =
+        case server of
+          Just s -> "(Just (Lingua.Repl.paintedIn lingua_db $f_text tokens${s}))"
+          Nothing -> "Nothing"
+      errors = if has fs "errors" then typed "errors" else "Lingua.Repl.noErrors"
+      indent = if has fs "indent" then "$f_indent" else "Lingua.Repl.noIndent"
+      completion = if has fs "completion" then typedAt "completion" else "Lingua.Repl.noCompletions"
+      -- What the finder shows: what the language's `search` finds, or else
+      -- its declarations ranked by the letters of the query.
+      decls =
+        if has fs "search"
+          then typedAt "search"
+          else if has fs "declarations"
+            then "(Lingua.Repl.declaredIn lingua_db $f_text $f_declarations)"
+            else "Lingua.Repl.noneFound"
+      commands = if has fs "commands" then "$f_commands" else "Std.Collections.Vector.empty"
+      panes =
+        if has fs "panes"
+          then "(Lingua.Repl.panesIn lingua_db $f_text $f_panes)"
+          else "Std.Collections.Vector.empty"
+      modes =
+        if has fs "modes"
+          then "(Lingua.Repl.modesIn lingua_db $f_modes)"
+          else "Std.Collections.Vector.empty"
+      status =
+        if has fs "status"
+          then "(Lingua.Repl.statusIn lingua_db $f_status)"
+          else "Lingua.Repl.noStatus"
+      -- How the prompt goes about what is not an entry.
+      own =
+        "(Std.Collections.Vector.fromList #[${S.join ", " (V.toList (V.map quoted (M.withDefault (V.fromList #["help", "quit", "theme"]) (M.map ownNamed (given fs "own")))))}])"
+      unknown =
+        if has fs "unknown"
+          then "(Just (Lingua.Repl.unknownIn lingua_db $f_unknown))"
+          else "Nothing"
+      manner =
+        "(Lingua.Repl.manner ${own} ${unknown} ${flag (given fs "remember" == Just "lines")} ${flag (given fs "interrupt" == Just "quit")})"
+      -- What entering an entry answers, a part at a time.
+      eval =
+        if has fs "answer"
+          then typed "answer"
+          else if has fs "speak"
+            then "(Lingua.Repl.spokenIn lingua_db $f_text $f_speak)"
+            else "(Lingua.Repl.saying ${typed "eval"})"
+      prompt = quoted (M.withDefault "> " (given fs "prompt"))
+      editorOn =
+        if has fs "tree"
+          then "(Lingua.Repl.editorWith ${prompt} ${paint} ${typed "tree"} ${errors} display ${indent} ${completion} ${decls} (Lingua.Repl.commandNamesWith ${commands} ${own}) ${panes})"
+          else "(Lingua.Repl.editorWithout ${prompt} ${paint} ${decls} (Lingua.Repl.commandNamesWith ${commands} ${own}) ${panes})"
+      rest =
+        "${quoted (M.withDefault "" (given fs "theme"))} ${quoted (M.withDefault "" (given fs "history"))} ${eval} lingua_db ${commands} ${panes} ${modes} ${status} ${manner}"
+      dbTy = "Lingua.Query.Db ${db}Key ${db}Value"
+      effects = Text "${pub}effect ${name}Effects = {Console, Terminal, Fs, Mut, Thread, Div $more}"
+      body =
+        if mode
+          then Text "${pub}mode${name} : ${dbTy} -> String -> Maybe String ! ${name}Effects\nmode${name} lingua_db lingua_arg = let { ${startedOf fs "lingua_arg"} } in Lingua.Repl.runMode ${editorOn} ${rest}"
+          else Text "${pub}run${name} : () -> () ! ${name}Effects\nrun${name} lingua_u = let { lingua_db = new${db} (); ${startedOf fs "\"\""} } in Lingua.Repl.run ${editorOn} ${rest}"
   in effects :: body :: Nil

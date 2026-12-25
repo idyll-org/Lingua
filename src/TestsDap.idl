@@ -66,8 +66,7 @@ toyRun t budget
   | budget <= 0 = (t, Nothing)
   | t.tLimit > 0 and t.tAt >= t.tLimit = (t, Just (Stop.Exited "done"))
   | otherwise =
-    let
-      next = { t | tAt = t.tAt + 1 }
+    let next = { t | tAt = t.tAt + 1 }
     in if t.tMode != Mode.Continue
       then (next, Just Stop.Step)
       else if V.any (\(s : Int) -> s == next.tAt) t.tStops
@@ -99,13 +98,12 @@ launching lines =
 -- command a response is to and whether it succeeded.
 brief : Json -> String
 brief j =
-  let
-    t = j |> J.get "type" |> M.andThen J.asString |> M.withDefault ""
+  let t = j |> J.get "type" |> M.andThen J.asString |> M.withDefault ""
   in if t == "event"
-    then (let
-      name = j |> J.get "event" |> M.andThen J.asString |> M.withDefault ""
-      reason = M.withDefault "" (M.andThen J.asString (J.path (V.fromList #["body", "reason"]) j))
-    in if S.isEmpty reason then "event ${name}" else "event ${name} ${reason}")
+    then (let name = j |> J.get "event" |> M.andThen J.asString |> M.withDefault ""
+              reason =
+                M.withDefault "" (M.andThen J.asString (J.path (V.fromList #["body", "reason"]) j))
+          in if S.isEmpty reason then "event ${name}" else "event ${name} ${reason}")
     else "${M.withDefault "" (M.andThen J.asString (J.get "command" j))} ${if M.andThen J.asBool (J.get "success" j) == Just True then "ok" else "refused"}"
 
 -- The first of an array at `path` in the `i`th message, and its `key`.
@@ -117,79 +115,76 @@ firstAt said i path key =
 @test
 aProgramStopsAtItsBreakpointAndRunsToItsEnd : () -> () ! Test
 aProgramStopsAtItsBreakpointAndRunsToItsEnd u =
-  let
-    said =
-      debugged (V.append (launching 5) (V.fromList #[
-        req 5 "stackTrace" Nil,
-        req 6 "variables" #[("variablesReference", J.jInt 1)],
-        req 7 "continue" Nil
-      ])) 100 toy
-    a =
-      assertEq (V.map brief said) (V.fromList #[
-        "initialize ok",
-        "launch ok",
-        "event initialized",
-        "setBreakpoints ok",
-        "configurationDone ok",
-        "event stopped breakpoint",
-        "stackTrace ok",
-        "variables ok",
-        "continue ok",
-        "event output",
-        "event exited",
-        "event terminated"
-      ]) "launched, stopped where it was asked to, looked at, and run on to its end"
-    b =
-      assertEq (firstAt said 6 #[
-        "body",
-        "stackFrames"
-      ] "line") (Just (J.jInt 3)) "on the line of the breakpoint"
-    c =
-      assertEq (firstAt said 7 #[
-        "body",
-        "variables"
-      ] "value") (Just (J.jString "3")) "holding what it holds there"
+  let said =
+        debugged (V.append (launching 5) (V.fromList #[
+          req 5 "stackTrace" Nil,
+          req 6 "variables" #[("variablesReference", J.jInt 1)],
+          req 7 "continue" Nil
+        ])) 100 toy
+      a =
+        assertEq (V.map brief said) (V.fromList #[
+          "initialize ok",
+          "launch ok",
+          "event initialized",
+          "setBreakpoints ok",
+          "configurationDone ok",
+          "event stopped breakpoint",
+          "stackTrace ok",
+          "variables ok",
+          "continue ok",
+          "event output",
+          "event exited",
+          "event terminated"
+        ]) "launched, stopped where it was asked to, looked at, and run on to its end"
+      b =
+        assertEq (firstAt said 6 #[
+          "body",
+          "stackFrames"
+        ] "line") (Just (J.jInt 3)) "on the line of the breakpoint"
+      c =
+        assertEq (firstAt said 7 #[
+          "body",
+          "variables"
+        ] "value") (Just (J.jString "3")) "holding what it holds there"
   in assertEq (V.map (\(j : Json) -> M.andThen J.asInt (J.get "seq" j)) said) (V.map (\(i : Int) ->
     Just (i + 1)) (V.range 0 (V.len said))) "each message numbered after the one before"
 
 @test
 aStepStopsAtTheNextLine : () -> () ! Test
 aStepStopsAtTheNextLine u =
-  let
-    said =
-      debugged (V.append (launching 5) (V.fromList #[
-        req 5 "next" Nil,
-        req 6 "stackTrace" Nil
-      ])) 100 toy
-    a =
-      assertEq (V.map brief (V.drop said 5)) (V.fromList #[
-        "event stopped breakpoint",
-        "next ok",
-        "event stopped step",
-        "stackTrace ok"
-      ]) "a step, and a stop after it"
+  let said =
+        debugged (V.append (launching 5) (V.fromList #[
+          req 5 "next" Nil,
+          req 6 "stackTrace" Nil
+        ])) 100 toy
+      a =
+        assertEq (V.map brief (V.drop said 5)) (V.fromList #[
+          "event stopped breakpoint",
+          "next ok",
+          "event stopped step",
+          "stackTrace ok"
+        ]) "a step, and a stop after it"
   in assertEq (firstAt said 8 #["body", "stackFrames"] "line") (Just (J.jInt 4)) "one line on"
 
 @test
 aRunningProgramIsPaused : () -> () ! Test
 aRunningProgramIsPaused u =
   -- A program with no end, and no breakpoint it reaches: only a pause stops it.
-  let
-    said =
-      debugged (V.fromList #[
-        req 1 "initialize" Nil,
-        req 2 "launch" #[("program", J.jString "/p.toy"), ("lines", J.jInt 0)],
-        req 3 "configurationDone" Nil,
-        req 4 "pause" Nil,
-        req 5 "evaluate" #[("expression", J.jString "line")]
-      ]) 3 toy
-    a =
-      assertEq (V.map brief (V.drop said 3)) (V.fromList #[
-        "configurationDone ok",
-        "pause ok",
-        "event stopped pause",
-        "evaluate ok"
-      ]) "it ran, and stopped when it was asked to"
+  let said =
+        debugged (V.fromList #[
+          req 1 "initialize" Nil,
+          req 2 "launch" #[("program", J.jString "/p.toy"), ("lines", J.jInt 0)],
+          req 3 "configurationDone" Nil,
+          req 4 "pause" Nil,
+          req 5 "evaluate" #[("expression", J.jString "line")]
+        ]) 3 toy
+      a =
+        assertEq (V.map brief (V.drop said 3)) (V.fromList #[
+          "configurationDone ok",
+          "pause ok",
+          "event stopped pause",
+          "evaluate ok"
+        ]) "it ran, and stopped when it was asked to"
   in assertEq (M.andThen (J.path (V.fromList #[
     "body",
     "result"
@@ -198,14 +193,13 @@ aRunningProgramIsPaused u =
 @test
 whatCannotBeDoneIsRefused : () -> () ! Test
 whatCannotBeDoneIsRefused u =
-  let
-    said =
-      debugged (V.fromList #[
-        req 1 "launch" #[("program", J.jString "/nowhere.toy")],
-        req 2 "continue" Nil,
-        req 3 "launch" Nil,
-        req 4 "restartFrame" Nil
-      ]) 1 toy
+  let said =
+        debugged (V.fromList #[
+          req 1 "launch" #[("program", J.jString "/nowhere.toy")],
+          req 2 "continue" Nil,
+          req 3 "launch" Nil,
+          req 4 "restartFrame" Nil
+        ]) 1 toy
   in assertEq (V.map brief said) (V.fromList #[
     "event output",
     "launch refused",
@@ -217,18 +211,17 @@ whatCannotBeDoneIsRefused u =
 @test
 linesAreCountedAsTheEditorCountsThem : () -> () ! Test
 linesAreCountedAsTheEditorCountsThem u =
-  let
-    said =
-      debugged (V.fromList #[
-        req 1 "initialize" #[("linesStartAt1", J.jBool False)],
-        req 2 "launch" #[("program", J.jString "/p.toy")],
-        req 3 "setBreakpoints" #[
-          ("source", J.jObject (V.singleton ("path", J.jString "/p.toy"))),
-          ("breakpoints", J.jArray (V.singleton (J.jObject (V.singleton ("line", J.jInt 2)))))
-        ],
-        req 4 "configurationDone" Nil,
-        req 5 "stackTrace" Nil
-      ]) 100 toy
+  let said =
+        debugged (V.fromList #[
+          req 1 "initialize" #[("linesStartAt1", J.jBool False)],
+          req 2 "launch" #[("program", J.jString "/p.toy")],
+          req 3 "setBreakpoints" #[
+            ("source", J.jObject (V.singleton ("path", J.jString "/p.toy"))),
+            ("breakpoints", J.jArray (V.singleton (J.jObject (V.singleton ("line", J.jInt 2)))))
+          ],
+          req 4 "configurationDone" Nil,
+          req 5 "stackTrace" Nil
+        ]) 100 toy
   in assertEq (firstAt said 6 #[
     "body",
     "stackFrames"

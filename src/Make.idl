@@ -263,10 +263,9 @@ visitDeps us root path done dir deps =
 
 circle : Vector String -> String -> String
 circle path dir =
-  let
-    at =
-      V.foldl (\(a : Int) (i : Int) ->
-        if V.get path i == Just dir then i else a) 0 (V.range 0 (V.len path))
+  let at =
+        V.foldl (\(a : Int) (i : Int) ->
+          if V.get path i == Just dir then i else a) 0 (V.range 0 (V.len path))
   in "the units " ++ joinWith " -> " (V.pushBack (V.drop path at) dir) ++ " depend on each other in a circle"
 
 -- The units in rounds: each round's units depend only on earlier rounds'.
@@ -278,11 +277,10 @@ rounds us = roundsFrom us V.empty
 @terminating
 roundsFrom : Vector (String, Vector String) -> Vector String -> Vector (Vector String)
 roundsFrom us placed =
-  let
-    left = V.filter (\(u : (String, Vector String)) -> not (has (fst u) placed)) us
-    ready =
-      V.map (\(u : (String, Vector String)) -> fst u) (V.filter (\(u : (String, Vector String)) ->
-        V.all (\(d : String) -> has d placed) (snd u)) left)
+  let left = V.filter (\(u : (String, Vector String)) -> not (has (fst u) placed)) us
+      ready =
+        V.map (\(u : (String, Vector String)) -> fst u) (V.filter (\(u : (String, Vector String)) ->
+          V.all (\(d : String) -> has d placed) (snd u)) left)
   in if V.isEmpty left or V.isEmpty ready
     then V.empty
     else V.pushFront (roundsFrom us (V.append placed ready)) ready
@@ -318,9 +316,8 @@ readJson path = path |> readToString |> okOf |> M.andThen (\(text : String) -> o
 -- another compiler built says nothing about what this one would.
 ours : Json -> Bool ! Runtime
 ours state =
-  let
-    c = M.andThen J.asString (J.get "compiler" state)
-    l = M.andThen J.asInt (J.get "lingua" state)
+  let c = M.andThen J.asString (J.get "compiler" state)
+      l = M.andThen J.asInt (J.get "lingua" state)
   in c == Just (compilerId ()) and l == Just layout
 
 -- What the units were compiled from when each link last ran, as one number,
@@ -365,8 +362,7 @@ compilerId u =
 
 runningCompiler : () -> String ! Runtime
 runningCompiler u =
-  let
-    exe = currentExe ()
+  let exe = currentExe ()
   in if S.isEmpty exe
     then ""
     else case metadata exe of
@@ -410,9 +406,8 @@ readKept path decode =
 -- place, so that a build running beside this one never reads half of it.
 writeInterface : String -> Datum -> Result String () ! Runtime
 writeInterface path d =
-  let
-    made = M.map createDirAll (Path.parent path)
-    aside = path ++ "." ++ showI (currentPid ())
+  let made = M.map createDirAll (Path.parent path)
+      aside = path ++ "." ++ showI (currentPid ())
   in case d |> datumJson |> J.render |> writeString aside of
     Err why -> Err ("could not write " ++ path ++ ": " ++ why ++ "\n")
     Ok _ ->
@@ -432,14 +427,13 @@ namesIn dir = M.withDefault V.empty (M.map vec (okOf (readDir dir)))
 -- no longer depended on, or one named another way by an older Lingua.
 prune : String -> String -> Vector String -> () ! Runtime
 prune root sub owned =
-  let
-    unitsDir = Path.join (home (Path.normalize root) sub) "units"
-    interfaces = Path.join (home (Path.normalize root) sub) "interfaces"
-    a =
-      V.foldl (\(u : ()) (name : String) ->
-        if has name owned
-          then u
-          else name |> Path.join unitsDir |> removeDirAll |> dropped) () (namesIn unitsDir)
+  let unitsDir = Path.join (home (Path.normalize root) sub) "units"
+      interfaces = Path.join (home (Path.normalize root) sub) "interfaces"
+      a =
+        V.foldl (\(u : ()) (name : String) ->
+          if has name owned
+            then u
+            else name |> Path.join unitsDir |> removeDirAll |> dropped) () (namesIn unitsDir)
   in V.foldl (\(u : ()) (name : String) ->
     -- A unit's interface, or one being written beside it -- by this build
     -- or by another of the same units running now.
@@ -452,20 +446,19 @@ dropped r = ()
 
 saveState : String -> String -> HashMap String Built -> Vector (String, Int) -> () ! Runtime
 saveState root sub state links =
-  let
-    us = V.map (\(p : (String, Built)) -> (fst p, builtJson (snd p))) (HashMap.toVec state)
-    made = createDirAll (home root sub)
-    aside = statePath root sub ++ "." ++ showI (currentPid ())
-    w =
-      vec #[
-        ("lingua", J.jInt layout),
-        ("compiler", J.jString (compilerId ())),
-        ("units", J.jObject us),
-        ("links", J.jObject (V.map (\(l : (String, Int)) -> (fst l, J.jInt (snd l))) links))
-      ]
-        |> J.jObject
-        |> J.render
-        |> writeString aside
+  let us = V.map (\(p : (String, Built)) -> (fst p, builtJson (snd p))) (HashMap.toVec state)
+      made = createDirAll (home root sub)
+      aside = statePath root sub ++ "." ++ showI (currentPid ())
+      w =
+        vec #[
+          ("lingua", J.jInt layout),
+          ("compiler", J.jString (compilerId ())),
+          ("units", J.jObject us),
+          ("links", J.jObject (V.map (\(l : (String, Int)) -> (fst l, J.jInt (snd l))) links))
+        ]
+          |> J.jObject
+          |> J.render
+          |> writeString aside
   in sub |> statePath root |> rename aside |> dropped
 
 builtJson : Built -> Json
@@ -570,10 +563,9 @@ makeRoots
   -> (Datum -> Result String i)
   -> Bool ! Runtime
 makeRoots parallel lang us base roots opts compile link encode decode =
-  let
-    each =
-      V.foldl (\(acc : Vector String) (r : String) ->
-        if has r acc then acc else V.pushBack acc r) V.empty (V.map Path.normalize roots)
+  let each =
+        V.foldl (\(acc : Vector String) (r : String) ->
+          if has r acc then acc else V.pushBack acc r) V.empty (V.map Path.normalize roots)
   in if V.isEmpty each
     then sayFailed ("there are no roots to build in " ++ base)
     else made parallel lang us base (V.map (\(r : String) ->
@@ -640,42 +632,40 @@ madeOf
   -> Vector (String, String, o)
   -> Bool ! Runtime
 madeOf parallel lang us base whole opts compile link encode decode graphed roots =
-  let
-    sub = us.sub
-    before = loadState base sub
-    done =
-      scheduled parallel (planFor us base before graphed decode opts) (carryOut encode compile) (keeping base sub encode) (reported lang base) graphed
-    dirs = V.map (\(u : (String, Vector String)) -> fst u) graphed
-    kept =
-      if not whole
-        then before
-        else V.foldl (\(m : HashMap String Built) (kv : (String, Built)) ->
-          if has (fst kv) dirs
-            then HashMap.insert (fst kv) (snd kv) m
-            else m) HashMap.empty (HashMap.toVec before)
-    state =
-      V.foldl (\(m : HashMap String Built) (d : Done i) ->
-        case d of
-          Done dir _ (Just b) _ -> HashMap.insert dir b m
-          _ -> m) kept done
-    pruned = if whole then prune base sub (V.map (\(d : String) -> outName base d) dirs) else ()
-    compiled = V.len (V.filter (\(d : Done i) -> outcomeOf d == Compiled) done)
-    fresh = V.len (V.filter (\(d : Done i) -> outcomeOf d == Fresh) done)
-    failed = V.len (V.filter (\(d : Done i) -> failedOutcome (outcomeOf d)) done)
-    w =
-      writeOutput (lang ++ ": " ++ showI compiled ++ " compiled, " ++ showI fresh ++ " up to date" ++ (if failed > 0
-        then ", " ++ showI failed ++ " failed"
-        else "") ++ "\n")
-    was = loadLinks base sub
-    -- What is kept is written again only when it is not what was read: a
-    -- build that compiled nothing writes nothing.
-    same = compiled == 0 and HashMap.size state == HashMap.size before
+  let sub = us.sub
+      before = loadState base sub
+      done =
+        scheduled parallel (planFor us base before graphed decode opts) (carryOut encode compile) (keeping base sub encode) (reported lang base) graphed
+      dirs = V.map (\(u : (String, Vector String)) -> fst u) graphed
+      kept =
+        if not whole
+          then before
+          else V.foldl (\(m : HashMap String Built) (kv : (String, Built)) ->
+            if has (fst kv) dirs
+              then HashMap.insert (fst kv) (snd kv) m
+              else m) HashMap.empty (HashMap.toVec before)
+      state =
+        V.foldl (\(m : HashMap String Built) (d : Done i) ->
+          case d of
+            Done dir _ (Just b) _ -> HashMap.insert dir b m
+            _ -> m) kept done
+      pruned = if whole then prune base sub (V.map (\(d : String) -> outName base d) dirs) else ()
+      compiled = V.len (V.filter (\(d : Done i) -> outcomeOf d == Compiled) done)
+      fresh = V.len (V.filter (\(d : Done i) -> outcomeOf d == Fresh) done)
+      failed = V.len (V.filter (\(d : Done i) -> failedOutcome (outcomeOf d)) done)
+      w =
+        writeOutput (lang ++ ": " ++ showI compiled ++ " compiled, " ++ showI fresh ++ " up to date" ++ (if failed > 0
+          then ", " ++ showI failed ++ " failed"
+          else "") ++ "\n")
+      was = loadLinks base sub
+      -- What is kept is written again only when it is not what was read: a
+      -- build that compiled nothing writes nothing.
+      same = compiled == 0 and HashMap.size state == HashMap.size before
   in case link of
     Nothing -> let k = keepState base sub state same was was in failed == 0
     Just put ->
-      let
-        ran = linkAll whole base sub opts put decode done graphed state roots was
-        k = keepState base sub state same was (fst ran)
+      let ran = linkAll whole base sub opts put decode done graphed state roots was
+          k = keepState base sub state same was (fst ran)
       in snd ran
 
 scheduled
@@ -747,16 +737,15 @@ linkAll
   -> Vector (String, Int)
   -> (Vector (String, Int), Bool) ! Runtime
 linkAll whole base sub opts put decode done graphed state roots was =
-  let
-    inOrder = V.concat (rounds graphed)
-    table =
-      V.foldl (\(m : HashMap String (Vector String)) (u : (String, Vector String)) ->
-        HashMap.insert (fst u) (snd u) m) HashMap.empty graphed
-    unbuilt =
-      V.concatMap (\(d : Done i) ->
-        case d of
-          Done dir _ Nothing _ -> V.singleton dir
-          _ -> V.empty) done
+  let inOrder = V.concat (rounds graphed)
+      table =
+        V.foldl (\(m : HashMap String (Vector String)) (u : (String, Vector String)) ->
+          HashMap.insert (fst u) (snd u) m) HashMap.empty graphed
+      unbuilt =
+        V.concatMap (\(d : Done i) ->
+          case d of
+            Done dir _ Nothing _ -> V.singleton dir
+            _ -> V.empty) done
   in V.foldl (\(acc : (Vector (String, Int), Bool)) (r : (String, String, o)) ->
     linkOne whole base sub opts put decode done state inOrder table unbuilt acc r) (was, True) roots
 
@@ -779,41 +768,38 @@ linkOne
 linkOne whole base sub opts put decode done state inOrder table unbuilt acc r =
   case (acc, r) of
     ((links, ok), (root, out, linkOptions)) ->
-      let
-        reached = reachFrom table table root
-        these = V.filter (\(d : String) -> HashMap.member d reached) inOrder
-        from =
-          hash (opts.linkKey linkOptions, V.toList (V.concatMap (\(dir : String) ->
-            case HashMap.lookup dir state of
-              Just (Built s ds _) -> V.singleton (dir, s, V.toList ds)
-              Nothing -> V.empty) these))
-        others = V.filter (\(l : (String, Int)) -> fst l != out) links
+      let reached = reachFrom table table root
+          these = V.filter (\(d : String) -> HashMap.member d reached) inOrder
+          from =
+            hash (opts.linkKey linkOptions, V.toList (V.concatMap (\(dir : String) ->
+              case HashMap.lookup dir state of
+                Just (Built s ds _) -> V.singleton (dir, s, V.toList ds)
+                Nothing -> V.empty) these))
+          others = V.filter (\(l : (String, Int)) -> fst l != out) links
       in if V.any (\(d : String) -> has d unbuilt) these
         then (links, False)
         else if M.map (\(l : (String, Int)) -> snd l) (V.find (\(l : (String, Int)) ->
           fst l == out) links) == Just from and exists out
-          then let
-            v =
-              writeOutput ("   Fresh link" ++ (if whole
-                then ""
-                else " " ++ relative base root) ++ "\n")
-          in acc
-          else let
-            linking =
-              Linking
-                root
-                (V.concatMap (\(dir : String) ->
-                  case interfaceIn base sub decode done dir of
-                    Just c -> V.singleton (dir, c, outDir base sub dir)
-                    Nothing -> V.empty) these)
-                out
-          in case linkingIn (V.map (\(dir : String) -> outDir base sub dir) these) out (\(u : ()) ->
-            put linkOptions linking) of
-            Ok _ ->
-              let
-                v = writeOutput ("   Linked " ++ relative base root ++ "\n")
-              in (V.pushBack others (out, from), ok)
-            Err report -> let v = writeOutput ("   Failed link\n" ++ report) in (others, False)
+          then let v =
+                     writeOutput ("   Fresh link" ++ (if whole
+                       then ""
+                       else " " ++ relative base root) ++ "\n")
+               in acc
+          else let linking =
+                     Linking
+                       root
+                       (V.concatMap (\(dir : String) ->
+                         case interfaceIn base sub decode done dir of
+                           Just c -> V.singleton (dir, c, outDir base sub dir)
+                           Nothing -> V.empty) these)
+                       out
+               in case linkingIn (V.map (\(dir : String) -> outDir base sub dir) these) out (\(u
+                  : ()) ->
+                 put linkOptions linking) of
+                 Ok _ ->
+                   let v = writeOutput ("   Linked " ++ relative base root ++ "\n")
+                   in (V.pushBack others (out, from), ok)
+                 Err report -> let v = writeOutput ("   Failed link\n" ++ report) in (others, False)
 
 -- Where a build's link may write: a directory of its own under `target`.
 @pub
@@ -861,33 +847,31 @@ running
   -> Vector (Done i)
   -> Vector (Done i) ! Runtime
 running ch planOf work keep report us started tasks keepers done =
-  let
-    finished = \(d : String) -> V.any (\(x : Done i) -> dirOf x == d) done
-    ready =
-      V.filter (\(u : (String, Vector String)) ->
-        not (has (fst u) started) and V.all finished (snd u)) us
-    begun =
-      V.toList (V.map (\(u : (String, Vector String)) ->
-        u |> fst |> planOf done |> startUnit ch work) ready)
-    started2 = V.append started (V.map (\(u : (String, Vector String)) -> fst u) ready)
-    tasks2 = L.append tasks begun
+  let finished = \(d : String) -> V.any (\(x : Done i) -> dirOf x == d) done
+      ready =
+        V.filter (\(u : (String, Vector String)) ->
+          not (has (fst u) started) and V.all finished (snd u)) us
+      begun =
+        V.toList (V.map (\(u : (String, Vector String)) ->
+          u |> fst |> planOf done |> startUnit ch work) ready)
+      started2 = V.append started (V.map (\(u : (String, Vector String)) -> fst u) ready)
+      tasks2 = L.append tasks begun
   in if V.len started2 == V.len done
     then let -- Every thread is waited for: a build is not done while a unit's
-    -- interface is still being kept, and a unit whose could not be is not
-    -- built.
-      a = Thread.awaitAll tasks2
-      ends = vec (Thread.awaitAll keepers)
-    in V.map (\(d : Done i) ->
-      case V.find (\(e : (String, Result String ())) -> fst e == dirOf d) ends of
-        Just (dir, Err why) -> report (unkept dir why)
-        _ -> d) done
-    else let
-      r = report (Thread.receive ch)
-      keepers2 =
-        case keep r of
-          Just later -> L.append keepers ((keepOnThread (dirOf r) later) :: Nil)
-          Nothing -> keepers
-    in running ch planOf work keep report us started2 tasks2 keepers2 (V.pushBack done r)
+         -- interface is still being kept, and a unit whose could not be is not
+         -- built.
+         a = Thread.awaitAll tasks2
+         ends = vec (Thread.awaitAll keepers)
+         in V.map (\(d : Done i) ->
+           case V.find (\(e : (String, Result String ())) -> fst e == dirOf d) ends of
+             Just (dir, Err why) -> report (unkept dir why)
+             _ -> d) done
+    else let r = report (Thread.receive ch)
+             keepers2 =
+               case keep r of
+                 Just later -> L.append keepers ((keepOnThread (dirOf r) later) :: Nil)
+                 Nothing -> keepers
+         in running ch planOf work keep report us started2 tasks2 keepers2 (V.pushBack done r)
 
 startUnit
    : {o i : Type}
@@ -916,8 +900,7 @@ inTurn
   -> Vector (Done i) ! Runtime
 inTurn planOf work keep report us =
   V.foldl (\(done : Vector (Done i)) (dir : String) ->
-    let
-      r = work (planOf done dir)
+    let r = work (planOf done dir)
     in case keep r of
       Just later ->
         case later () of
@@ -930,8 +913,7 @@ reported lang root r = let w = writeOutput (said root (dirOf r) (outcomeOf r)) i
 
 said : String -> String -> Outcome -> String
 said root dir outcome =
-  let
-    name = relative root dir
+  let name = relative root dir
   in case outcome of
     Compiled -> "   Compiled " ++ name ++ "\n"
     Fresh -> "   Fresh " ++ name ++ "\n"
@@ -1021,13 +1003,12 @@ plan
   -> BuildOptions o
   -> Plan o i ! Runtime
 plan us root before done dir deps decode opts =
-  let
-    failedDep =
-      V.find (\(d : String) ->
-        V.any (\(x : Done i) ->
-          case x of
-            Done n _ Nothing _ -> n == d
-            _ -> False) done) deps
+  let failedDep =
+        V.find (\(d : String) ->
+          V.any (\(x : Done i) ->
+            case x of
+              Done n _ Nothing _ -> n == d
+              _ -> False) done) deps
   in case failedDep of
     Just d -> Stopped dir (relative root d ++ " did not build")
     Nothing ->
@@ -1053,11 +1034,11 @@ planRead us root before done dir deps decode opts sources manifest =
     Ok o ->
       let -- What a unit is compiled from: its sources, what of its options
       -- compiling depends on, and what the language says of the compiler.
-        fp = hash (V.toList sources, saltedKey us.salt (opts.compileKey o))
-        against =
-          V.concatMap (\(d : String) ->
-            M.withDefault V.empty (M.map (\(f : Int) ->
-              V.singleton (d, f)) (fingerprintIn done d))) deps
+      fp = hash (V.toList sources, saltedKey us.salt (opts.compileKey o))
+      against =
+        V.concatMap (\(d : String) ->
+          M.withDefault V.empty (M.map (\(f : Int) ->
+            V.singleton (d, f)) (fingerprintIn done d))) deps
       in case HashMap.lookup dir before of -- Fresh by fingerprints alone: no interface is read to say so, its own
       -- or another's -- only that its own is still there.
         Just (Built s ds f) ->
@@ -1088,8 +1069,7 @@ compiling
   -> o
   -> Plan o i ! Runtime
 compiling root sub decode done dir deps sources fp o =
-  let
-    imports = V.map (\(d : String) -> importOf root sub decode done d) deps
+  let imports = V.map (\(d : String) -> importOf root sub decode done d) deps
   in case V.find (\(x : Result String (String, i, Int)) -> isErr x) imports of
     Just (Err d) ->
       Stopped
@@ -1136,14 +1116,13 @@ carryOut
 carryOut encode compile (Stopped dir why) = Done dir (Blocked why) Nothing Nothing
 carryOut encode compile (Kept dir b) = Done dir Fresh (Just b) Nothing
 carryOut encode compile (Ready dir sources fp imports out o) =
-  let
-    against = V.map (\(x : (String, i, Int)) -> case x of (d, _, f) -> (d, f)) imports
-    unit =
-      Given
-        dir
-        sources
-        (V.map (\(x : (String, i, Int)) -> case x of (d, c, _) -> (d, c)) imports)
-        out
+  let against = V.map (\(x : (String, i, Int)) -> case x of (d, _, f) -> (d, f)) imports
+      unit =
+        Given
+          dir
+          sources
+          (V.map (\(x : (String, i, Int)) -> case x of (d, c, _) -> (d, c)) imports)
+          out
   in case sandboxed (V.map (\(s : (String, String)) -> fst s) sources) out (\(u : ()) ->
     compile o unit) of
     Err report -> Done dir (Broke report) Nothing Nothing
@@ -1193,27 +1172,25 @@ givenIn
   -> (Datum -> Result String i)
   -> Result String (Given i) ! Runtime
 givenIn us root roots dir decode =
-  let
-    r = Path.normalize root
-    d = Path.normalize dir
+  let r = Path.normalize root
+      d = Path.normalize dir
   in case graphOf us r roots of
     Err why -> Err why
     Ok graphed ->
-      let
-        state = loadState r us.sub
-        deps =
-          M.withDefault V.empty (M.map (\(u : (String, Vector String)) -> snd u) (V.find (\(u
-             : (String, Vector String)) ->
-            fst u == d) graphed))
-        imports =
-          V.foldl (\(acc : Result String (Vector (String, i))) (x : String) ->
-            case acc of
-              Err e -> Err e
-              Ok is ->
-                case M.andThen (\(b : Built) ->
-                  readInterface r us.sub x decode) (HashMap.lookup x state) of
-                  Just c -> Ok (V.pushBack is (x, c))
-                  Nothing -> Err (relative r x ++ " has not been built")) (Ok V.empty) deps
+      let state = loadState r us.sub
+          deps =
+            M.withDefault V.empty (M.map (\(u : (String, Vector String)) -> snd u) (V.find (\(u
+               : (String, Vector String)) ->
+              fst u == d) graphed))
+          imports =
+            V.foldl (\(acc : Result String (Vector (String, i))) (x : String) ->
+              case acc of
+                Err e -> Err e
+                Ok is ->
+                  case M.andThen (\(b : Built) ->
+                    readInterface r us.sub x decode) (HashMap.lookup x state) of
+                    Just c -> Ok (V.pushBack is (x, c))
+                    Nothing -> Err (relative r x ++ " has not been built")) (Ok V.empty) deps
       in case imports of
         Err e -> Err e
         Ok is ->
@@ -1307,23 +1284,22 @@ walk table known frontier seen =
 @pub
 sccs : Vector (String, Vector String) -> Vector (Vector String)
 sccs g =
-  let
-    nodes = V.map (\(x : (String, Vector String)) -> fst x) g
-    known =
-      V.foldl (\(m : HashMap String Bool) (n : String) ->
-        HashMap.insert n True m) HashMap.empty nodes
-    table =
-      V.foldl (\(m : HashMap String (Vector String)) (x : (String, Vector String)) ->
-        HashMap.insert (fst x) (snd x) m) HashMap.empty g
-    reach =
-      V.foldl (\(m : HashMap String (HashMap String Bool)) (n : String) ->
-        HashMap.insert n (reachFrom table known n) m) HashMap.empty nodes
-    comps =
-      V.foldl (\(acc : Vector (Vector String)) (n : String) ->
-        if V.any (\(c : Vector String) -> has n c) acc
-          then acc
-          else V.pushBack acc (V.filter (\(m : String) ->
-            reaches reach n m and reaches reach m n) nodes)) V.empty nodes
+  let nodes = V.map (\(x : (String, Vector String)) -> fst x) g
+      known =
+        V.foldl (\(m : HashMap String Bool) (n : String) ->
+          HashMap.insert n True m) HashMap.empty nodes
+      table =
+        V.foldl (\(m : HashMap String (Vector String)) (x : (String, Vector String)) ->
+          HashMap.insert (fst x) (snd x) m) HashMap.empty g
+      reach =
+        V.foldl (\(m : HashMap String (HashMap String Bool)) (n : String) ->
+          HashMap.insert n (reachFrom table known n) m) HashMap.empty nodes
+      comps =
+        V.foldl (\(acc : Vector (Vector String)) (n : String) ->
+          if V.any (\(c : Vector String) -> has n c) acc
+            then acc
+            else V.pushBack acc (V.filter (\(m : String) ->
+              reaches reach n m and reaches reach m n) nodes)) V.empty nodes
   in -- A component reaches strictly more than any it depends on, which does
   -- not reach it back: by how much each reaches is an order to check them in.
   V.map (\(x : ((Int, Int), Vector String)) ->
@@ -1370,19 +1346,17 @@ partKept m e =
   case M.andThen J.asString (J.get "name" e) of
     Nothing -> m
     Just name ->
-      let
-        n = \(k : String) -> M.withDefault 0 (M.andThen J.asInt (J.get k e))
-        against =
-          V.concatMap (\(a : Json) ->
-            case (M.andThen J.asString (J.get "name" a), M.andThen J.asInt (J.get "interface" a)) of
-              (Just an, Just af) -> V.singleton (an, af)
-              _ -> V.empty) (M.withDefault V.empty (M.andThen J.asArray (J.get "against" e)))
+      let n = \(k : String) -> M.withDefault 0 (M.andThen J.asInt (J.get k e))
+          against =
+            V.concatMap (\(a : Json) ->
+              case (M.andThen J.asString (J.get "name" a), M.andThen J.asInt (J.get "interface" a)) of
+                (Just an, Just af) -> V.singleton (an, af)
+                _ -> V.empty) (M.withDefault V.empty (M.andThen J.asArray (J.get "against" e)))
       in HashMap.insert name (n "sources", against, n "interface") m
 
 keepParts : String -> Vector (String, Int, Vector (String, Int), Int) -> Result String () ! Building
 keepParts dir kept =
-  let
-    u = makeDirAll dir
+  let u = makeDirAll dir
   in writeFile (Path.join dir "parts.json") (J.render (J.jArray (V.map keptJson kept)))
 
 keptJson : (String, Int, Vector (String, Int), Int) -> Json
@@ -1418,32 +1392,31 @@ record Parted = {
 
 parted : Vector (String, String) -> Vector (String, Vector String) -> Parted
 parted sources said =
-  let
-    paths = V.map (\(s : (String, String)) -> fst s) sources
-    g =
-      V.map (\(path : String) ->
-        (path, V.filter (\(d : String) -> has d paths) (M.withDefault V.empty (M.map (\(x
-           : (String, Vector String)) ->
-          snd x) (V.find (\(x : (String, Vector String)) -> fst x == path) said))))) paths
-    cs = sccs g
-    ns = V.map partName cs
-    partOfPath =
-      V.foldl (\(m : HashMap String String) (i : Int) ->
-        V.foldl (\(m2 : HashMap String String) (path : String) ->
-          HashMap.insert path (V.getOr "" ns i) m2) m (V.getOr V.empty cs i)) HashMap.empty (V.range 0 (V.len cs))
-    table =
-      V.foldl (\(m : HashMap String (Vector String)) (x : (String, Vector String)) ->
-        HashMap.insert (fst x) (snd x) m) HashMap.empty g
-    -- The parts each part imports: those its sources import, but itself.
-    imps =
-      V.map (\(i : Int) ->
-        importsOfPart table partOfPath (V.getOr "" ns i) (V.getOr V.empty cs i)) (V.range 0 (V.len cs))
-    -- How deep each part is: one more than the deepest it imports. Parts of
-    -- one depth do not import each other, and are compiled at once.
-    ds =
-      V.foldl (\(m : HashMap String Int) (i : Int) ->
-        HashMap.insert (V.getOr "" ns i) (1 + V.foldl (\(d : Int) (n : String) ->
-          max d (HashMap.getOr 0 n m)) 0 (V.getOr V.empty imps i)) m) HashMap.empty (V.range 0 (V.len cs))
+  let paths = V.map (\(s : (String, String)) -> fst s) sources
+      g =
+        V.map (\(path : String) ->
+          (path, V.filter (\(d : String) -> has d paths) (M.withDefault V.empty (M.map (\(x
+             : (String, Vector String)) ->
+            snd x) (V.find (\(x : (String, Vector String)) -> fst x == path) said))))) paths
+      cs = sccs g
+      ns = V.map partName cs
+      partOfPath =
+        V.foldl (\(m : HashMap String String) (i : Int) ->
+          V.foldl (\(m2 : HashMap String String) (path : String) ->
+            HashMap.insert path (V.getOr "" ns i) m2) m (V.getOr V.empty cs i)) HashMap.empty (V.range 0 (V.len cs))
+      table =
+        V.foldl (\(m : HashMap String (Vector String)) (x : (String, Vector String)) ->
+          HashMap.insert (fst x) (snd x) m) HashMap.empty g
+      -- The parts each part imports: those its sources import, but itself.
+      imps =
+        V.map (\(i : Int) ->
+          importsOfPart table partOfPath (V.getOr "" ns i) (V.getOr V.empty cs i)) (V.range 0 (V.len cs))
+      -- How deep each part is: one more than the deepest it imports. Parts of
+      -- one depth do not import each other, and are compiled at once.
+      ds =
+        V.foldl (\(m : HashMap String Int) (i : Int) ->
+          HashMap.insert (V.getOr "" ns i) (1 + V.foldl (\(d : Int) (n : String) ->
+            max d (HashMap.getOr 0 n m)) 0 (V.getOr V.empty imps i)) m) HashMap.empty (V.range 0 (V.len cs))
   in Parted { comps = cs, names = ns, imported = imps, depths = ds }
 
 importsOfPart
@@ -1455,8 +1428,7 @@ importsOfPart
 importsOfPart table partOfPath me members =
   V.foldl (\(acc : Vector String) (path : String) ->
     V.foldl (\(acc2 : Vector String) (d : String) ->
-      let
-        n = HashMap.getOr "" d partOfPath
+      let n = HashMap.getOr "" d partOfPath
       in if n == me or has n acc2
         then acc2
         else V.pushBack acc2 n) acc (HashMap.getOr V.empty path table)) V.empty members
@@ -1478,43 +1450,41 @@ inParts
   -> Given i
   -> Result String i ! Building
 inParts parallel key partsOf compilePart assemble encode decode u =
-  let
-    out = unitOut u
-    dir = Path.join out "parts"
-    paths = V.map (\(s : (String, String)) -> fst s) (unitSources u)
-    ps = parted (unitSources u) (partsOf (unitSources u))
-    before = partsKept dir
-    deepest = V.foldl (\(d : Int) (n : String) -> max d (HashMap.getOr 0 n ps.depths)) 0 ps.names
-    -- A part is compiled against every unit its unit depends on: each one's
-    -- interface is something it was compiled from. Hashed once, for all.
-    unitKeys = V.map (\(x : (String, i)) -> (fst x, hash (snd x))) (unitImports u)
-    stepped =
-      V.foldl (\(done : Vector (PartDone p)) (depth : Int) ->
-        stepDepth parallel key unitKeys compilePart encode decode u dir ps before paths done depth) V.empty (V.range 1 (deepest + 1))
-    failed =
-      V.concatMap (\(d : PartDone p) ->
-        case d of
-          PartDone _ _ _ (Err (False, why)) -> V.singleton why
-          _ -> V.empty) stepped
-  in if not (V.isEmpty failed)
-    then Err (joinWith "\n" failed)
-    else let
-      kept =
+  let out = unitOut u
+      dir = Path.join out "parts"
+      paths = V.map (\(s : (String, String)) -> fst s) (unitSources u)
+      ps = parted (unitSources u) (partsOf (unitSources u))
+      before = partsKept dir
+      deepest = V.foldl (\(d : Int) (n : String) -> max d (HashMap.getOr 0 n ps.depths)) 0 ps.names
+      -- A part is compiled against every unit its unit depends on: each one's
+      -- interface is something it was compiled from. Hashed once, for all.
+      unitKeys = V.map (\(x : (String, i)) -> (fst x, hash (snd x))) (unitImports u)
+      stepped =
+        V.foldl (\(done : Vector (PartDone p)) (depth : Int) ->
+          stepDepth parallel key unitKeys compilePart encode decode u dir ps before paths done depth) V.empty (V.range 1 (deepest + 1))
+      failed =
         V.concatMap (\(d : PartDone p) ->
           case d of
-            PartDone n src against (Ok (_, f)) -> V.singleton (n, src, against, f)
+            PartDone _ _ _ (Err (False, why)) -> V.singleton why
             _ -> V.empty) stepped
-      w = keepParts dir kept
-      -- What is kept of a part no longer in the unit goes.
-      gone =
-        V.foldl (\(acc : ()) (f : String) ->
-          if f != "parts.json" and S.startsWith "p" f and S.endsWith ".json" f and not (has (S.take f (S.byteLength f - 5)) ps.names)
-            then f |> Path.join dir |> deleteFile |> dropped
-            else acc) () (namesInUnit dir)
-    in assemble u (V.concatMap (\(d : PartDone p) ->
-      case d of
-        PartDone _ _ _ (Ok (x, _)) -> V.singleton x
-        _ -> V.empty) stepped)
+  in if not (V.isEmpty failed)
+    then Err (joinWith "\n" failed)
+    else let kept =
+               V.concatMap (\(d : PartDone p) ->
+                 case d of
+                   PartDone n src against (Ok (_, f)) -> V.singleton (n, src, against, f)
+                   _ -> V.empty) stepped
+             w = keepParts dir kept
+             -- What is kept of a part no longer in the unit goes.
+             gone =
+               V.foldl (\(acc : ()) (f : String) ->
+                 if f != "parts.json" and S.startsWith "p" f and S.endsWith ".json" f and not (has (S.take f (S.byteLength f - 5)) ps.names)
+                   then f |> Path.join dir |> deleteFile |> dropped
+                   else acc) () (namesInUnit dir)
+         in assemble u (V.concatMap (\(d : PartDone p) ->
+           case d of
+             PartDone _ _ _ (Ok (x, _)) -> V.singleton x
+             _ -> V.empty) stepped)
 
 stepDepth
    : {i p : Type}
@@ -1533,11 +1503,10 @@ stepDepth
   -> Int
   -> Vector (PartDone p) ! Building
 stepDepth parallel key unitKeys compilePart encode decode u dir ps before paths done depth =
-  let
-    here =
-      V.filter (\(i : Int) ->
-        HashMap.getOr 0 (V.getOr "" ps.names i) ps.depths == depth) (V.range 0 (V.len ps.comps))
-    step = \(i : Int) -> partStep key unitKeys compilePart encode decode u dir ps before done i
+  let here =
+        V.filter (\(i : Int) ->
+          HashMap.getOr 0 (V.getOr "" ps.names i) ps.depths == depth) (V.range 0 (V.len ps.comps))
+      step = \(i : Int) -> partStep key unitKeys compilePart encode decode u dir ps before done i
   in if parallel and V.len here > 1
     -- A thread starts with no handlers: each part's compiler is held to the
     -- unit there as the unit's own is.
@@ -1576,48 +1545,45 @@ partStep
   -> Int
   -> PartDone p ! Building
 partStep key unitKeys compilePart encode decode u dir ps before done i =
-  let
-    name = V.getOr "" ps.names i
-    members = V.getOr V.empty ps.comps i
-    deps = V.getOr V.empty ps.imported i
-    mine = V.filter (\(x : (String, String)) -> has (fst x) members) (unitSources u)
-    -- A part is given every path of the unit, so a source added or removed
-    -- anywhere in it is something every part was compiled from.
-    src =
-      hash (V.toList mine, key, V.toList (sortStrings (V.map (\(x : (String, String)) ->
-        fst x) (unitSources u))), V.toList unitKeys)
-    blocker = V.find (\(n : String) -> not (builtPart done n)) deps
+  let name = V.getOr "" ps.names i
+      members = V.getOr V.empty ps.comps i
+      deps = V.getOr V.empty ps.imported i
+      mine = V.filter (\(x : (String, String)) -> has (fst x) members) (unitSources u)
+      -- A part is given every path of the unit, so a source added or removed
+      -- anywhere in it is something every part was compiled from.
+      src =
+        hash (V.toList mine, key, V.toList (sortStrings (V.map (\(x : (String, String)) ->
+          fst x) (unitSources u))), V.toList unitKeys)
+      blocker = V.find (\(n : String) -> not (builtPart done n)) deps
   in case blocker of
     Just n ->
       PartDone name src V.empty (Err (True, name ++ " imports " ++ n ++ ", which did not build"))
     Nothing ->
-      let
-        imported =
-          V.concatMap (\(n : String) ->
-            case V.find (\(d : PartDone p) -> partDoneName d == n) done of
-              Just (PartDone _ _ _ (Ok (x, f))) -> V.singleton (n, x, f)
-              _ -> V.empty) deps
-        against = V.map (\(x : (String, p, Int)) -> case x of (n, _, f) -> (n, f)) imported
-        file = Path.join dir (name ++ ".json")
-        fresh =
-          case HashMap.lookup name before of
-            Just (s0, a0, f0) ->
-              if s0 == src and a0 == against
-                then M.map (\(x : p) -> (x, f0)) (readKeptIn file decode)
-                else Nothing
-            Nothing -> Nothing
+      let imported =
+            V.concatMap (\(n : String) ->
+              case V.find (\(d : PartDone p) -> partDoneName d == n) done of
+                Just (PartDone _ _ _ (Ok (x, f))) -> V.singleton (n, x, f)
+                _ -> V.empty) deps
+          against = V.map (\(x : (String, p, Int)) -> case x of (n, _, f) -> (n, f)) imported
+          file = Path.join dir (name ++ ".json")
+          fresh =
+            case HashMap.lookup name before of
+              Just (s0, a0, f0) ->
+                if s0 == src and a0 == against
+                  then M.map (\(x : p) -> (x, f0)) (readKeptIn file decode)
+                  else Nothing
+              Nothing -> Nothing
       in case fresh of
         Just (x, f) -> PartDone name src against (Ok (x, f))
         Nothing ->
-          let
-            part =
-              Part
-                (unitDir u)
-                mine
-                (V.map (\(x : (String, p, Int)) -> case x of (n, q, _) -> (n, q)) imported)
-                (unitImports u)
-                (unitOut u)
-                (u |> unitSources |> V.map (\(x : (String, String)) -> fst x) |> sortStrings)
+          let part =
+                Part
+                  (unitDir u)
+                  mine
+                  (V.map (\(x : (String, p, Int)) -> case x of (n, q, _) -> (n, q)) imported)
+                  (unitImports u)
+                  (unitOut u)
+                  (u |> unitSources |> V.map (\(x : (String, String)) -> fst x) |> sortStrings)
           in case compilePart part of
             Err why -> PartDone name src against (Err (False, why))
             Ok x ->
@@ -1636,9 +1602,8 @@ readKeptIn path decode =
 
 writeInterfaceIn : String -> Datum -> Result String () ! Building
 writeInterfaceIn path d =
-  let
-    made = M.map makeDirAll (Path.parent path)
-    aside = path ++ "." ++ showI (currentPid ())
+  let made = M.map makeDirAll (Path.parent path)
+      aside = path ++ "." ++ showI (currentPid ())
   in case d |> datumJson |> J.render |> writeFile aside of
     Err why -> Err ("could not write " ++ path ++ ": " ++ why ++ "\n")
     Ok _ ->
@@ -1738,29 +1703,26 @@ updatedNames r lang names dryRun known =
 
 updatedMoved : R.Resolver -> String -> Bool -> Vector (String, String, String) -> Bool ! Runtime
 updatedMoved r lang dryRun moved =
-  let
-    one = V.len moved == 1
-    u =
-      writeOutput ("   Locking " ++ showI (V.len moved) ++ " " ++ (if one
-        then "dependency"
-        else "dependencies") ++ " to the latest commit" ++ (if one then "" else "s") ++ "\n")
+  let one = V.len moved == 1
+      u =
+        writeOutput ("   Locking " ++ showI (V.len moved) ++ " " ++ (if one
+          then "dependency"
+          else "dependencies") ++ " to the latest commit" ++ (if one then "" else "s") ++ "\n")
   in if V.isEmpty moved
-    then let
-      w = writeOutput "   Unchanged every git dependency is already current\n"
-    in settling r lang dryRun
-    else let
-      w =
-        V.foldl (\(acc : ()) (m : (String, String, String)) ->
-          case m of
-            (n, was, now) ->
-              writeOutput (if S.isEmpty was
-                then "   Adding " ++ n ++ " " ++ now ++ "\n"
-                else "   Updating " ++ n ++ " " ++ was ++ " -> " ++ now ++ "\n")) () moved
-      x =
-        if dryRun
-          then writeOutput "warning: not updating the lock file, as this is a dry run\n"
-          else ()
-    in settling r lang dryRun
+    then let w = writeOutput "   Unchanged every git dependency is already current\n"
+         in settling r lang dryRun
+    else let w =
+               V.foldl (\(acc : ()) (m : (String, String, String)) ->
+                 case m of
+                   (n, was, now) ->
+                     writeOutput (if S.isEmpty was
+                       then "   Adding " ++ n ++ " " ++ now ++ "\n"
+                       else "   Updating " ++ n ++ " " ++ was ++ " -> " ++ now ++ "\n")) () moved
+             x =
+               if dryRun
+                 then writeOutput "warning: not updating the lock file, as this is a dry run\n"
+                 else ()
+         in settling r lang dryRun
 
 settling : R.Resolver -> String -> Bool -> Bool ! Runtime
 settling r lang dryRun
@@ -1806,8 +1768,7 @@ withAll set start pairs =
 @pub
 sandboxed : {a : Type} -> Vector String -> String -> (() -> a ! Building) -> a ! Runtime
 sandboxed sources out act =
-  let
-    inputs = V.map Path.normalize sources
+  let inputs = V.map Path.normalize sources
   in heldTo (\(p : String) ->
     has (Path.normalize p) inputs or under out p) "is not an input of this unit" out act
 
@@ -1911,9 +1872,8 @@ madeFor p =
 
 under : String -> String -> Bool
 under dir p =
-  let
-    d = Path.normalize dir
-    q = Path.normalize p
+  let d = Path.normalize dir
+      q = Path.normalize p
   in q == d or S.startsWith (d ++ "/") q
 
 -- An interface, written down and read back -- at whatever `Reflect` type the

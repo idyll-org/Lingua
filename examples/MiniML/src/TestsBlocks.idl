@@ -23,19 +23,17 @@ errorsIn input = input |> parseBlocks |> snd |> V.len
 -- wrong, the same words in the same order, and laid out again the same.
 both : String -> String ! Test
 both src =
-  let
-    a = src |> parseBlocks |> fst |> formatLaid
-    b = src |> parseBlocks |> fst |> formatLaidFile
-    x = assertEq b a "a file's rule lays it out as it was written"
-    y = assertEq (errorsIn a, words a) (0, words src) "read back, the same program"
-    z = assertEq (a |> parseBlocks |> fst |> formatLaid) a "laid out twice is laid out once"
+  let a = src |> parseBlocks |> fst |> formatLaid
+      b = src |> parseBlocks |> fst |> formatLaidFile
+      x = assertEq b a "a file's rule lays it out as it was written"
+      y = assertEq (errorsIn a, words a) (0, words src) "read back, the same program"
+      z = assertEq (a |> parseBlocks |> fst |> formatLaid) a "laid out twice is laid out once"
   in a
 
 @test
 aBlockThatFitsGoesOnOneLine : () -> () ! Test
 aBlockThatFitsGoesOnOneLine u =
-  let
-    a = assertEq (errorsIn "x = let a = 1 in a\n") 0 "the layout reads it"
+  let a = assertEq (errorsIn "x = let a = 1 in a\n") 0 "the layout reads it"
   in assertEq (both "x = let   a = 1  in a\n") "x = let a = 1 in a\n" "a token with no text parts nothing"
 
 @test
@@ -56,48 +54,43 @@ aChildsBreakALevelInStandsWithTheTextsBreak : () -> () ! Test
 aChildsBreakALevelInStandsWithTheTextsBreak u =
   -- `Guards` is a level in and each `Guard` begins with a break, inside a
   -- binding with no rule: the break the text had and the guard's are one.
-  let
-    a =
-      assertEq (both "f\n    | a = b\n    | c = d\n") "f\n  | a = b\n  | c = d\n" "no blank line before the first guard"
+  let a =
+        assertEq (both "f\n    | a = b\n    | c = d\n") "f\n  | a = b\n  | c = d\n" "no blank line before the first guard"
   in assertEq (both "f\n\n  | a = b\n  | c = d\ng = h\n") "f\n\n  | a = b\n  | c = d\ng = h\n" "and the one the text had kept, once"
 
 -- Laid out by one formatter: read back, the same words, laid out
 -- again the same.
 laidBy : (Green Blocks -> String) -> String -> String ! Test
 laidBy format src =
-  let
-    a = src |> parseBlocks |> fst |> format
-    y = assertEq (errorsIn a, words a) (0, words src) "read back, the same program"
-    z = assertEq (a |> parseBlocks |> fst |> format) a "laid out twice is laid out once"
+  let a = src |> parseBlocks |> fst |> format
+      y = assertEq (errorsIn a, words a) (0, words src) "read back, the same program"
+      z = assertEq (a |> parseBlocks |> fst |> format) a "laid out twice is laid out once"
   in a
 
 @test
 aPartMayBeSetInByColumnsAndAChainBreakAsOne : () -> () ! Test
 aPartMayBeSetInByColumnsAndAChainBreakAsOne u =
-  let
-    long = "x = aaaaaaaaaa -> bbbbbbbbbb -> cccccccccc -> dddddddddd\n"
-    a = assertEq (laidBy formatHung "x = a -> b\n") "x = a -> b\n" "what fits stays on its line"
-    b =
-      assertEq (laidBy formatHung long) "x\n   = aaaaaaaaaa\n  -> bbbbbbbbbb\n  -> cccccccccc\n  -> dddddddddd\n" "the `=` three in, each `->` two, every link broken"
+  let long = "x = aaaaaaaaaa -> bbbbbbbbbb -> cccccccccc -> dddddddddd\n"
+      a = assertEq (laidBy formatHung "x = a -> b\n") "x = a -> b\n" "what fits stays on its line"
+      b =
+        assertEq (laidBy formatHung long) "x\n   = aaaaaaaaaa\n  -> bbbbbbbbbb\n  -> cccccccccc\n  -> dddddddddd\n" "the `=` three in, each `->` two, every link broken"
   in assertEq (laidBy formatHungGrouped long) "x\n   = aaaaaaaaaa\n  -> bbbbbbbbbb\n  -> cccccccccc -> dddddddddd\n" "a link that is a group of its own goes on one line where it fits"
 
 @test
 aLineANodeWithNoRuleBrokeToKeepsHowFarInItWas : () -> () ! Test
 aLineANodeWithNoRuleBrokeToKeepsHowFarInItWas u =
-  let
-    a =
-      assertEq (laidBy formatBare "x\n  = a -> b\n") "x\n  = a -> b\n" "the `=` still further in than the name, so the binding goes on"
+  let a =
+        assertEq (laidBy formatBare "x\n  = a -> b\n") "x\n  = a -> b\n" "the `=` still further in than the name, so the binding goes on"
   in assertEq (laidBy formatLaid "x = a ->\n      b -> c\n") "x =\n  a ->\n        b -> c\n" "the chain's second line as far in from its first as it was, under the value's level"
 
 @test
 aCommentAtTheEndOfALineStaysThereAndTheNextItemKeepsItsColumn : () -> () ! Test
 aCommentAtTheEndOfALineStaysThereAndTheNextItemKeepsItsColumn u =
-  let
-    src = "z = let x = 1 -- hi\n        y = 2\n     in x\n"
-    a =
-      assertEq (laidBy formatLaid src) "z =\n  let\n    x = 1 -- hi\n    y = 2 in x\n" "the comment where it was, and `y` at `x`'s column"
-    b =
-      assertEq (laidBy formatTrailing src) "z =\n  let\n    x = 1 -- hi\n    y = 2\n  in x\n" "the same with the layout's `;` after the item"
+  let src = "z = let x = 1 -- hi\n        y = 2\n     in x\n"
+      a =
+        assertEq (laidBy formatLaid src) "z =\n  let\n    x = 1 -- hi\n    y = 2 in x\n" "the comment where it was, and `y` at `x`'s column"
+      b =
+        assertEq (laidBy formatTrailing src) "z =\n  let\n    x = 1 -- hi\n    y = 2\n  in x\n" "the same with the layout's `;` after the item"
   in assertEq
     (laidBy formatTrailing "z = let x = 1\n        -- note\n        y = 2\n     in x\n")
     "z =\n  let\n    x = 1\n    -- note\n    y = 2\n  in x\n"
@@ -110,39 +103,35 @@ aTextWhoseFirstLineIsSetInIsSetOutAndItsLinesGoOn u =
   -- parser has it as text it was not given, and trivia. Both lines are one
   -- item, the file's block being at column 0: the second goes on with the
   -- first, and is further in than it.
-  let
-    a =
-      assertEq (laidBy formatBare "  x = a ->\n  b\n") "x = a ->\n  b\n" "the first line at the left, the second still in"
+  let a =
+        assertEq (laidBy formatBare "  x = a ->\n  b\n") "x = a ->\n  b\n" "the first line at the left, the second still in"
   in assertEq (laidBy formatLaid "  x = a ->\n  b\n") "x =\n  a ->\n    b\n" "and under a value set in by its rule"
 
 @test
 aCommentOnALineOfItsOwnBetweenItemsIsNeithers : () -> () ! Test
 aCommentOnALineOfItsOwnBetweenItemsIsNeithers u =
-  let
-    src = "x = a\n-- note\ny = b\n"
-    a = assertEq (laidBy formatBare src) src "the next item at the left, not a line going on"
+  let src = "x = a\n-- note\ny = b\n"
+      a = assertEq (laidBy formatBare src) src "the next item at the left, not a line going on"
   in assertEq (laidBy formatTrailing src) src "the same with the layout's `;` after the item"
 
 @test
 anIndentWithNothingInItPartsNothing : () -> () ! Test
 anIndentWithNothingInItPartsNothing u =
-  let
-    a =
-      assertEq (laidBy formatUnder "x = let in a\n\ny = b\n") "x = let in a\n\ny = b\n" "no bindings, no break"
+  let a =
+        assertEq (laidBy formatUnder "x = let in a\n\ny = b\n") "x = let in a\n\ny = b\n" "no bindings, no break"
   in assertEq (laidBy formatUnder "x = let p = q in a\n") "x =\n  let\n    p = q\n  in a\n" "and with one, its break"
 
 @test
 aCommentKeepsItsColumnWhereItsLineGoesOnWithNothing : () -> () ! Test
 aCommentKeepsItsColumnWhereItsLineGoesOnWithNothing u =
-  let
-    header = "-- a\n-- b\nx = 1\n"
-    a = assertEq (laidBy formatBare header) header "a header's lines at the left, and the item"
-    b = assertEq (both header) header "the same with the binding's rule"
-    e = assertEq (laidBy formatBare "-- a\nx = 1\n") "-- a\nx = 1\n" "and after one line"
-    -- A file of comments has no block for the layout to open, so nothing to
-    -- read back: it is only laid out.
-    c =
-      assertEq (formatBare (fst (parseBlocks "-- a\n\n-- b\n"))) "-- a\n\n-- b\n" "a file of nothing else"
-    d =
-      assertEq (laidBy formatBare "-- a\n   -- b\nx = 1\n") "-- a\n   -- b\nx = 1\n" "further in stays further in"
+  let header = "-- a\n-- b\nx = 1\n"
+      a = assertEq (laidBy formatBare header) header "a header's lines at the left, and the item"
+      b = assertEq (both header) header "the same with the binding's rule"
+      e = assertEq (laidBy formatBare "-- a\nx = 1\n") "-- a\nx = 1\n" "and after one line"
+      -- A file of comments has no block for the layout to open, so nothing to
+      -- read back: it is only laid out.
+      c =
+        assertEq (formatBare (fst (parseBlocks "-- a\n\n-- b\n"))) "-- a\n\n-- b\n" "a file of nothing else"
+      d =
+        assertEq (laidBy formatBare "-- a\n   -- b\nx = 1\n") "-- a\n   -- b\nx = 1\n" "further in stays further in"
   in assertEq (laidBy formatBare "x = a ->\n-- note\n  b\n") "x = a ->\n-- note\n  b\n" "and a line that goes on keeps its level past a comment at the left"
