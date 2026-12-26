@@ -1528,8 +1528,10 @@ treeSortFn (TreePass _ pub pass ctx _ _ from _) answer row fallback armOf s =
       arms =
         if isSingle s
           then "    Just y -> ${armOf s (V.getOr (Prod "" V.empty) (sortProds s) 0)}\n"
-          else S.concatAll (V.toList (V.map (\(p : Prod) ->
-            "    Just (${g}${sn}.${prodName p} y) -> ${armOf s p}\n") (sortProds s)))
+          else sortProds s
+            |> V.map (\(p : Prod) -> "    Just (${g}${sn}.${prodName p} y) -> ${armOf s p}\n")
+            |> V.toList
+            |> S.concatAll
   in "${head}${arms}    Nothing -> ${fallback}\n\n"
 
 -- The bindings a case's body may name: where its node is (`here`) and the
