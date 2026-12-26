@@ -2,7 +2,7 @@
 -- and signs, with space between them.
 
 use Lingua (syntax)
-use Scythe.Derive (deriveLexer)
+use Scythe (Lexer)
 use Std.Collections.Vector as V
 use Std.Collections.Vector (Vector)
 
