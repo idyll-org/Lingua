@@ -296,7 +296,10 @@ aPassMayPerformEffects u =
 @test
 aTablePassCaseMayTakeAChildRaw : () -> () ! Test
 aTablePassCaseMayTakeAChildRaw u =
-  case M.map lowerFolding (surfaceFromCalc (fst (parseCalc "let x = 0 + 2 * 3;\nlet y = 1 + x;"))) of
+  case parseCalc "let x = 0 + 2 * 3;\nlet y = 1 + x;"
+    |> fst
+    |> surfaceFromCalc
+    |> M.map lowerFolding of
     Just p ->
       let a = coreArena p
           top =

@@ -200,7 +200,7 @@ nettle color path (Diagnostic s msg at labels notes) =
           else N.label (spanOf path at)
       others =
         V.map (\(l : (Span, String)) ->
-          N.labelMessage (snd l) (N.label (spanOf path (fst l)))) labels
+          N.labelMessage (snd l) (l |> fst |> spanOf path |> N.label)) labels
   in N.withNotes (V.toList notes) (N.withLabels (V.toList others) (N.withLabel primary (N.withMessage msg (N.withConfig (N.withIndexType IndexType.Byte (N.withColor color N.config)) (N.build (kindOf s) (spanOf path at))))))
 
 kindOf : Severity -> ReportKind

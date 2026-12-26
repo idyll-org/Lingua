@@ -379,7 +379,7 @@ launching path line =
     req 2 "launch" #[("program", J.jString path)],
     req 3 "setBreakpoints" #[
       ("source", J.jObject (V.singleton ("path", J.jString path))),
-      ("breakpoints", J.jArray (V.singleton (J.jObject (V.singleton ("line", J.jInt line)))))
+      ("breakpoints", V.singleton ("line", J.jInt line) |> J.jObject |> V.singleton |> J.jArray)
     ],
     req 4 "configurationDone" Nil
   ]

@@ -186,7 +186,7 @@ declParam (Decl _ _ _ _ p _ _ _) = p
 -- below write them through.
 holesOf : List MacroP.TokenTree -> Vector Decl -> List (String, List MacroP.TokenTree)
 holesOf call decls =
-  L.concat (V.toList (V.map (\(i : Int) -> holesAt call decls i) (V.range 0 (V.len decls))))
+  V.range 0 (V.len decls) |> V.map (\(i : Int) -> holesAt call decls i) |> V.toList |> L.concat
 
 holesAt : List MacroP.TokenTree -> Vector Decl -> Int -> List (String, List MacroP.TokenTree)
 holesAt call decls i =

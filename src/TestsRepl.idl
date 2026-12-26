@@ -106,7 +106,7 @@ theFinderNarrowsAsItIsTypedIn u =
         ]) "what the letters are found in, the likeliest first: `li` starts one, and is an `l` and the `I` of `Int` in the other"
       c = assertEq (keys "String" |> after |> fst |> names) (vec #["lines"]) "by what it is, too"
       d = assertEq (keys "lix" |> after |> fst |> names) V.empty "nothing, when a letter is in none"
-  in assertEq (names (fst (after (V.append (keys "lix") (vec #[T.key Code.Backspace]))))) (vec #[
+  in assertEq (V.append (keys "lix") (vec #[T.key Code.Backspace]) |> after |> fst |> names) (vec #[
     "lines",
     "length"
   ]) "and what there was, with the letter taken back"

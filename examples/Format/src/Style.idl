@@ -33,7 +33,7 @@ program =
 
 -- `src`, laid out within `w`.
 within : Int -> String -> String
-within w src = formatStyleWithin w (fst (parseMini src))
+within w src = src |> parseMini |> fst |> formatStyleWithin w
 
 @test
 itBreaksWhereTheRulesSay : () -> () ! Test

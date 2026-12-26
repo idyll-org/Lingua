@@ -44,8 +44,10 @@ use Lexemes.*
 lexemesOf : {k : Type} -> k -> String -> Array k -> Array Int -> Array Bool -> Lexemes k
 lexemesOf filler text kinds ends trivia =
   let parsed =
-        V.toArray (V.map (\(i : Int) -> arrayGetOr filler kinds i) (V.filter (\(i : Int) ->
-          not (arrayGetOr False trivia i)) (V.range 0 (arrayLen kinds))))
+        V.range 0 (arrayLen kinds)
+          |> V.filter (\(i : Int) -> not (arrayGetOr False trivia i))
+          |> V.map (\(i : Int) -> arrayGetOr filler kinds i)
+          |> V.toArray
   in Lexemes filler text kinds ends trivia parsed #[; ] #[; ]
 
 -- A lexer's tables, written a token at a time: the kinds, where each ends,
