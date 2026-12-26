@@ -1,2 +1,1 @@
-@pub
-use FormatExample.Style
+@pub use FormatExample.Style

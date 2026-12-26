@@ -68,7 +68,7 @@ sourceWith conv g =
     oTree = g,
     oToks = V.toArray (V.filter (\(i : Int) -> isTokenAt g i) (V.range 0 (slots g))),
     oConv = conv,
-    oHot = #[; ]
+    oHot = #[;]
   }
 
 -- The same, for a pass whose cases are for the kinds `cased` holds of: a
