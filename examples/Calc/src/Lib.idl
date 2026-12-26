@@ -8,11 +8,9 @@
 -- `Tokens.idl`); the syntax, its languages and passes are Lingua's macro
 -- calls in `Grammar.idl`.
 
-@pub
-use Calculator.Tokens
+@pub use Calculator.Tokens
 
-@pub
-use Calculator.Grammar
+@pub use Calculator.Grammar
 
 use Calculator.Tokens (Token)
 use Calculator.Grammar

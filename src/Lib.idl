@@ -13,29 +13,20 @@
 -- `Lingua.Internal` is what the macros are made of and what they write calls:
 -- it is there for them, and changes without notice.
 
-@pub
-use Lingua.Internal.Macros (syntax, lang, pass)
+@pub use Lingua.Internal.Macros (syntax, lang, pass)
 
-@pub
-use Lingua.Internal.Database (database)
+@pub use Lingua.Internal.Database (database)
 
-@pub
-use Lingua.Internal.CliMacro (cli)
+@pub use Lingua.Internal.CliMacro (cli)
 
-@pub
-use Lingua.Internal.FormatMacro (format)
+@pub use Lingua.Internal.FormatMacro (format)
 
-@pub
-use Lingua.Internal.ReplMacro (repl)
+@pub use Lingua.Internal.ReplMacro (repl)
 
-@pub
-use Lingua.Internal.LspMacro (lsp)
+@pub use Lingua.Internal.LspMacro (lsp)
 
-@pub
-use Lingua.Internal.DapMacro (dap)
+@pub use Lingua.Internal.DapMacro (dap)
 
-@pub
-use Lingua.Internal.McpMacro (mcp)
+@pub use Lingua.Internal.McpMacro (mcp)
 
-@pub
-use Lingua.Internal.MakeMacro (make)
+@pub use Lingua.Internal.MakeMacro (make)

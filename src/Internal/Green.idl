@@ -75,7 +75,7 @@ fromTables
   -> Array Int
   -> Green k
 fromTables r text kinds starts ends sizes parents =
-  Green r text kinds starts ends sizes parents #[; ] #[; ]
+  Green r text kinds starts ends sizes parents #[;] #[;]
 
 -- The same, with each slot's origin: where it stands, or -1 where it is. Each
 -- node's is worked out from its tokens'.
@@ -98,13 +98,13 @@ fromTablesAt r text kinds starts ends sizes parents froms tos =
 -- A token of kind `k` whose text is `text`.
 @pub
 token : {k : Type} -> k -> String -> Green k
-token k text = Green k text #[k; ] #[0; ] #[S.byteLength text; ] #[0; ] #[0 - 1; ] #[; ] #[; ]
+token k text = Green k text #[k;] #[0;] #[S.byteLength text;] #[0;] #[0 - 1;] #[;] #[;]
 
 -- The same, standing for bytes `from` to `to` of somewhere else.
 @pub
 tokenFrom : {k : Type} -> k -> String -> Int -> Int -> Green k
 tokenFrom k text from to =
-  Green k text #[k; ] #[0; ] #[S.byteLength text; ] #[0; ] #[0 - 1; ] #[from; ] #[to; ]
+  Green k text #[k;] #[0;] #[S.byteLength text;] #[0;] #[0 - 1;] #[from;] #[to;]
 
 -- A node of kind `k` over `children`, in order: a copy of each, one after the
 -- other. What a test writes a tree with, and a pass the nodes it builds; a
@@ -112,7 +112,7 @@ tokenFrom k text from to =
 @pub
 node : {k : Type} -> k -> Vector (Green k) -> Green k
 node k children =
-  let root = Green k "" #[k; ] #[0; ] #[0; ] #[1; ] #[0 - 1; ] #[; ] #[; ]
+  let root = Green k "" #[k;] #[0;] #[0;] #[1;] #[0 - 1;] #[;] #[;]
   in nodeOf (V.foldl graft root children)
 
 nodeOf : {k : Type} -> Green k -> Green k
@@ -145,8 +145,8 @@ graft (Green r t ks ss es zs ps os oe) (Green cr ct cks css ces czs cps cos coe)
     (arrayConcat zs czs)
     (arrayConcat ps (V.toArray (V.map (\(p : Int) ->
       if p < 0 then 0 else p + base) (V.fromArray cps))))
-    (if placed then arrayConcat (origins os base) (origins cos (arrayLen cks)) else #[; ])
-    (if placed then arrayConcat (origins oe base) (origins coe (arrayLen cks)) else #[; ])
+    (if placed then arrayConcat (origins os base) (origins cos (arrayLen cks)) else #[;])
+    (if placed then arrayConcat (origins oe base) (origins coe (arrayLen cks)) else #[;])
 
 shifted : Int -> Array Int -> Array Int
 shifted by xs = xs |> V.fromArray |> V.map (\(x : Int) -> x + by) |> V.toArray
@@ -379,8 +379,8 @@ subtreeOf (Green r t ks ss es zs ps os oe) i stop =
     (shifted (0 - from) (arraySlice es i stop))
     (arraySlice zs i stop)
     (arraySet (shifted (0 - i) (arraySlice ps i stop)) 0 (0 - 1))
-    (if arrayLen os == 0 then #[; ] else arraySlice os i stop)
-    (if arrayLen oe == 0 then #[; ] else arraySlice oe i stop)
+    (if arrayLen os == 0 then #[;] else arraySlice os i stop)
+    (if arrayLen oe == 0 then #[;] else arraySlice oe i stop)
 
 -- --- the whole tree ----------------------------------------------------------
 

@@ -1,2 +1,1 @@
-@pub
-use ToolExample.Tool
+@pub use ToolExample.Tool
