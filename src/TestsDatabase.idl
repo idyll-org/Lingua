@@ -9,9 +9,9 @@ use Std.Collections.List as L
 use Std.Macro as M
 use Std.Macro.Ran.*
 use Std.Macro.Loc.*
-use Lingua.Database (generate, database)
-use Lingua.Decl (readTokens)
-use Lingua.Emit (toMacro)
+use Lingua.Internal.Database (generate, database)
+use Lingua.Internal.Decl (readTokens)
+use Lingua.Internal.Emit (toMacro)
 
 sample : String
 sample =
@@ -45,7 +45,7 @@ placeIn text w =
   case readTokens text of
     Ok ts ->
       (case V.toList ts of
-        _ :: Lingua.Decl.TokenTree.Group _ inner _ :: Nil ->
+        _ :: Lingua.Internal.Decl.TokenTree.Group _ inner _ :: Nil ->
           (case M.ran True Nil (\(u : ()) -> database (toMacro inner)) 0 of
             Ran out _ _ _ -> placeOf w out
             _ -> Nothing)

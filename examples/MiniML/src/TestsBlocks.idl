@@ -1,7 +1,6 @@
 -- The tests of `Blocks`: its formatters over a grammar a layout pass reads.
 
 use MiniLanguage.Blocks
-use Lingua.Green (Green)
 use Std.Collections.Vector as V
 use Std.Collections.Vector (Vector)
 use Std.String as S
@@ -60,7 +59,7 @@ aChildsBreakALevelInStandsWithTheTextsBreak u =
 
 -- Laid out by one formatter: read back, the same words, laid out
 -- again the same.
-laidBy : (Green Blocks -> String) -> String -> String ! Test
+laidBy : (BlocksTree -> String) -> String -> String ! Test
 laidBy format src =
   let a = src |> parseBlocks |> fst |> format
       y = assertEq (errorsIn a, words a) (0, words src) "read back, the same program"

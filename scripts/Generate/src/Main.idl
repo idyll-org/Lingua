@@ -2,9 +2,8 @@
 -- stands for written to another. `scripts/generate.sh` runs it with whole
 -- paths.
 
-use Lingua.Database as Database
-use Lingua.Gen as Gen
-use Lingua.Pass as Pass
+use Lingua.Internal.Database as Database
+use Lingua.Internal.Pass as Pass
 
 main : () -> () ! Eff
 main u =
@@ -26,7 +25,7 @@ main u =
 generated : String -> String -> Result (Int, String) String ! Mut
 generated kind source
   | kind == "database" = Database.generate source
-  | kind == "syntax" = Gen.generate source
+  | kind == "syntax" = Pass.generateSyntax source
   | kind == "lingua" = Pass.generateFile source
   | otherwise =
     Err (0, "no declaration is called `${kind}`: the kinds are `database`, `syntax`, `lingua`")

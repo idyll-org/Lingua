@@ -7,9 +7,9 @@
 -- through in one go, and the tests here check the machine comes to what it
 -- does.
 
-use Lingua.DapMacro (dap)
+use Lingua (dap)
 use Lingua.Dap (Machine, Frame, Scope, Variable, Mode, Stop, machine, noOutput, debugged)
-use Lingua.Lang (Meta, metaStart)
+use Lingua.Span (Span, spanStart)
 use Lingua.Diagnostic (Diagnostic, message)
 use MiniLanguage.Syntax
 use MiniLanguage.Desugar
@@ -66,13 +66,13 @@ data Control
 -- called, and the environment it was called in; what a `let` binds; an
 -- `if`'s condition; and an operator's two operands.
 data Kont
-  = Arg CoreExpr (List (Int, Value)) Meta
-  | Call Value Meta (List (Int, Value))
-  | Body String Meta (List (Int, Value))
+  = Arg CoreExpr (List (Int, Value)) Span
+  | Call Value Span (List (Int, Value))
+  | Body String Span (List (Int, Value))
   | Bind Int CoreExpr (List (Int, Value))
   | Branch CoreExpr CoreExpr (List (Int, Value))
-  | Left String CoreExpr (List (Int, Value)) Meta
-  | Right String Value Meta
+  | Left String CoreExpr (List (Int, Value)) Span
+  | Right String Value Span
 
 -- The machine and what the debugger keeps beside it: the program's tables,
 -- its text and path, its binders by id; the control, the continuation and
@@ -128,14 +128,14 @@ evalStep m e env =
         Just v -> toC m (Control.Return v)
         Nothing -> toC m (Control.Failed "binder ${S.fromInt id} has no value"))
     coreExprLam!{param, body} -> toC m (Control.Return (Value.Closure param body env))
-    coreExprApp!{func, arg} -> pushC m (Kont.Arg arg env (metaCoreExpr a e)) (Control.Eval func env)
+    coreExprApp!{func, arg} -> pushC m (Kont.Arg arg env (spanCoreExpr a e)) (Control.Eval func env)
     coreExprLet!{id, value, body} -> pushC m (Kont.Bind id body env) (Control.Eval value env)
     coreExprLetRec!{id, param, value, body} ->
       toC m (Control.Eval body ((id, Value.Rec id param value env) :: env))
     coreExprIf!{cond, yes, no} -> pushC m (Kont.Branch yes no env) (Control.Eval cond env)
     coreExprPrim!{op, args} ->
       (case (V.get args 0, V.get args 1) of
-        (Just x, Just y) -> pushC m (Kont.Left op y env (metaCoreExpr a e)) (Control.Eval x env)
+        (Just x, Just y) -> pushC m (Kont.Left op y env (spanCoreExpr a e)) (Control.Eval x env)
         _ -> toC m (Control.Failed "`${op}` wants two operands"))
 
 returned : Cek -> Value -> Cek
@@ -161,7 +161,7 @@ handed m v k rest =
         Ok r -> toK m (Control.Return r) rest
         Err d -> toK m (Control.Failed (message d)) rest)
 
-called : Cek -> Value -> Value -> Meta -> List (Int, Value) -> List Kont -> Cek
+called : Cek -> Value -> Value -> Span -> List (Int, Value) -> List Kont -> Cek
 called m v f at caller rest =
   case f of
     Value.Closure p body env ->
@@ -195,7 +195,7 @@ lineAt text at =
 
 -- Where an expression starts.
 startOf : Cek -> CoreExpr -> Int
-startOf m e = metaStart (metaCoreExpr m.cArena e)
+startOf m e = spanStart (spanCoreExpr m.cArena e)
 
 -- --- what the debugger asks of it ------------------------------------------------
 
@@ -286,7 +286,7 @@ bodiesOf
   -> Vector (String, Int, List (Int, Value))
 bodiesOf acc k =
   case k of
-    Kont.Body n at env -> V.pushBack acc (n, metaStart at, env)
+    Kont.Body n at env -> V.pushBack acc (n, spanStart at, env)
     _ -> acc
 
 -- Each frame: its function's name, where it is, and the names it sees.

@@ -1,0 +1,29 @@
+-- What a file of the Session holds, for the server to colour: numbers, names
+-- and signs, with space between them.
+
+use Lingua (syntax)
+use Scythe.Derive (deriveLexer)
+use Std.Collections.Vector as V
+use Std.Collections.Vector (Vector)
+
+@derive(Lexer, PartialEq, Debug)
+@pub
+data Token
+  = @regex("[ \t\r\n]+") Whitespace
+  | @regex("[0-9]+") Number String
+  | @regex("[a-zA-Z_]+") Ident String
+  | @regex("[^ \t\r\n0-9a-zA-Z_]") Sign String
+
+syntax! {
+  pub Words
+  lexer Token
+  trivia { Whitespace }
+  tokens { "number" = Number _, "ident" = Ident _, "sign" = Sign _ }
+  grammar {
+    File = Word*
+    Word = Count | Name | Mark
+    Count = "number"
+    Name = "ident"
+    Mark = "sign"
+  }
+}

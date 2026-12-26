@@ -6,11 +6,11 @@
 -- The builds the tests in `TestsUnits` run are declared here, each with the
 -- functions it is given.
 
-use Lingua.MakeMacro (make)
+use Lingua (make)
 use Lingua.Make (Building, Given, Linking, Part, unitSources, unitImports, unitOut, linkRoot, linkUnits, linkOut, partSources, partOut, writeFile, appendFile)
 use Lingua.Data (Datum, Reflect, toDatum, fromDatum)
 use Lingua.Diagnostic (Diagnostic, renderToOutput)
-use Lingua.Resolve (Dep, GitRef, reqOf)
+use Lingua.Make (Dep, GitRef, reqOf)
 use MiniLanguage.Types
 use MiniLanguage.Work
 use Std.Collections.Vector as V

@@ -5,7 +5,7 @@ it writes two functions: one that sets a program out, and one that says how far
 in the next line of an unfinished program should start.
 
 ```idris
-use Lingua.FormatMacro (format)
+use Lingua (format)
 
 format! {
   pub Style for Mini
@@ -22,9 +22,9 @@ For a formatter `Style` of a grammar `Mini` this writes:
 
 | function                              | answers                                              |
 | ------------------------------------- | ---------------------------------------------------- |
-| `formatStyle : Green Mini -> String`  | the tree's text, set out                             |
-| `formatStyleWithin : Int -> Green Mini -> String` | the same, a width given: 0 only indents |
-| `indentStyle : Green Mini -> String`  | what the line after an unfinished entry opens with   |
+| `formatStyle : MiniTree -> String`  | the tree's text, set out                             |
+| `formatStyleWithin : Int -> MiniTree -> String` | the same, a width given: 0 only indents |
+| `indentStyle : MiniTree -> String`  | what the line after an unfinished entry opens with   |
 
 Both take the lossless tree `parseMini` makes, so both work on a program with
 errors in it.
@@ -369,7 +369,7 @@ answers `textDocument/formatting` with one edit replacing the file, or with no
 edit when the text is already set out:
 
 ```idris
-formattedOf : Db SessionKey SessionValue -> Int -> String ! ServerEffects
+formattedOf : SessionDb -> Int -> String ! ServerEffects
 formattedOf db file = formatStyle (treeOf db file)
 
 lsp! {
@@ -392,25 +392,6 @@ repl! {
 
 See [repl.md](repl.md) and [highlighting.md](highlighting.md).
 
-## Underneath
-
-A formatter is a value, `Lingua.Format.Style k`: the rules as data, matched
-against a node's children at run time. `format!` writes that value and two
-one-line functions over it. The same module can be used by hand:
-
-| function                 | what it does                                   |
-| ------------------------ | ---------------------------------------------- |
-| `style unit width name trivia rules` | a formatter; `width` 0 for indent only |
-| `tok`, `child`, `indented`, `indentedBy n`, `grouped`, `groupedWithin n`, `aligned` | the pieces of a rule |
-| `nogroup`                | a rule's first element, for one that is no group |
-| `line`, `cut`, `newline`, `tight`     | the separators                  |
-| `layout st g`            | what `format<Name>` calls when there is a width |
-| `reindent st g`          | what it calls when there is none               |
-| `continuation st g`      | what `indent<Name>` calls                      |
-| `within st width`        | the formatter at another width                 |
-| `formatWithin st width g` | what `format<Name>Within` calls               |
-
-[examples/Format](../examples/Format/src/Style.idl) declares a formatter with
-`format!` against a small grammar's language and lays out the trees
-`src/TestsFormat.idl` lays out with the same rules written by hand, at five
-widths each, with the same output.
+[examples/Format](../examples/Format/src/Style.idl) declares a small grammar
+and a formatter for it, and tests what it writes at several widths, with no
+width, after an unfinished entry and for a broken program.

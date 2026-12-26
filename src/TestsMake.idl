@@ -1,4 +1,4 @@
--- The original's tests of `Lingua.Make`: the compiler held to its unit, a
+-- The original's tests of `Lingua.Internal.Make`: the compiler held to its unit, a
 -- unit's name, rounds, parts and what is kept of them.
 
 use Std.Test (assertEq)
@@ -9,8 +9,8 @@ use Std.String as S
 use Std.Tuple (fst, snd)
 use Std.Path as Path
 use Std.Result as Res
-use Lingua.Make (Files, Building, Given, Part, makeUnits, units, noOptions, givenOf, unitOut, unitSources, unitImports, appendFile, sandboxed, linkingIn, outName, rounds, sccs, inParts, partSources, partImports, partUnitPaths, encodeReflect, decodeReflect, readFile, writeFile, copyFile, fileExists, isFileAt, isDirAt, listFiles, makeDir, deleteDir, deleteDirAll, moveFile)
-use Lingua.Make.Given.*
+use Lingua.Internal.Make (Files, Building, Given, Part, makeUnits, units, noOptions, givenOf, unitOut, unitSources, unitImports, appendFile, sandboxed, linkingIn, outName, rounds, sccs, inParts, partSources, partImports, partUnitPaths, encodeReflect, decodeReflect, readFile, writeFile, copyFile, fileExists, isFileAt, isDirAt, listFiles, makeDir, deleteDir, deleteDirAll, moveFile)
+use Lingua.Internal.Make.Given.*
 
 vec : {a : Type} -> List a -> Vector a
 vec xs = V.fromList xs

@@ -11,8 +11,6 @@
 
 use Lingua.Diagnostic (Diagnostic, collect, message)
 use Lingua.Table (tabled)
-use Lingua.Green (Green)
-use Lingua.Query (Db)
 use MiniLanguage.Syntax
 use MiniLanguage.Names
 use MiniLanguage.Desugar
@@ -112,20 +110,16 @@ phases src bytes surface =
 
 -- Files 1, 2, ... of `db` set to `srcs`.
 @terminating
-filledFrom
-   : Vector String
-  -> Int
-  -> Db SessionKey SessionValue
-  -> Db SessionKey SessionValue ! {Thread, Mut, Div}
+filledFrom : Vector String -> Int -> SessionDb -> SessionDb ! {Thread, Mut, Div}
 filledFrom srcs i db =
   case V.get srcs i of
     Nothing -> db
     Just s -> (let w = setSessionSource db (i + 1) s in filledFrom srcs (i + 1) db)
 
-typedAll : Db SessionKey SessionValue -> Vector Int -> Bool ! {Thread, Mut, Div}
+typedAll : SessionDb -> Vector Int -> Bool ! {Thread, Mut, Div}
 typedAll db ids = isOk (toResult (\(u : ()) -> sessionTypedEach db ids))
 
-typedEach : Db SessionKey SessionValue -> Vector Int -> Bool ! {Thread, Mut, Div}
+typedEach : SessionDb -> Vector Int -> Bool ! {Thread, Mut, Div}
 typedEach db ids = isOk (toResult (\(u : ()) -> V.map (\(i : Int) -> sessionTyped db i) ids))
 
 -- What the queries cost, and what threads buy: `files` programs of `n` `let`s
@@ -163,7 +157,7 @@ drivers files n =
     benchUnitsWith config "queries, 2 edits" bytes (\(v : ()) -> edited warm first ids)
   ])
 
-edited : Db SessionKey SessionValue -> String -> Vector Int -> Bool ! {Thread, Mut, Div}
+edited : SessionDb -> String -> Vector Int -> Bool ! {Thread, Mut, Div}
 edited warm first ids =
   let a = setSessionSource warm 1 "${first} -- edited\n"
       b = typedEach warm ids

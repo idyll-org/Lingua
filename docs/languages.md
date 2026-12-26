@@ -6,7 +6,7 @@ named, how a program is written and read, and the `with` options that ask it
 to write more.
 
 ```idris
-use Lingua.Macros (lang, pass)
+use Lingua (lang, pass)
 ```
 
 ## A production belongs to its sort
@@ -36,12 +36,12 @@ Every table language gets these:
 | for                          | name                        | example               |
 | ---------------------------- | --------------------------- | --------------------- |
 | writing a node               | `new<Lang><Sort><Prod>`     | `newShapesExprLam`    |
-| the same, a span given       | `new<Lang><Sort><Prod>Span` | `newShapesExprLamSpan` |
+| the same, from a place       | `new<Lang><Sort><Prod>At`   | `newShapesExprLamAt`  |
 | reading a field              | `<lang><Sort><Prod><Field>` | `shapesPatVarName`    |
 | a sort's kind                | `<Lang><Sort>Kind.<Prod>`   | `ShapesPatKind.Var`   |
 | which production a node is   | `kind<Lang><Sort>`          | `kindShapesExpr a e`  |
 | a node's fields at once      | `view<Lang><Sort>`, a `<Lang><Sort>View` | `viewShapesExpr a e` |
-| where a node came from       | `meta<Lang><Sort>`          | `metaShapesExpr a e`  |
+| where a node came from       | `span<Lang><Sort>`          | `spanShapesExpr a e`  |
 | the production as a pattern  | `<lang><Sort><Prod>!{…}`    | `shapesExprLam!{param, body}` |
 
 and, for the language, `ShapesArena`, `ShapesProgram`, `shapesArena p`,
@@ -54,8 +54,8 @@ called the same. Adding a `Var` to a second sort later renames nothing.
 
 ### Matching a node: pattern macros
 
-A view holds a node's fields and nothing else -- not where it came from:
-`metaShapesExpr a e` reads that -- so a match never names meta. For each
+A view holds a node's fields and nothing else. Where it came
+from is read by `spanShapesExpr a e`, so a match never names it. For each
 production `lang!` writes a pattern macro, its name the production's flat
 name in lower case, that matches the view and binds the fields by position,
 any pattern each:
@@ -98,7 +98,6 @@ tables being written are the effect, not an argument. `writtenShapes` runs a
 body that answers the root and freezes what it wrote into a program:
 
 ```idris
--- `noMeta` (Lingua.Lang): a node written from nothing, from nowhere.
 nested : () -> ShapesProgram
 nested u = writtenShapes (\(u2 : ()) -> nestedRoot ())
 
@@ -106,12 +105,17 @@ nested u = writtenShapes (\(u2 : ()) -> nestedRoot ())
 nestedRoot : () -> Int ! ShapesWriting
 nestedRoot u =
   let
-    x = newShapesPatVar noMeta "x"
-    wild = newShapesPatWild noMeta
-    seen = newShapesExprVar noMeta "x"
-    inner = newShapesExprLam noMeta wild seen
-  in newShapesExprLam noMeta x inner
+    x = newShapesPatVar "x"
+    wild = newShapesPatWild ()
+    seen = newShapesExprVar "x"
+    inner = newShapesExprLam wild seen
+  in newShapesExprLam x inner
 ```
+
+A node written like that comes from nowhere in the source. `newShapesExprLamAt
+span x inner` says where it came from, a `Lingua.Span.Span`. Inside `pass!`
+neither is needed: what a case writes is from the node the case is for.
+`kindNewShapesExpr e` says which production a node just written is.
 
 Each language has an effect of its own, so a pass that writes one language
 and keeps a `State Int` of its own has each answered by its own handler.
@@ -157,22 +161,19 @@ more. Every field type kept in a column of its own (anything but a node, an
 A table language's `Arena` and `Program` also have `PartialEq` and `Debug`,
 so a query can answer one and compare it with the one before.
 
+### `with set`: writing a field again
+
+`with set` writes a function per field, `setShapesExprVarName e "y"`, that
+gives a node written already another value for it, in place. (A field that is a
+list or a `Maybe` has none.) The value it had stays in the program's tables,
+so two programs that read the same may not be `==`. It is for what is
+only known once the node is made, a declaration's title say. Everything else
+is better said when the node is written.
+
 ### Not in this port yet
 
-- `with set` (writing a field again in place) and `subCoreExpr` (one node and
-  what is under it, as a program of its own).
+- `subCoreExpr` (one node and what is under it, as a program of its own).
 - `with reflect` for tree languages.
-
-## What is written once for every language
-
-Every table language keeps its rows the same way, so the code that reads and
-writes rows lives in `Lingua.Lang` (`LangTables`, `LangWriting`, `allOf`,
-`optOf`, the row tables), and a language's own functions are a line each over
-it. `shapesExprLamBody a e` is the second slot of `e` in `a`'s rows.
-
-A language that extends another is still written out whole, since its types
-are its own, but what is written per production is little more than its name
-and its place.
 
 ## Tree languages
 
@@ -187,8 +188,8 @@ lang! {
 
 It writes its kinds (`Paired.NodePair`, the grammar's tokens, `ErrorNode`,
 `Eof`, `Unknown`), `Display`, `pairedIsTrivia`, `pairedIsToken`, and a reader
-per production, `pairedPair : Syntax Paired -> Maybe (Syntax Paired, Syntax
-Paired)`, which reads the fields off the node's children. A tree language's
+per production, `pairedPair : PairedNode -> Maybe (PairedNode,
+PairedNode)`, which reads the fields off the node's children. A tree language's
 node kind is its rule's, so it keeps one production per name and is named
 flat. [examples/Calc](../examples/Calc/src/Grammar.idl) declares `Surface`,
 `Core`, `Paired`, `Shapes` and `Depths`, and tests each.

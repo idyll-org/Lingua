@@ -15,16 +15,16 @@ The names follow the database's: `database! { pub Session … }` writes
 `newSession`, `batchSession`, `parallelSession` and `sharedSession`; a database
 called `Project` writes `newProject` and so on.
 
-All four are a `Lingua.Query.Db`, and all four are set and asked with the same
+All four are a `SessionDb`, and all four are set and asked with the same
 generated functions. Nothing else about the compiler changes with the driver.
 
 ```idris
-use Lingua.Database (database)
+use Lingua (database)
 
 database! {
   pub Session
   | input source (file : Int) : String
-  | query parsed (file : Int) : (Green Mini, Vector (Int, String)) = parseMini (querySource file)
+  | query parsed (file : Int) : (MiniTree, Vector (Int, String)) = parseMini (querySource file)
   | query typed (file : Int) : Result (Vector Diagnostic) String = …
 }
 
@@ -37,6 +37,14 @@ A key is `Std.Hash.Hash` and an answer `PartialEq` (a query compares an
 answer with the one before to cut off early), so the types in a declaration
 have those; the key and value types written, `SessionKey` and `SessionValue`,
 derive `Debug` and `PartialEq` and hash by their `debug` text.
+
+A function that a query's body calls may ask queries itself. Its signature
+says so with `SessionFetch`:
+
+```idris
+lengthOf : (file : Int) -> Int ! SessionFetch
+lengthOf file = file |> querySource |> S.byteLength
+```
 
 ## A session
 
@@ -201,21 +209,10 @@ A compiler written this way keeps a session for its editor and prompt, makes
 [examples/Session](../examples/Session/src/Session.idl) declares a database
 and tests setting, asking, changing an input, and saving and loading it.
 
-## By hand
+## What an edit cost
 
-`database!` is a layer over `Lingua.Query`, which can be used directly:
-
-| function                 | what it does                                          |
-| ------------------------ | ----------------------------------------------------- |
-| `newDb compute`          | an incremental database over `compute : k -> Maybe v ! Fetch k v` |
-| `newBatch compute`       | a batch over the same                                 |
-| `parallel db`, `shared db` | the two thread-taking wrappers                      |
-| `set db key value`       | set an input                                          |
-| `get db key`, `getAll db keys` | ask, raising `QueryError`                       |
-| `takeLog db`             | the keys computed since the log was last taken        |
-
-`takeLog` is how the tests say what an edit cost: set an input, ask, and compare
-the log with the keys that should have re-run (`src/TestsQuery.idl`, 24 tests).
-What a database worked out is kept between runs with `snapshot` and
-`restore`, over a `Codec` of `Lingua.Data`'s `Datum`; `database!` writes
-`saveSession` and `loadSession` when a query is `persisted`.
+`logSession db` answers the keys worked out since it was last asked, which is
+how a test says what an edit cost: set an input, ask, and compare the log with
+the keys that should have been worked out again. What a database worked out is
+kept between runs with `saveSession` and `loadSession`, which are written when
+a query is `persisted`.

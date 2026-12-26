@@ -1,16 +1,16 @@
--- The original's tests of `Lingua.Rewrite`.
+-- The original's tests of `Lingua.Internal.Rewrite`.
 
 use Std.Test (assertEq)
 use Std.Collections.Vector as V
 use Std.Collections.Vector (Vector)
 use Std.State (State)
 use Std.State as State
-use Lingua.Green (Green, token, startAt, endAt)
-use Lingua.Green as G
-use Lingua.Red as R
-use Lingua.Red (Syntax)
-use Lingua.Rewrite (Part, Origin, source, sourceFor, node, green, written, grafted, rebuild, kept, from, cover)
-use Lingua.Rewrite.Part.*
+use Lingua.Internal.Green (Green, token, startAt, endAt)
+use Lingua.Internal.Green as G
+use Lingua.Internal.Red as R
+use Lingua.Internal.Red (Syntax)
+use Lingua.Internal.Rewrite (Part, Origin, source, sourceFor, node, green, written, grafted, rebuild, kept, from, cover)
+use Lingua.Internal.Rewrite.Part.*
 
 vec : {a : Type} -> List a -> Vector a
 vec xs = V.fromList xs

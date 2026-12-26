@@ -86,3 +86,12 @@ fieldAt ds i =
   case V.get ds i of
     Just d -> fromDatum d
     Nothing -> Err "no field ${i}"
+
+-- What a program has to give for a value it does not hold: Idyll's array read
+-- is total and needs something to answer, though no reader asks for a field
+-- its row does not have. Numbers, truths and strings need none; a language
+-- with a field of a type of its own (`Expr * { ty : MType }`) gives that
+-- type's.
+@pub
+trait Blank (a : Type) where
+  blank : () -> a

@@ -2,7 +2,7 @@
 -- how it is written, and how it is kept between builds.
 
 use Std.Macro (Reflect, Datum, toDatum, fromDatum)
-use Lingua.Lang (Blank)
+use Lingua.Data (Blank)
 use Std.Collections.Vector as V
 use Std.Collections.Vector (Vector)
 use Std.Collections.List as L
@@ -11,7 +11,7 @@ use Std.Collections.List as L
 @derive(Debug, PartialEq)
 data Ty = Int | Bool | Fun Ty Ty | Var Int
 
--- What a column of types gives where it has no slot (`Lingua.Lang.Blank`).
+-- What a column of types gives where it has no slot (`Lingua.Data.Blank`).
 instance Blank Ty where
   blank u = Ty.Int
 

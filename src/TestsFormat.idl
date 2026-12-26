@@ -1,4 +1,4 @@
--- Tests of the port's own for `Lingua.Format`, which the original tested only
+-- Tests of the port's own for `Lingua.Internal.Format`, which the original tested only
 -- through the formatters its `format!` wrote: three trees -- comments, blank
 -- lines, a node no rule is for, an error node, an unfinished entry -- laid
 -- out at several widths, set in, and continued, compared with what the
@@ -9,10 +9,10 @@ use Std.Collections.Vector as V
 use Std.Collections.Vector (Vector)
 use Std.String as S
 use Std.String (concatAll)
-use Lingua.Green (Green)
-use Lingua.Green as G
-use Lingua.Format as F
-use Lingua.Format (Elem, Style)
+use Lingua.Internal.Green (Green)
+use Lingua.Internal.Green as G
+use Lingua.Internal.Format as F
+use Lingua.Internal.Format (Elem, Style)
 
 vec : {a : Type} -> List a -> Vector a
 vec xs = V.fromList xs

@@ -4,10 +4,10 @@
 use Std.Test (assertEq)
 use Std.Collections.Vector as V
 use Std.Exn (toResult)
-use Lingua.Query (Db, QueryError, takeLog)
+use Lingua.Query (QueryError)
 use SessionExample.Session
 
-totalOf : Db SessionKey SessionValue -> Result (QueryError SessionKey) Int ! {Thread, Mut, Div}
+totalOf : SessionDb -> Result (QueryError SessionKey) Int ! {Thread, Mut, Div}
 totalOf db = toResult (\u -> sessionTotal db (V.fromList #[1, 2]))
 
 @test
@@ -17,10 +17,10 @@ theGeneratedDatabaseWorksOutItsQueries u =
       _ = setSessionSource db 1 "abc"
       _ = setSessionSource db 2 "de"
       _ = assertEq (totalOf db) (Ok 5) "3 + 2"
-      _ = takeLog db
+      _ = logSession db
       _ = setSessionSource db 2 "defg"
       _ = assertEq (totalOf db) (Ok 7) "3 + 4"
-  in assertEq (takeLog db) (V.fromList #[
+  in assertEq (logSession db) (V.fromList #[
     SessionKey.Size 2,
     SessionKey.Total (V.fromList #[1, 2])
   ]) "only what read the changed input"
@@ -40,10 +40,10 @@ aPersistedAnswerIsReadBackRatherThanWorkedOut u =
       _ = assertEq (loadSession again path) (Ok 1) "one answer kept"
       _ = assertEq (totalOf again) (Ok 5) "the same total"
       _ =
-        assertEq (takeLog again) V.empty "nothing worked out again: not the total, nor the sizes it read"
+        assertEq (logSession again) V.empty "nothing worked out again: not the total, nor the sizes it read"
       _ = setSessionSource again 2 "defg"
       _ = assertEq (totalOf again) (Ok 7) "an input changed since"
-  in assertEq (takeLog again) (V.fromList #[
+  in assertEq (logSession again) (V.fromList #[
     SessionKey.Size 1,
     SessionKey.Size 2,
     SessionKey.Total (V.fromList #[1, 2])

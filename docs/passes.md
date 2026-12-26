@@ -23,10 +23,10 @@ Specifically, for `pass! { lower : Surface -> Core … }`:
 - **Unchanged productions are copied.** Any production the target kept as the
   source has it needs no case. Its node is written again with its children
   translated.
-- **Provenance is kept.** A node a case writes gets the `meta` of the node it
-  replaces; written to a tree, it covers the bytes the source node had, and
-  takes the tokens the source had between its pieces (`Lingua.Rewrite`), so
-  the tree written is byte for byte the text read. A case never names meta.
+- **Provenance is kept.** A node a case writes is from where the node it replaces
+  was; written to a tree, it covers the bytes the source node had, and
+  takes the tokens the source had between its pieces, so
+  the tree written is byte for byte the text read. A case never says so.
 
 So a pass with a case only for a leaf reaches every such leaf however deep it
 is:
@@ -88,23 +88,24 @@ pass.
 | name    | what it is                                                                   |
 | ------- | ---------------------------------------------------------------------------- |
 | fields  | each named field, already translated (or a function, `later`; or untranslated, `raw`) |
-| `here`  | the `meta` of the node being rewritten: where a diagnostic about it points   |
+| `here`  | the `Lingua.Span.Span` of the node being rewritten: where a diagnostic about it points |
 | (effects) | what the pass says after the target, `pass! { lowerCounting : Surface -> Core ! State Int … }`: a case may perform them |
 | `node`  | the node itself as the source has it                                         |
 | `src`   | the source's tables, to read a `raw` row with                                |
-| `out`   | to a tree: the target being written (to tables, the tables are the effect)   |
+| `out`   | to a tree: the tree being read, for what else a case wants of it             |
+| `kept`  | to a tree: `kept op` writes a token the case was given as it was, with what was around it |
 | context | the name after `with`, if the pass has one                                   |
 
 ### `node`
 
-`node` is the node the case is for: a `Syntax` when the source is a tree, a row
-when it is tables. Use it when a case needs more of the node than its fields.
+`node` is the node the case is for: a `CalcNode` when the source is a tree of
+`Calc`, a row when it is tables. Use it when a case needs more of the node than its fields.
 
 ```idris
 pass! {
   pub onlyExprs : Calc -> Core from Expr
     | Bin { lhs, op, rhs } -> Prim { op, args = V.fromList #[lhs, rhs] }
-    | Literal { number } -> Literal { number = number ++ "@" ++ S.fromInt (R.offset node) }
+    | Literal { number } -> Literal { number = number ++ "@" ++ S.fromInt (spanStart (spanCalc node)) }
 }
 ```
 
@@ -112,7 +113,7 @@ pass! {
 reaches the macro as text with no place, and its holes are filled before
 the pass's names are bound.)
 
-`here`, `node` and, to a tree, `out` are bound only in the cases whose body
+`here`, `node` and, to a tree, `out` and `kept` are bound only in the cases whose body
 mentions them.
 
 `here` is still the right thing for a diagnostic; `node` is for everything else
@@ -189,7 +190,7 @@ being written is the effect (`CoreWriting`), so a caller runs them under
 lowerTyType node                    -- no context
 elaborateExpr env node              -- with one
 
-p = writtenCore (\(u : ()) -> onlyExprsExpr e)    -- `e : Syntax Calc`, an expression
+p = writtenCore (\(u : ()) -> onlyExprsExpr e)    -- `e : CalcNode`, an expression
 ```
 
 **What it is for.** A compiler written by hand is moved onto passes one part at
@@ -259,4 +260,3 @@ The tests in [the Calc example](../examples/Calc/src) (32, every expected
 value the original's) cover both table and tree languages, a context with
 `later`, `from`, folds, a pass that performs effects, and a pass from a tree
 to a tree that keeps every byte.
-

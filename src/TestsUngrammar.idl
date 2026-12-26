@@ -1,10 +1,10 @@
--- The original's tests of `Lingua.Ungrammar`.
+-- The original's tests of `Lingua.Internal.Ungrammar`.
 
 use Std.Test (assertEq)
 use Std.Collections.Vector as V
 use Std.Collections.Vector (Vector)
-use Lingua.Ungrammar (Rule, Def, parseGrammar, defName, defBody)
-use Lingua.Ungrammar.Rule.*
+use Lingua.Internal.Ungrammar (Rule, Def, parseGrammar, defName, defBody)
+use Lingua.Internal.Ungrammar.Rule.*
 
 vec : {a : Type} -> List a -> Vector a
 vec xs = V.fromList xs
@@ -68,9 +68,9 @@ aMistakeIsSaidWhereItIs u =
 @test
 aGrammarInBracesReadsAsItsText : () -> () ! Test
 aGrammarInBracesReadsAsItsText u =
-  case Lingua.Decl.readTokens "Let = \"let\" name:Name (\"=\" Expr)? \";\"\nList = Item*" of
+  case Lingua.Internal.Decl.readTokens "Let = \"let\" name:Name (\"=\" Expr)? \";\"\nList = Item*" of
     Ok ts ->
-      (case Lingua.Ungrammar.parseGrammarTrees ts 60 of
+      (case Lingua.Internal.Ungrammar.parseGrammarTrees ts 60 of
         Ok ds ->
           assertEq
             (bodies ds)
@@ -90,7 +90,7 @@ aGrammarInBracesReadsAsItsText u =
 @test
 aMistakeInBracesIsSaidWhereItIs : () -> () ! Test
 aMistakeInBracesIsSaidWhereItIs u =
-  case Lingua.Decl.readTokens "A = B ; C" of
+  case Lingua.Internal.Decl.readTokens "A = B ; C" of
     Ok ts ->
-      assertEq (isErrAt (Lingua.Ungrammar.parseGrammarTrees ts 9)) (6, "`;` is not ungrammar") "at the `;`"
+      assertEq (isErrAt (Lingua.Internal.Ungrammar.parseGrammarTrees ts 9)) (6, "`;` is not ungrammar") "at the `;`"
     Err e -> assertEq e (0, "") "it reads as tokens"

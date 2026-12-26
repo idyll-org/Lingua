@@ -1,4 +1,4 @@
--- The original's tests of `Lingua.Lsp`'s server on threads: the answering
+-- The original's tests of `Lingua.Internal.Lsp`'s server on threads: the answering
 -- thread, given what has arrived for it already.
 
 use Std.Test (assertEq)
@@ -9,11 +9,11 @@ use Std.Json as J
 use Std.Json (Json)
 use Std.Thread as Thread
 use Std.Stm as Stm
-use Lingua.Lang (Meta)
-use Lingua.Lang.Meta.*
+use Lingua.Span (Span)
+use Lingua.Span.Span.*
 use Lingua.Diagnostic (Diagnostic, Severity)
 use Lingua.Diagnostic.Diagnostic.*
-use Lingua.Lsp (Wire, Asked, Docs, Arrived, attend, attendServing, toldAsSent, request, noOpened)
+use Lingua.Internal.Lsp (Wire, Asked, Docs, Arrived, attend, attendServing, toldAsSent, request, noOpened)
 
 vec : {a : Type} -> List a -> Vector a
 vec xs = V.fromList xs
@@ -97,7 +97,7 @@ unpoked : () -> Bool ! Here
 unpoked u = False
 
 wrong : String -> Diagnostic
-wrong said = Diagnostic Severity.Error said (Meta 0 1) V.empty V.empty
+wrong said = Diagnostic Severity.Error said (Span 0 1) V.empty V.empty
 
 @test
 aRequestIsAnsweredWhileAFileIsStillBeingLookedAt : () -> () ! {Test, Thread, Mut, Div}

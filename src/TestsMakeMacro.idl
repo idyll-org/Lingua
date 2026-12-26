@@ -6,10 +6,10 @@ use Std.Test (assertEq)
 use Std.Collections.Vector as V
 use Std.Macro as M
 use Std.String as S
-use Lingua.Decl (readTokens)
-use Lingua.Decl.TokenTree.*
-use Lingua.Emit (toMacro, expandedText)
-use Lingua.MakeMacro (make)
+use Lingua.Internal.Decl (readTokens)
+use Lingua.Internal.Decl.TokenTree.*
+use Lingua.Internal.Emit (toMacro, expandedText)
+use Lingua.Internal.MakeMacro (make)
 
 expanded : String -> Result (Int, String) String
 expanded text =

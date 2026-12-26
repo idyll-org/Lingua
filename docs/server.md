@@ -5,7 +5,7 @@ a function of the database and a file; the server speaks the protocol and says
 it can do exactly what it was given.
 
 ```idris
-use Lingua.LspMacro (lsp)
+use Lingua (lsp)
 
 lsp! {
   pub Server "miniml" for Session
@@ -44,13 +44,13 @@ converts to and from the protocol's lines and UTF-16 columns.
 | `opened`       | `db -> Int -> String -> ()`                  | where a file is, when the editor opens it: its uri |
 | `closed`       | `db -> Int -> ()`                            | a file the editor closed, for the language to forget |
 | `diagnostics`  | `db -> Int -> Vector Diagnostic`                  | published for every open file after each edit    |
-| `tree`         | `db -> Int -> Green k`                       | semantic tokens, folding ranges, selection ranges |
+| `tree`         | `db -> Int -> MiniTree`                      | semantic tokens, folding ranges, selection ranges |
 | `resolved`     | `db -> Int -> Vector (Int, String)`               | what name resolution says particular tokens are  |
-| `hover`        | `db -> Int -> Int -> Maybe (Meta, String)`   | hover, as markdown                               |
-| `definition`   | `db -> Int -> Int -> Vector (Int, Meta)`          | go to definition                                 |
-| `references`   | `db -> Int -> Int -> Vector (Int, Meta)`          | references, highlights, prepare rename, rename   |
+| `hover`        | `db -> Int -> Int -> Maybe (Span, String)`   | hover, as markdown                               |
+| `definition`   | `db -> Int -> Int -> Vector (Int, Span)`          | go to definition                                 |
+| `references`   | `db -> Int -> Int -> Vector (Int, Span)`          | references, highlights, prepare rename, rename   |
 | `completion`   | `db -> Int -> Int -> Vector (String, String)`     | completion: each a label and a detail            |
-| `symbols`      | `db -> Int -> Vector (String, String, Meta)`      | document symbols: name, kind, place              |
+| `symbols`      | `db -> Int -> Vector (String, String, Span)`      | document symbols: name, kind, place              |
 | `format`       | `db -> Int -> String`                        | formatting, as one edit (see [format.md](format.md)) |
 | `requests`     | `Vector (String, db -> Asked -> Json)`            | the language's own requests, below               |
 | `refuse`       | `db -> Asked -> Maybe (Int, String)`         | a request answered with an error instead, below  |
@@ -85,13 +85,13 @@ clears the closed file.
   intermediate code.
 
 ```idris
-serverRequests : Vector (String, Db SessionKey SessionValue -> Asked -> Json ! ServerEffects)
+serverRequests : Vector (String, SessionDb -> Asked -> Json ! ServerEffects)
 serverRequests = V.fromList #[("miniml/type", typeRequest), ("textDocument/inlayHint", hintsOf)]
 
-typeRequest : (db : [] Db SessionKey SessionValue) -> (a : [] Asked) -> Json ! ServerEffects
+typeRequest : (db : [] SessionDb) -> (a : [] Asked) -> Json ! ServerEffects
 typeRequest db a = J.jString (typeIn db (askedFile a))
 
-hintsOf : (db : [] Db SessionKey SessionValue) -> (a : [] Asked) -> Json ! ServerEffects
+hintsOf : (db : [] SessionDb) -> (a : [] Asked) -> Json ! ServerEffects
 hintsOf db a =
   let
     t = typeIn db (askedFile a)
@@ -123,9 +123,9 @@ For writing the answer in the protocol's terms:
 
 | function                    | answers                                                    |
 | --------------------------- | ---------------------------------------------------------- |
-| `rangeIn a meta`            | a `Meta` of the file asked about, as a range               |
+| `rangeIn a span`            | a `Span` of the file asked about, as a range               |
 | `positionIn a offset`       | a byte of it, as a position                                |
-| `locationIn a (file, meta)` | a place in any open file, as a location                    |
+| `locationIn a (file, span)` | a place in any open file, as a location                    |
 | `byteIn a (V.fromList #["range", "start"])` | the byte a position among the parameters is at |
 
 Rules:
@@ -153,7 +153,7 @@ own included. Return `Just (code, message)` to answer with that error
 instead, or `Nothing` to let the request be answered as usual.
 
 ```idris
-refusalOf : (db : [] Db SessionKey SessionValue) -> (a : [] Asked) -> Maybe (Int, String) ! ServerEffects
+refusalOf : (db : [] SessionDb) -> (a : [] Asked) -> Maybe (Int, String) ! ServerEffects
 refusalOf db a =
   if askedMethod a != "textDocument/rename" then Nothing
   else let
@@ -178,10 +178,10 @@ changed. On `True`, every open file is looked at again and its diagnostics
 published.
 
 ```idris
-serverNotifications : Vector (String, Db SessionKey SessionValue -> Asked -> Bool ! ServerEffects)
+serverNotifications : Vector (String, SessionDb -> Asked -> Bool ! ServerEffects)
 serverNotifications = V.singleton ("workspace/didChangeWatchedFiles", restudied)
 
-restudied : (db : [] Db SessionKey SessionValue) -> (a : [] Asked) -> Bool ! ServerEffects
+restudied : (db : [] SessionDb) -> (a : [] Asked) -> Bool ! ServerEffects
 restudied db a = …
 ```
 

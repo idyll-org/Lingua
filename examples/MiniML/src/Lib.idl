@@ -74,11 +74,11 @@ use Std.Collections.List as L
 use Std.Maybe as M
 use Std.String as S
 use Std.Test (assertEq)
-use Lingua.CliMacro (cli)
+use Lingua (cli)
 use Lingua.Cli (Asked)
 use Lingua.Cli.Asked.*
 use Lingua.Diagnostic (Diagnostic, message, renderAll, renderToOutput)
-use Lingua.Query (Db, QueryError)
+use Lingua.Query (QueryError)
 use Std.Exn (Exn, catch, toResult)
 use Std.Tuple (fst)
 use MiniLanguage.Prompt (runPrompt)
@@ -154,7 +154,7 @@ finish ok = if ok then () else exit 1
 -- be.
 @terminating
 load
-   : Db SessionKey SessionValue
+   : SessionDb
   -> Vector String
   -> Vector (Int, String, String)
   -> Result String (Vector (Int, String, String)) ! {Fs, Thread, Mut, Div}

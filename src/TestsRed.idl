@@ -1,11 +1,11 @@
--- The original's tests of `Lingua.Red`.
+-- The original's tests of `Lingua.Internal.Red`.
 
 use Std.Test (assertEq)
 use Std.Collections.Vector as V
 use Std.Collections.Vector (Vector)
 use Std.Maybe as M
-use Lingua.Green (Green, node, token)
-use Lingua.Red (Syntax, root, range, nodes, tokens, tokenAt, nodeAt, text, kindOf, parent, ancestors)
+use Lingua.Internal.Green (Green, node, token)
+use Lingua.Internal.Red (Syntax, root, range, nodes, tokens, tokenAt, nodeAt, text, kindOf, parent, ancestors)
 
 vec : {a : Type} -> List a -> Vector a
 vec xs = V.fromList xs

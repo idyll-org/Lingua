@@ -6,7 +6,7 @@ database and that file, the same shape `lsp!` takes. Several can be the very
 functions the language server uses.
 
 ```idris
-use Lingua.ReplMacro (repl)
+use Lingua (repl)
 
 repl! {
   pub Prompt "miniml" for Session
@@ -28,7 +28,7 @@ until there are no more. `for Session` means the prompt makes its database with
 
 It also writes `effect PromptEffects = {Console, Terminal, Fs, Mut, Thread,
 Div}`, what every feature runs with: a feature is typed `! PromptEffects`, or
-with a smaller row where it does less (`shownIn : Db SessionKey SessionValue
+with a smaller row where it does less (`shownIn : SessionDb
 -> Int -> String ! {Thread, Mut, Div}`). A prompt whose features need more
 says so after the database: `for Session ! { Random }`.
 
@@ -43,7 +43,7 @@ turns something on.
 | `eval`         | `db -> Int -> String`                        | what entering an entry prints; nothing, if it is empty |
 | `answer`       | `db -> Int -> Vector Spoken`                      | in place of `eval`: what entering it answers, a part at a time, each `ToOut` or `ToErr` |
 | `speak`        | `db -> Int -> (Spoken -> ()) -> ()`          | in place of `eval`: the same parts, each handed over as it comes and written then |
-| `tree`         | `db -> Int -> Green k`                       | colour, multi-line entries, indentation    |
+| `tree`         | `db -> Int -> MiniTree`                      | colour, multi-line entries, indentation    |
 | `errors`       | `db -> Int -> Vector Int`                         | where the parser's errors are, in bytes    |
 | `completion`   | `db -> Int -> Int -> Vector (String, String)`     | Tab: names and what each is, at a byte     |
 | `declarations` | `db -> Int -> Vector (String, String, String)`    | Ctrl-F: name, what it is, what is said of it |
@@ -52,7 +52,7 @@ turns something on.
 | `modes`        | `Vector (String, db -> String -> Maybe String)`   | the modes a command may enter: see [Modes](#modes) |
 | `status`       | `db -> Int -> String`                        | what is written above every line           |
 | `start`        | `db -> String -> String`                     | what beginning says: a mode's, given the text it was entered with; the prompt's own, given `""` |
-| `indent`       | `Green k -> String`                          | what a continuation line opens with        |
+| `indent`       | `MiniTree -> String`                         | what a continuation line opens with        |
 | `commands`     | `Vector (String, String, String, db -> String -> Reply)` | the language's own `:` lines        |
 | `unknown`      | `db -> String -> Reply`                      | a `:` line that is no command: what it does, given the whole line |
 | `prompt`       | text                                         | what a line starts with; `"> "` if omitted |
@@ -199,7 +199,8 @@ entered.
 
 For names, `Lingua.Repl.ranked query textOf xs` is the finder's own ranking,
 and `declared query decls` is what it does with `declarations`; a `search`
-can use either and add what it finds by type.
+can use either and add what it finds by type. `finderPane look text at` is the
+finder itself over a search `look`, for one of a language's own `panes`.
 
 The search runs on every key, so it should be quick: a query over an index of
 declarations the database keeps, not a walk over the program.
@@ -217,13 +218,13 @@ repl! {
     | panes = promptPanes
 }
 
-promptPanes : Vector (String, Db SessionKey SessionValue -> Int -> String -> Int -> Opened PromptEffects ! PromptEffects)
+promptPanes : Vector (String, SessionDb -> Int -> String -> Int -> Opened PromptEffects ! PromptEffects)
 promptPanes = V.fromList #[("ctrl-t", counter), (":count", counter)]
 
-counter : (db : [] Db SessionKey SessionValue) -> (file : [] Int) -> (text : [] String) -> (at : [] Int) -> Opened PromptEffects ! PromptEffects
+counter : (db : [] SessionDb) -> (file : [] Int) -> (text : [] String) -> (at : [] Int) -> Opened PromptEffects ! PromptEffects
 counter db file text at = Lingua.Repl.pane counterOpen counterKey counterDraw db file text at
 
-counterOpen : (db : [] Db SessionKey SessionValue) -> (file : [] Int) -> (text : [] String) -> (at : [] Int) -> Int ! PromptEffects
+counterOpen : (db : [] SessionDb) -> (file : [] Int) -> (text : [] String) -> (at : [] Int) -> Int ! PromptEffects
 counterOpen db file text at = 0
 
 counterKey : (n : [] Int) -> (k : [] Key) -> Step Int ! PromptEffects
@@ -346,12 +347,12 @@ repl! {
     | commands = promptCommands
 }
 
-promptCommands : Vector (String, String, String, Db SessionKey SessionValue -> String -> Reply ! PromptEffects)
+promptCommands : Vector (String, String, String, SessionDb -> String -> Reply ! PromptEffects)
 promptCommands = V.fromList #[
   ("type", "EXPR", "what an expression is, without running it", typeOfEntry),
   ("try", "", "enter an example", tryOne)]
 
-typeOfEntry : (db : [] Db SessionKey SessionValue) -> (rest : [] String) -> Reply ! PromptEffects
+typeOfEntry : (db : [] SessionDb) -> (rest : [] String) -> Reply ! PromptEffects
 typeOfEntry db rest =
   let
     u = setSessionSource db 0 rest
@@ -360,7 +361,7 @@ typeOfEntry db rest =
     Ok (Err ds) -> Reply.Said (renderToOutput "input.ml" rest ds)
     Err e -> Reply.Said "miniml: a query could not be answered"
 
-tryOne : (db : [] Db SessionKey SessionValue) -> (rest : [] String) -> Reply ! PromptEffects
+tryOne : (db : [] SessionDb) -> (rest : [] String) -> Reply ! PromptEffects
 tryOne db rest = Reply.Entry "let double = fun x -> x + x in double 21"
 ```
 
@@ -444,7 +445,7 @@ repl! {
     | prompt = "scratch> "
 }
 
-promptModes : Vector (String, Db SessionKey SessionValue -> String -> Maybe String ! PromptEffects)
+promptModes : Vector (String, SessionDb -> String -> Maybe String ! PromptEffects)
 promptModes = V.fromList #[("scratch", modeScratch)]
 ```
 
@@ -455,7 +456,7 @@ enters it:
 ```idris
 ("scratch", "[NOTE]", "try things in a scratch prompt", scratchOne)
 
-scratchOne : (db : [] Db SessionKey SessionValue) -> (rest : [] String) -> Reply ! PromptEffects
+scratchOne : (db : [] SessionDb) -> (rest : [] String) -> Reply ! PromptEffects
 scratchOne db rest = Reply.Mode "scratch" rest
 ```
 
@@ -532,14 +533,3 @@ continuation, completion, the finder, panes, pages and themes.
   one with `| theme = …`.
 - **Tab completes a command's name, not what follows it.** A command that takes
   an expression gets no completion inside it.
-
-## By hand
-
-Everything `repl!` writes is a call into `Lingua.Repl`, which is usable
-directly: `unfinished`, `candidates`, `painted`, `coloured`, `finder`,
-`findKey`, `findDrawn`, `themes`, `themeNamed`, `command`, `commandOf`,
-`commandNames`, `commandCandidates`, `helped`, `Hit`, `ranked`, `declared`,
-`finderOf`, `findWith`, `pane`, `opened`, `showing`, `finderPane`, `pagesPane`,
-`pagesText`, `editorOf`, `run`, `runMode`.
-The three packages underneath work without Lingua at all, for a compiler not
-written with it.

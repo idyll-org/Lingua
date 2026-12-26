@@ -25,16 +25,16 @@ Every macro is an ordinary function of tokens (`Std.Macro`), brought into
 scope by `use` and called with `!`:
 
 ```idris
-use Lingua.Macros (syntax, lang, pass)
-use Lingua.Database (database)
-use Lingua.CliMacro (cli)
-use Lingua.LspMacro (lsp)
-use Lingua.ReplMacro (repl)
-use Lingua.DapMacro (dap)
-use Lingua.McpMacro (mcp)
-use Lingua.FormatMacro (format)
-use Lingua.MakeMacro (make)
+use Lingua (syntax, lang, pass, database, format, cli, make, lsp, repl, dap, mcp)
 ```
+
+Those macros are Lingua. What one writes is named after what it was given --
+`syntax! { pub Calc … }` leaves `CalcTree`, `parseCalc`, `rootCalc` -- and
+nothing of the parser, the trees or the tables behind them has to be named to
+use it. The types that a macro's features take and answer are in a module for
+each: `Lingua.Diagnostic`, `Span`, `Table`, `Data`, `Query`, `Cli`, `Lsp`,
+`Repl`, `Dap`, `Mcp` and `Make`. What is under `Lingua.Internal` is what the
+macros' code calls. A program should not: it changes without notice.
 
 Most examples in the guides are taken from tested code in
 [examples/](../examples): `Calc` (the grammar, languages, passes and a

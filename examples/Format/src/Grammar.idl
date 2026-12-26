@@ -1,0 +1,65 @@
+-- A small language for `format!` to lay out: programs of items, each an
+-- expression and a `;`.
+
+use Lingua (syntax)
+use Scythe.Derive (deriveLexer)
+use Std.Collections.Vector as V
+use Std.Collections.Vector (Vector)
+
+@derive(Lexer, PartialEq, Debug)
+@pub
+data Token
+  = @regex("[ \t\r\n]+") Whitespace
+  | @regex("--[^\n]*") Comment
+  | @token("let") Let
+  | @token("in") In
+  | @token("do") Do
+  | @token("keep") Keep
+  | @token("=") Equals
+  | @token("+") Plus
+  | @token(";") Semi
+  | @token("(") LParen
+  | @token(")") RParen
+  | @token("[") LBracket
+  | @token("]") RBracket
+  | @regex("[0-9]+") Number String
+  | @regex("[a-zA-Z_][a-zA-Z0-9_]*") Ident String
+
+syntax! {
+  pub Mini
+  lexer Token
+  trivia { Whitespace, Comment }
+  tokens {
+    "let" = Let,
+    "in" = In,
+    "do" = Do,
+    "keep" = Keep,
+    "=" = Equals,
+    "+" = Plus,
+    ";" = Semi,
+    "(" = LParen,
+    ")" = RParen,
+    "[" = LBracket,
+    "]" = RBracket,
+    "number" = Number _,
+    "ident" = Ident _
+  }
+  precedence Expr { left "+", postfix Call }
+  grammar {
+    Seq = items:Item*
+    Item = Expr ";"
+
+    Expr = Num | NameRef | Let | Paren | Bin | Call | Within | Deep | Raw
+    Num = "number"
+    NameRef = "ident"
+    Let = "let" name:Name "=" value:Expr "in" body:Expr
+    Paren = "(" Expr ")"
+    Bin = lhs:Expr "+" rhs:Expr
+    Call = func:Expr "(" args:Expr* ")"
+    Within = "[" items:Expr* "]"
+    Deep = "do" items:Expr*
+    Raw = "keep" names:Name*
+
+    Name = "ident"
+  }
+}

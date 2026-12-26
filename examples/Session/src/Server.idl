@@ -7,18 +7,18 @@ use Std.String as S
 use Std.Maybe as M
 use Std.Char as C
 use Std.Bool (not)
+use Std.Tuple (fst)
 use Std.Exn (Exn, toResult)
 use Std.Test (assertEq)
 use Std.Json as J
 use Std.Json (Json)
-use Lingua.Query (Db, QueryError)
-use Lingua.Lang (Meta)
-use Lingua.Lang.Meta.*
+use Lingua.Query (QueryError)
+use Lingua.Span (Span)
+use Lingua.Span.Span.*
 use Lingua.Lsp (Asked, told, request, positionIn, pathOf, newName, requestFailed, askedFile, askedText, askedParams, askedMethod)
-use Lingua.LspMacro (lsp)
-use Lingua.Green as G
-use Lingua.Green (Green)
+use Lingua (lsp)
 use SessionExample.Session
+use SessionExample.Words
 
 lsp! {
   pub Server "session" for Session threaded
@@ -45,7 +45,7 @@ answered fallback act =
 -- What the session's server answers itself: a request of its own, for how
 -- many bytes a file has, and where it is; and one of the protocol's that
 -- Lingua has no feature for -- a hint after the text, saying the same.
-serverRequests : Vector (String, Db SessionKey SessionValue -> Asked -> Json ! ServerEffects)
+serverRequests : Vector (String, SessionDb -> Asked -> Json ! ServerEffects)
 serverRequests =
   V.fromList #[
     ("session/size", sizeOf),
@@ -53,13 +53,13 @@ serverRequests =
     ("textDocument/inlayHint", hintsOf)
   ]
 
-sizeOf : Db SessionKey SessionValue -> Asked -> Json ! ServerEffects
+sizeOf : SessionDb -> Asked -> Json ! ServerEffects
 sizeOf db a = J.jInt (answered 0 (\(u : ()) -> sessionSize db (askedFile a)))
 
-placeIn : Db SessionKey SessionValue -> Asked -> Json ! ServerEffects
+placeIn : SessionDb -> Asked -> Json ! ServerEffects
 placeIn db a = J.jString (answered "" (\(u : ()) -> sessionPlace db (askedFile a)))
 
-hintsOf : Db SessionKey SessionValue -> Asked -> Json ! ServerEffects
+hintsOf : SessionDb -> Asked -> Json ! ServerEffects
 hintsOf db a =
   let n = answered 0 (\(u : ()) -> sessionSize db (askedFile a))
   in J.jArray (V.singleton (J.jObject (V.fromList #[
@@ -69,7 +69,7 @@ hintsOf db a =
   ])))
 
 -- What the session's server will not do: make a name what no name can be.
-refusalOf : (db : [] Db SessionKey SessionValue) -> Asked -> Maybe (Int, String) ! ServerEffects
+refusalOf : (db : [] SessionDb) -> Asked -> Maybe (Int, String) ! ServerEffects
 refusalOf db a =
   if askedMethod a != "textDocument/rename"
     then Nothing
@@ -88,27 +88,27 @@ isNameChar c = C.isAlphaNum c or c == '_'
 -- What the session's server hears of its own: an extension that moves a
 -- file without closing it says where it is now. What is wrong in a file is
 -- not where it is, so nothing is looked at again.
-serverNotifications : Vector (String, Db SessionKey SessionValue -> Asked -> Bool ! ServerEffects)
+serverNotifications : Vector (String, SessionDb -> Asked -> Bool ! ServerEffects)
 serverNotifications = V.fromList #[("session/placed", placed)]
 
-placed : Db SessionKey SessionValue -> Asked -> Bool ! ServerEffects
+placed : SessionDb -> Asked -> Bool ! ServerEffects
 placed db a =
   let p = a |> askedParams |> J.get "place" |> M.andThen J.asString |> M.withDefault ""
       u = setSessionPlace db (askedFile a) p
   in False
 
 -- Where a file the editor opened is on the disk.
-placeOf : Db SessionKey SessionValue -> Int -> String -> () ! ServerEffects
+placeOf : SessionDb -> Int -> String -> () ! ServerEffects
 placeOf db file uri = setSessionPlace db file (pathOf uri)
 
 -- Every place the word the editor is on is written, as a whole word.
-referencesAt : Db SessionKey SessionValue -> Int -> Int -> Vector (Int, Meta) ! ServerEffects
+referencesAt : SessionDb -> Int -> Int -> Vector (Int, Span) ! ServerEffects
 referencesAt db file at =
   let t = answered "" (\(u : ()) -> sessionSource db file)
       w = wordAt t at
   in if S.isEmpty w
     then V.empty
-    else V.map (\(i : Int) -> (file, Meta i (i + S.byteLength w))) (V.filter (\(i : Int) ->
+    else V.map (\(i : Int) -> (file, Span i (i + S.byteLength w))) (V.filter (\(i : Int) ->
       wordAt t i == w and startsWord t i) (V.range 0 (S.byteLength t)))
 
 isWordByte : String -> Int -> Bool
@@ -135,38 +135,9 @@ wordAt t i =
     then S.slice t (wordStart t i) (wordEnd t i)
     else ""
 
--- What is in a file, as a lossless tree: a run of digits is a number, of
--- letters a name, of spaces space, and any other character an operator.
-treeOf : Db SessionKey SessionValue -> Int -> Green String ! ServerEffects
-treeOf db file = textTree (answered "" (\(u : ()) -> sessionSource db file))
-
-textTree : String -> Green String
-textTree t = G.node "File" (V.fromList (pieces t 0))
-
-@terminating
-pieces : String -> Int -> List (Green String)
-pieces t i =
-  case S.byteAt t i of
-    Nothing -> Nil
-    Just b ->
-      (let kind = kindOfByte b
-           j = if kind == "Op" then i + 1 else runEnd t kind (i + 1)
-       in G.token kind (S.slice t i j) :: pieces t j)
-
-@terminating
-runEnd : String -> String -> Int -> Int
-runEnd t kind i =
-  case S.byteAt t i of
-    Just b -> if kindOfByte b == kind then runEnd t kind (i + 1) else i
-    Nothing -> i
-
-kindOfByte : Int -> String
-kindOfByte b =
-  if b >= 48 and b <= 57
-    then "Number"
-    else if (b >= 97 and b <= 122) or (b >= 65 and b <= 90) or b == 95
-      then "Ident"
-      else if b == 32 or b == 10 or b == 9 or b == 13 then "Whitespace" else "Op"
+-- What is in a file: numbers, names and signs.
+treeOf : SessionDb -> Int -> WordsTree ! ServerEffects
+treeOf db file = fst (parseWords (answered "" (\(u : ()) -> sessionSource db file)))
 
 @test
 theServerColoursWhatItHolds : () -> () ! {Test, Thread, Mut, Div}

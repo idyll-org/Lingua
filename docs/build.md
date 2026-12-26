@@ -4,7 +4,7 @@
 compile and when; what happens inside a unit is the compiler's business.
 
 ```idris
-use Lingua.MakeMacro (make)
+use Lingua (make)
 use Lingua.Make (Building, Given)
 
 compileUnit : Given Interface -> Result String Interface ! Building
@@ -83,7 +83,7 @@ type:
 
 It answers `Ok interface` or `Err report`. The interface type is
 `Lingua.Data.Reflect`, so that it can be kept between runs as a `Datum`
-(written as JSON); a type gives its instance by hand. It holds data alone: no
+(written as JSON); a type gives its own instance. It holds data alone: no
 function, `Ref` or mutable array, since it goes from the thread that compiled
 it to the threads that read it.
 
@@ -252,13 +252,12 @@ kept of a part no longer in the unit is removed. `assemble` runs whenever the
 unit is compiled, with every part's interface, compiled or kept.
 
 `examples/Build` has `Parted`, whose sources say what they import with a
-word `use:path`, and a test of it; `Lingua.Make.inParts` is tested by itself
-in `src/TestsMake.idl`.
+word `use:path`, and a test of it.
 
 ## Dependencies fetched
 
 A build that says `lock` may depend on units in git repositories. Its
-`dependencies` answers `Result String (Vector Dep)`, each one a `Lingua.Resolve.Dep`:
+`dependencies` answers `Result String (Vector Dep)`, each one a `Lingua.Make.Dep`:
 
 ```idris
 data Dep = Path String | Git String String GitRef   -- a directory; a name, a url and a reference
@@ -310,7 +309,7 @@ checked out once under `checkouts/`, both named for the url. Git runs with no
 terminal prompt and with `ext::` urls turned off, and a url that would be read
 as an option is refused.
 
-`Lingua.Resolve`'s own tests make repositories on the spot and lock,
+Lingua's own tests make repositories on the spot and lock,
 update and resolve them offline (`src/TestsResolve.idl`). `examples/Build`
 declares a build with a `lock` (`Locked`), which is built and its options
 tested, but not run against a repository.
@@ -548,7 +547,7 @@ hands the profile's name and the pairs to `buildUnits`.
 
 ## Why the build is not a query database
 
-The build has its own graph and does not go through `Lingua.Query`. A query may
+The build has its own graph and is not declared with `database!`. A query may
 perform nothing but `Fetch`, and a compiler inside a unit may want threads, a
 cache of its own and files to write. Keeping the two apart lets each have the
 default that suits it.

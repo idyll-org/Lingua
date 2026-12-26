@@ -15,9 +15,9 @@ use Std.Console (withOutput)
 use Std.Terminal as T
 use Std.Terminal (Event, Key, Code)
 use Std.Char as C
-use Lingua.Query (Db, QueryError)
+use Lingua.Query (QueryError)
 use Lingua.Repl (Reply)
-use Lingua.ReplMacro (repl)
+use Lingua (repl)
 use SessionExample.Session
 use SessionExample.Server (tokensServer)
 
@@ -46,7 +46,7 @@ repl! {
     | prompt = "scratch> "
 }
 
-promptModes : Vector (String, Db SessionKey SessionValue -> String -> Maybe String ! PromptEffects)
+promptModes : Vector (String, SessionDb -> String -> Maybe String ! PromptEffects)
 promptModes = V.fromList #[("scratch", modeScratch)]
 
 -- A query's answer, or `fallback` if it has none: an input never set.
@@ -61,7 +61,7 @@ answered fallback act =
     Err _ -> fallback
 
 -- What entering a text prints: how many bytes it has.
-shownIn : Db SessionKey SessionValue -> Int -> String ! {Thread, Mut, Div}
+shownIn : SessionDb -> Int -> String ! {Thread, Mut, Div}
 shownIn db file = answered "no text" (\(u : ()) -> "${showInt (sessionSize db file)} bytes")
 
 -- What the mode keeps between lines goes in an input of the database: the
@@ -69,36 +69,34 @@ shownIn db file = answered "no text" (\(u : ()) -> "${showInt (sessionSize db fi
 keptFile : Int
 keptFile = 99
 
-keptIn : Db SessionKey SessionValue -> Int -> String ! {Thread, Mut, Div}
+keptIn : SessionDb -> Int -> String ! {Thread, Mut, Div}
 keptIn db file =
   let u = setSessionSource db keptFile (answered "" (\(v : ()) -> sessionSource db file))
   in shownIn db file
 
-scratchStarted : Db SessionKey SessionValue -> String -> String
+scratchStarted : SessionDb -> String -> String
 scratchStarted db arg =
   if S.isEmpty arg then "scratch: try things, and :keep the last" else "scratch: ${arg}"
 
-scratchStatus : Db SessionKey SessionValue -> Int -> String
+scratchStatus : SessionDb -> Int -> String
 scratchStatus db file = "-- scratch --"
 
-scratchCommands
-   : Vector (String, String, String, Db SessionKey SessionValue -> String -> Reply ! ScratchEffects)
+scratchCommands : Vector (String, String, String, SessionDb -> String -> Reply ! ScratchEffects)
 scratchCommands =
   V.fromList #[
     ("keep", "", "leave, with the last entry for the line below", keepLast),
     ("drop", "", "leave, with nothing", dropAll)
   ]
 
-keepLast : Db SessionKey SessionValue -> (rest : [] String) -> Reply ! ScratchEffects
+keepLast : SessionDb -> (rest : [] String) -> Reply ! ScratchEffects
 keepLast db rest = Reply.Back (answered "" (\(u : ()) -> sessionSource db keptFile))
 
-dropAll : (db : [] Db SessionKey SessionValue) -> (rest : [] String) -> Reply ! ScratchEffects
+dropAll : (db : [] SessionDb) -> (rest : [] String) -> Reply ! ScratchEffects
 dropAll db rest = Reply.Leave ""
 
 -- The session's own lines at the prompt: `:size`, how many bytes a text has
 -- without entering it, `:try`, which enters one to see, and `:scratch`.
-promptCommands
-   : Vector (String, String, String, Db SessionKey SessionValue -> String -> Reply ! PromptEffects)
+promptCommands : Vector (String, String, String, SessionDb -> String -> Reply ! PromptEffects)
 promptCommands =
   V.fromList #[
     ("size", "TEXT", "how many bytes a text has, without entering it", sizeOfEntry),
@@ -106,15 +104,15 @@ promptCommands =
     ("scratch", "[NOTE]", "try things in a scratch prompt", scratchOne)
   ]
 
-sizeOfEntry : Db SessionKey SessionValue -> String -> Reply ! PromptEffects
+sizeOfEntry : SessionDb -> String -> Reply ! PromptEffects
 sizeOfEntry db rest =
   let u = setSessionSource db 0 rest
   in Reply.Said "${rest} : ${answered "no text" (\(v : ()) -> showInt (sessionSize db 0))}"
 
-tryOne : (db : [] Db SessionKey SessionValue) -> (rest : [] String) -> Reply ! PromptEffects
+tryOne : (db : [] SessionDb) -> (rest : [] String) -> Reply ! PromptEffects
 tryOne db rest = Reply.Entry "hello, world"
 
-scratchOne : (db : [] Db SessionKey SessionValue) -> (rest : [] String) -> Reply ! PromptEffects
+scratchOne : (db : [] SessionDb) -> (rest : [] String) -> Reply ! PromptEffects
 scratchOne db rest = Reply.Mode "scratch" rest
 
 -- --- tests: the prompt, given keys -------------------------------------------

@@ -3,14 +3,10 @@
 -- edit changed: hovering reads the elaboration, going to a definition the
 -- binders, and neither runs again until the file does.
 
-use Lingua.Green (Green)
-use Lingua.Lang (Meta, metaStart, metaEnd)
-use Lingua.Lang.Meta.*
-use Lingua.Lsp (formatReply)
-use Lingua.Query (Db, QueryError)
+use Lingua.Span (Span, spanStart, spanEnd)
+use Lingua.Span.Span.*
+use Lingua.Query (QueryError)
 use Lingua.Diagnostic (Diagnostic)
-use Lingua.Red as R
-use Lingua.Red (Syntax)
 use MiniLanguage.Syntax
 use MiniLanguage.Types
 use MiniLanguage.Typing
@@ -22,7 +18,6 @@ use Std.String as S
 use Std.Maybe as M
 use Std.Tuple (fst, snd)
 use Std.Exn (Exn, toResult)
-use Std.Json as J
 use Std.Test (assertEq)
 use Std.Bool (not)
 
@@ -39,51 +34,51 @@ answered fallback act =
 
 -- The file as MiniML's formatter sets it out (`format!`, in `Syntax`).
 @pub
-formattedOf : Db SessionKey SessionValue -> Int -> String ! {Thread, Mut, Div}
+formattedOf : SessionDb -> Int -> String ! {Thread, Mut, Div}
 formattedOf db file = formatStyle (treeOf db file)
 
 @pub
-treeOf : Db SessionKey SessionValue -> Int -> Green Mini ! {Thread, Mut, Div}
+treeOf : SessionDb -> Int -> MiniTree ! {Thread, Mut, Div}
 treeOf db file = answered (fst (parseMini "")) (\(u : ()) -> fst (sessionParsed db file))
 
-contains : Meta -> Int -> Bool
-contains m at = metaStart m <= at and at <= metaEnd m
+contains : Span -> Int -> Bool
+contains m at = spanStart m <= at and at <= spanEnd m
 
 -- The type of the innermost expression the editor is on.
 @pub
-hoverAt : Db SessionKey SessionValue -> Int -> Int -> Maybe (Meta, String) ! {Thread, Mut, Div}
+hoverAt : SessionDb -> Int -> Int -> Maybe (Span, String) ! {Thread, Mut, Div}
 hoverAt db file at =
   answered Nothing (\(u : ()) ->
     case sessionElaborated db file of
       Err _ -> Nothing
       Ok t -> hoverIn t at)
 
-hoverIn : TypedProgram -> Int -> Maybe (Meta, String)
+hoverIn : TypedProgram -> Int -> Maybe (Span, String)
 hoverIn t at =
   let a = typedArena t
       around =
         t
           |> typedExpr
           |> subexpressions a
-          |> V.filter (\(x : TypedExpr) -> contains (metaTypedExpr a x) at)
+          |> V.filter (\(x : TypedExpr) -> contains (spanTypedExpr a x) at)
   in case V.get around (V.len around - 1) of
-    Just x -> Just (metaTypedExpr a x, "```\n${typeName (typedTy a x)}\n```")
+    Just x -> Just (spanTypedExpr a x, "```\n${typeName (typedTy a x)}\n```")
     Nothing -> Nothing
 
 -- The binders of a file: the side table name resolution filled.
 @pub
-bindersOf : Db SessionKey SessionValue -> Int -> Vector Binder ! {Thread, Mut, Div}
+bindersOf : SessionDb -> Int -> Vector Binder ! {Thread, Mut, Div}
 bindersOf db file = answered V.empty (\(u : ()) -> sessionNames db file)
 
 -- The binder the editor is on, or the one the name it is on is a use of.
 binderOn : Vector Binder -> Int -> Maybe Binder
 binderOn bs at =
   V.find (\(b : Binder) ->
-    binderKind b != "import" and (contains (binderAt b) at or V.any (\(m : Meta) ->
+    binderKind b != "import" and (contains (binderAt b) at or V.any (\(m : Span) ->
       contains m at) (binderUses b))) bs
 
 @pub
-definitionAt : Db SessionKey SessionValue -> Int -> Int -> Vector (Int, Meta) ! {Thread, Mut, Div}
+definitionAt : SessionDb -> Int -> Int -> Vector (Int, Span) ! {Thread, Mut, Div}
 definitionAt db file at =
   case binderOn (bindersOf db file) at of
     Just b -> V.singleton (file, binderAt b)
@@ -91,10 +86,10 @@ definitionAt db file at =
 
 -- The binder and every use of it.
 @pub
-referencesAt : Db SessionKey SessionValue -> Int -> Int -> Vector (Int, Meta) ! {Thread, Mut, Div}
+referencesAt : SessionDb -> Int -> Int -> Vector (Int, Span) ! {Thread, Mut, Div}
 referencesAt db file at =
   case binderOn (bindersOf db file) at of
-    Just b -> V.map (\(m : Meta) -> (file, m)) (V.pushFront (binderUses b) (binderAt b))
+    Just b -> V.map (\(m : Span) -> (file, m)) (V.pushFront (binderUses b) (binderAt b))
     Nothing -> V.empty
 
 keywords : Vector String
@@ -103,15 +98,11 @@ keywords = V.fromList #["let", "rec", "in", "fun", "if", "then", "else", "true",
 -- The names that can be seen where the editor is, innermost first, and the
 -- keywords.
 @pub
-completionAt
-   : Db SessionKey SessionValue
-  -> Int
-  -> Int
-  -> Vector (String, String) ! {Thread, Mut, Div}
+completionAt : SessionDb -> Int -> Int -> Vector (String, String) ! {Thread, Mut, Div}
 completionAt db file at =
   let seen =
         V.filter (\(b : Binder) ->
-          V.any (\(s : Meta) -> contains s at) (binderScopes b)) (bindersOf db file)
+          V.any (\(s : Span) -> contains s at) (binderScopes b)) (bindersOf db file)
       named = V.foldr namedOnce V.empty seen
   in V.append named (V.map (\(k : String) -> (k, "keyword")) keywords)
 
@@ -122,7 +113,7 @@ namedOnce b acc
 
 -- Everything a `let` binds.
 @pub
-symbolsOf : Db SessionKey SessionValue -> Int -> Vector (String, String, Meta) ! {Thread, Mut, Div}
+symbolsOf : SessionDb -> Int -> Vector (String, String, Span) ! {Thread, Mut, Div}
 symbolsOf db file =
   V.concatMap
     (\(b : Binder) ->
@@ -133,7 +124,7 @@ symbolsOf db file =
 
 -- Where the parser found something wrong.
 @pub
-errorsOf : Db SessionKey SessionValue -> Int -> Vector Int ! {Thread, Mut, Div}
+errorsOf : SessionDb -> Int -> Vector Int ! {Thread, Mut, Div}
 errorsOf db file =
   answered V.empty (\(u : ()) ->
     V.map (\(e : (Int, String)) -> fst e) (snd (sessionParsed db file)))
@@ -141,10 +132,7 @@ errorsOf db file =
 -- What there is to find: everything the entry binds, and what kind of thing
 -- each is.
 @pub
-declarationsOf
-   : Db SessionKey SessionValue
-  -> Int
-  -> Vector (String, String, String) ! {Thread, Mut, Div}
+declarationsOf : SessionDb -> Int -> Vector (String, String, String) ! {Thread, Mut, Div}
 declarationsOf db file =
   V.concatMap
     (\(b : Binder) ->
@@ -154,7 +142,7 @@ declarationsOf db file =
     (bindersOf db file)
 
 @pub
-diagnosticsOf : Db SessionKey SessionValue -> Int -> Vector Diagnostic ! {Thread, Mut, Div}
+diagnosticsOf : SessionDb -> Int -> Vector Diagnostic ! {Thread, Mut, Div}
 diagnosticsOf db file =
   answered V.empty (\(u : ()) ->
     case sessionTyped db file of
@@ -167,7 +155,7 @@ diagnosticsOf db file =
 -- x = x`, with no `in` yet -- is not a program, and has no names resolved:
 -- then it is what the tree itself shows.
 @pub
-resolvedOf : Db SessionKey SessionValue -> Int -> Vector (Int, String) ! {Thread, Mut, Div}
+resolvedOf : SessionDb -> Int -> Vector (Int, String) ! {Thread, Mut, Div}
 resolvedOf db file =
   let binders = bindersOf db file
   in if V.isEmpty binders then written (treeOf db file) else V.concatMap functionPlaces binders
@@ -176,71 +164,71 @@ functionPlaces : Binder -> Vector (Int, String)
 functionPlaces b
   | binderKind b != "function" = V.empty
   | otherwise =
-    V.map (\(m : Meta) -> (metaStart m, "function")) (V.pushFront (binderUses b) (binderAt b))
+    V.map (\(m : Span) -> (spanStart m, "function")) (V.pushFront (binderUses b) (binderAt b))
 
 -- The same of a tree nothing was resolved in, by what is written: the name
 -- of a `let` with parameters after it, or whose value is a `fun`, is a
 -- function's -- and so is a name spelled as one of those, wherever it is.
 -- No scope is known here, so a name that hides another is not told from
 -- it; that is for when the entry is whole.
-written : Green Mini -> Vector (Int, String)
+written : MiniTree -> Vector (Int, String)
 written g =
-  let nodes = everyNode (R.root g)
+  let nodes = everyNode (rootMini g)
       bound = V.concatMap boundFunction nodes
-      names = V.map (\(n : Syntax Mini) -> R.text n) bound
+      names = V.map (\(n : MiniNode) -> textMini n) bound
   in V.append
-    (V.map (\(n : Syntax Mini) -> (R.offset n, "function")) bound)
-    (V.concatMap (\(s : Syntax Mini) ->
-      if isKind "NameRef" s and V.any (\(n : String) -> n == R.text s) names
-        then V.singleton (R.offset s, "function")
+    (V.map (\(n : MiniNode) -> (spanStart (spanMini n), "function")) bound)
+    (V.concatMap (\(s : MiniNode) ->
+      if isKind "NameRef" s and V.any (\(n : String) -> n == textMini s) names
+        then V.singleton (spanStart (spanMini s), "function")
         else V.empty) nodes)
 
-isKind : String -> Syntax Mini -> Bool
-isKind name s = not (R.isTokenOf s) and displayMini (R.kindOf s) == name
+isKind : String -> MiniNode -> Bool
+isKind name s = not (isTokenMini s) and displayMini (kindMini s) == name
 
 -- The name a `let` binds, if it binds a function: its fields read off the
 -- node's children, since an entry still being typed has a `let` with no
 -- `in` and no body, which the grammar's reader would not take.
-boundFunction : Syntax Mini -> Vector (Syntax Mini)
+boundFunction : MiniNode -> Vector MiniNode
 boundFunction s
   | not (isKind "Let" s) = V.empty
   | otherwise =
-    let cs = R.children s
+    let cs = childrenMini s
         params = V.filter (isKind "Param") cs
     in case V.find (isKind "Name") cs of
       Nothing -> V.empty
       Just n -> if not (V.isEmpty params) or valueIsFun cs then V.singleton n else V.empty
 
 -- Whether the first node after a `let`'s `=` is a `fun`.
-valueIsFun : Vector (Syntax Mini) -> Bool
+valueIsFun : Vector MiniNode -> Bool
 valueIsFun cs =
-  case V.findIndex (\(c : Syntax Mini) -> R.isTokenOf c and R.text c == "=") cs of
+  case V.findIndex (\(c : MiniNode) -> isTokenMini c and textMini c == "=") cs of
     Nothing -> False
     Just i ->
-      (case V.find (\(c : Syntax Mini) -> not (R.isTokenOf c)) (V.drop cs (i + 1)) of
+      (case V.find (\(c : MiniNode) -> not (isTokenMini c)) (V.drop cs (i + 1)) of
         Just v -> isKind "Lam" v
         Nothing -> False)
 
 @terminating
-everyNode : Syntax Mini -> Vector (Syntax Mini)
+everyNode : MiniNode -> Vector MiniNode
 everyNode s
-  | R.isTokenOf s = V.empty
-  | otherwise = V.pushFront (V.concatMap everyNode (R.children s)) s
+  | isTokenMini s = V.empty
+  | otherwise = V.pushFront (V.concatMap everyNode (childrenMini s)) s
 
 -- --- tests -------------------------------------------------------------------
 --
 -- What the server answers, asked of a session directly.
 
-editing : String -> Db SessionKey SessionValue ! {Thread, Mut, Div}
+editing : String -> SessionDb ! {Thread, Mut, Div}
 editing src =
   let db = newSession ()
       _ = setSessionSource db 1 src
   in db
 
-spelled : String -> Vector (Int, Meta) -> Vector String
+spelled : String -> Vector (Int, Span) -> Vector String
 spelled src ps =
-  V.map (\(p : (Int, Meta)) ->
-    "${S.slice src (metaStart (snd p)) (metaEnd (snd p))}@${metaStart (snd p)}") ps
+  V.map (\(p : (Int, Span)) ->
+    "${S.slice src (spanStart (snd p)) (spanEnd (snd p))}@${spanStart (snd p)}") ps
 
 vec : {a : Type} -> List a -> Vector a
 vec xs = V.fromList xs
@@ -267,7 +255,7 @@ aBinderIsFoundWithEveryUse u =
     "f@48"
   ]) "a recursive function, from a use"
 
-namesAt : Db SessionKey SessionValue -> Int -> Vector String ! {Thread, Mut, Div}
+namesAt : SessionDb -> Int -> Vector String ! {Thread, Mut, Div}
 namesAt db at =
   V.filter (\(n : String) -> n == "id" or n == "x") (V.map (\(c : (String, String)) ->
     fst c) (completionAt db 1 at))
@@ -284,7 +272,7 @@ completionOffersWhatCanBeSeen u =
 hoverSaysTheTypeWhereItIs : () -> () ! {Test, Thread, Mut, Div}
 hoverSaysTheTypeWhereItIs u =
   let db = editing "let id = fun x -> x in id 1"
-  in assertEq (hoverAt db 1 23) (Just (Meta 23 25, "```\n(Int -> Int)\n```")) "`id` at its use"
+  in assertEq (hoverAt db 1 23) (Just (Span 23 25, "```\n(Int -> Int)\n```")) "`id` at its use"
 
 @test
 theSymbolsAreWhatLetsBind : () -> () ! {Test, Thread, Mut, Div}
@@ -292,19 +280,12 @@ theSymbolsAreWhatLetsBind u =
   let db = editing "let id = fun x -> x in let one = id 1 in one"
   in assertEq
     (symbolsOf db 1)
-    (vec #[("id", "function", Meta 4 6), ("one", "variable", Meta 27 30)])
+    (vec #[("id", "function", Span 4 6), ("one", "variable", Span 27 30)])
     "not the parameter"
 
 @test
-aFileIsFormattedAsOneEdit : () -> () ! {Test, Thread, Mut, Div}
-aFileIsFormattedAsOneEdit u =
+aFileIsSetOut : () -> () ! {Test, Thread, Mut, Div}
+aFileIsSetOut u =
   let src = "let x =\n1\nin x"
       db = editing src
-      _ =
-        assertEq (formattedOf db 1) "let x = 1 in\nx" "the value after its `=`, and the body on its own line"
-      _ =
-        assertEq
-          (J.render (formatReply src (formattedOf db 1)))
-          "[{\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":2,\"character\":4}},\"newText\":\"let x = 1 in\\nx\"}]"
-          "the whole file, replaced"
-  in assertEq (J.render (formatReply "1" "1")) "[]" "and nothing to do for one already set out"
+  in assertEq (formattedOf db 1) "let x = 1 in\nx" "the value after its `=`, and the body on its own line"

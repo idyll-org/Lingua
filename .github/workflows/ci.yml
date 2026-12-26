@@ -43,6 +43,12 @@ jobs:
         if: matrix.runtime == 'glade'
         run: idyll fmt --check .
 
+      # What a compiler imports is `Lingua` and the modules beside it: an
+      # example that has to reach further is something the macros should write.
+      - name: Examples and guides use no internals
+        if: matrix.runtime == 'glade'
+        run: "! git grep -n 'Lingua\\.Internal\\.' -- examples docs README.md"
+
       - name: Test
         run: idyll test ${{ matrix.runtime == 'silo' && '--release' || '' }}
 

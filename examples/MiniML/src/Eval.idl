@@ -2,7 +2,7 @@
 -- recursive function is a closure that knows its own name, rather than a
 -- cell tied into a knot.
 
-use Lingua.Lang (Meta)
+use Lingua.Span (Span)
 use Lingua.Diagnostic (Diagnostic, errorAt)
 use MiniLanguage.Desugar
 use Std.Exn (Exn, throw, toResult)
@@ -38,7 +38,7 @@ lookupValue id env = M.map snd (L.find (\(p : (Int, Value)) -> fst p == id) env)
 -- production and fields are matched with the pattern macros `lang!` made, one
 -- a production, over the node's view -- which reads the node's kind and its
 -- fields from the tables, and holds no place: where a node is, is
--- `metaCoreExpr a e`.
+-- `spanCoreExpr a e`.
 @terminating
 eval : CoreArena -> List (Int, Value) -> CoreExpr -> Value ! Exn Diagnostic
 eval a env e =
@@ -48,9 +48,9 @@ eval a env e =
     coreExprVar!{id} ->
       (case lookupValue id env of
         Just v -> v
-        Nothing -> throw (errorAt (metaCoreExpr a e) "binder ${S.fromInt id} has no value"))
+        Nothing -> throw (errorAt (spanCoreExpr a e) "binder ${S.fromInt id} has no value"))
     coreExprLam!{param, body} -> Value.Closure param body env
-    coreExprApp!{func, arg} -> apply a (metaCoreExpr a e) (eval a env func) (eval a env arg)
+    coreExprApp!{func, arg} -> apply a (spanCoreExpr a e) (eval a env func) (eval a env arg)
     coreExprLet!{id, value, body} -> eval a ((id, eval a env value) :: env) body
     coreExprLetRec!{id, param, value, body} ->
       eval a ((id, Value.Rec id param value env) :: env) body
@@ -70,11 +70,11 @@ operate
   -> Value ! Exn Diagnostic
 operate a env e op args =
   case (V.get args 0, V.get args 1) of
-    (Just x, Just y) -> primitive (metaCoreExpr a e) op (eval a env x) (eval a env y)
-    _ -> throw (errorAt (metaCoreExpr a e) "`${op}` wants two operands")
+    (Just x, Just y) -> primitive (spanCoreExpr a e) op (eval a env x) (eval a env y)
+    _ -> throw (errorAt (spanCoreExpr a e) "`${op}` wants two operands")
 
 @terminating
-apply : CoreArena -> Meta -> Value -> Value -> Value ! Exn Diagnostic
+apply : CoreArena -> Span -> Value -> Value -> Value ! Exn Diagnostic
 apply a at f x =
   case f of
     Value.Closure p body env -> eval a ((p, x) :: env) body
@@ -82,7 +82,7 @@ apply a at f x =
     other -> throw (errorAt at "not a function: ${showValue other}")
 
 @pub
-primitive : Meta -> String -> Value -> Value -> Value ! Exn Diagnostic
+primitive : Span -> String -> Value -> Value -> Value ! Exn Diagnostic
 primitive at op l r =
   case (l, r) of
     (Value.Int a, Value.Int b) ->

@@ -1,4 +1,4 @@
--- The original's tests of `Lingua.Lsp`'s server, on one thread.
+-- The original's tests of `Lingua.Internal.Lsp`'s server, on one thread.
 
 use Std.Test (assertEq)
 use Std.Collections.Vector as V
@@ -7,11 +7,11 @@ use Std.Maybe as M
 use Std.String as S
 use Std.Json as J
 use Std.Json (Json)
-use Lingua.Lang (Meta)
-use Lingua.Lang.Meta.*
+use Lingua.Span (Span)
+use Lingua.Span.Span.*
 use Lingua.Diagnostic (Diagnostic, Severity)
 use Lingua.Diagnostic.Diagnostic.*
-use Lingua.Lsp (Wire, Asked, Docs, serve, told, toldAsSent, request, answerOr, answered, heard, asked, askedText, askedFile, methodsOf, pathOf, invalidParams, methodNotFound, serverNotInitialized, invalidRequest)
+use Lingua.Internal.Lsp (Wire, Asked, Docs, serve, told, toldAsSent, request, answerOr, answered, heard, asked, askedText, askedFile, methodsOf, pathOf, invalidParams, methodNotFound, serverNotInitialized, invalidRequest)
 
 vec : {a : Type} -> List a -> Vector a
 vec xs = V.fromList xs
@@ -207,7 +207,7 @@ poked u =
     (\(file : Int) (uri : String) -> ())
     Nothing
     (\(file : Int) (t : String) -> ())
-    (\(file : Int) -> vec #[Diagnostic Severity.Error "wrong" (Meta 0 1) V.empty V.empty])
+    (\(file : Int) -> vec #[Diagnostic Severity.Error "wrong" (Span 0 1) V.empty V.empty])
     (\(docs : Docs) (method : String) (file : Int) (t : String) (offset : Int) (params : Json) ->
       answerOr Nothing (\(v : ()) -> Nothing))
     (\(a : Asked) -> heard pokes () a)
@@ -252,7 +252,7 @@ keeping kept u =
       if V.elem file (getRef kept) then () else setRef kept (V.pushBack (getRef kept) file))
     (\(file : Int) ->
       V.map (\(f : Int) ->
-        Diagnostic Severity.Error "kept" (Meta 0 1) V.empty V.empty) (getRef kept))
+        Diagnostic Severity.Error "kept" (Span 0 1) V.empty V.empty) (getRef kept))
     (\(docs : Docs) (method : String) (file : Int) (t : String) (offset : Int) (params : Json) ->
       answerOr Nothing (\(v : ()) -> Nothing))
     (\(a : Asked) -> False)
