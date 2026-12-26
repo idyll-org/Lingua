@@ -598,14 +598,18 @@ optionsTexts pub name lang opts profiles =
       fields =
         opts |> V.map (\(o : Opt) -> optName o ++ " : " ++ kindTy name o) |> V.toList |> S.join ", "
       defaults =
-        S.join ", " (V.toList (V.map (\(i : Int) ->
-          defaultField name opts i) (V.range 0 (V.len opts))))
+        V.range 0 (V.len opts)
+          |> V.map (\(i : Int) -> defaultField name opts i)
+          |> V.toList
+          |> S.join ", "
       named =
         V.map (\(pr : (String, Loc, Vector (String, Loc, Vector TokenTree))) ->
           profileName pr) profiles
       arms =
-        S.concatAll (V.toList (V.map (\(j : Int) ->
-          profileArm name lower opts profiles j) (V.range 0 (V.len profiles))))
+        V.range 0 (V.len profiles)
+          |> V.map (\(j : Int) -> profileArm name lower opts profiles j)
+          |> V.toList
+          |> S.concatAll
       sets =
         opts
           |> V.map (\(o : Opt) ->
@@ -653,8 +657,10 @@ profileArm name lower opts profiles j =
   let fs = fieldsAt profiles j
       pn = M.withDefault "" (M.map profileName (V.get profiles j))
       sets =
-        S.join ", " (V.toList (V.map (\(k : Int) ->
-          fieldSet name opts fs j k) (V.range 0 (V.len fs))))
+        V.range 0 (V.len fs)
+          |> V.map (\(k : Int) -> fieldSet name opts fs j k)
+          |> V.toList
+          |> S.join ", "
       made = if V.isEmpty fs then "lingua_d" else "{ lingua_d | " ++ sets ++ " }"
   in "if lingua_p == \"" ++ pn ++ "\" then Just (let { lingua_d = " ++ lower ++ "Defaults () } in " ++ made ++ ") else "
 

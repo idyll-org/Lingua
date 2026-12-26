@@ -100,7 +100,7 @@ everyProgramComesBackByteForByte : () -> () ! Test
 everyProgramComesBackByteForByte u =
   let _ =
         assertEq
-          (textMini (rootMini (fst (parseMini "let rec f n = f n in f 1 -- loops\n"))))
+          (parseMini "let rec f n = f n in f 1 -- loops\n" |> fst |> rootMini |> textMini)
           "let rec f n = f n in f 1 -- loops\n"
           "a comment kept"
   in assertEq (textMini (rootMini (fst (parseMini "let x = in (1")))) "let x = in (1" "and a broken one"
@@ -184,13 +184,13 @@ within w src = src |> parseMini |> fst |> formatStyleWithin w
 -- What was written, without the space between: what laying out must not change.
 written : String -> String
 written src =
-  S.concatAll
-    (V.toList
-      (V.concatMap
+  V.range 0 (S.byteLength src)
+    |> V.concatMap
         (\(i : Int) ->
           let c = S.slice src i (i + 1)
           in if c == " " or c == "\n" or c == "\t" then V.empty else V.singleton c)
-        (V.range 0 (S.byteLength src))))
+    |> V.toList
+    |> S.concatAll
 
 @test
 whatFitsGoesOnOneLine : () -> () ! Test

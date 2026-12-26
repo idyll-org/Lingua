@@ -242,7 +242,7 @@ diagnosticJson name uri t starts (Diagnostic sev msg at labels notes) =
           ("range", rangeJson t starts at),
           ("severity", J.jInt (severityCode sev)),
           ("source", J.jString name),
-          ("message", J.jString (S.join "\n" (V.toList (V.pushFront notes msg))))
+          ("message", V.pushFront notes msg |> V.toList |> S.join "\n" |> J.jString)
         ]
   in if V.isEmpty labels
     then J.jObject said

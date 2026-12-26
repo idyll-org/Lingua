@@ -81,11 +81,14 @@ hintsOf db a =
   let t = typeIn db (askedFile a)
   in if S.isEmpty t
     then J.jArray V.empty
-    else J.jArray (V.singleton (J.jObject (V.fromList #[
+    else V.fromList #[
       ("position", positionIn a (a |> askedText |> S.trimEnd |> S.byteLength)),
       ("label", J.jString ": ${t}"),
       ("paddingLeft", J.jBool True)
-    ])))
+    ]
+      |> J.jObject
+      |> V.singleton
+      |> J.jArray
 
 -- What MiniML's server will not do: make a name what no name can be.
 refusalOf : (db : [] SessionDb) -> Asked -> Maybe (Int, String) ! ServerEffects

@@ -89,7 +89,7 @@ launching lines =
     req 2 "launch" #[("program", J.jString "/p.toy"), ("lines", J.jInt lines)],
     req 3 "setBreakpoints" #[
       ("source", J.jObject (V.singleton ("path", J.jString "/p.toy"))),
-      ("breakpoints", J.jArray (V.singleton (J.jObject (V.singleton ("line", J.jInt 3)))))
+      ("breakpoints", V.singleton ("line", J.jInt 3) |> J.jObject |> V.singleton |> J.jArray)
     ],
     req 4 "configurationDone" Nil
   ]
@@ -217,7 +217,7 @@ linesAreCountedAsTheEditorCountsThem u =
           req 2 "launch" #[("program", J.jString "/p.toy")],
           req 3 "setBreakpoints" #[
             ("source", J.jObject (V.singleton ("path", J.jString "/p.toy"))),
-            ("breakpoints", J.jArray (V.singleton (J.jObject (V.singleton ("line", J.jInt 2)))))
+            ("breakpoints", V.singleton ("line", J.jInt 2) |> J.jObject |> V.singleton |> J.jArray)
           ],
           req 4 "configurationDone" Nil,
           req 5 "stackTrace" Nil

@@ -62,11 +62,14 @@ placeIn db a = J.jString (answered "" (\(u : ()) -> sessionPlace db (askedFile a
 hintsOf : SessionDb -> Asked -> Json ! ServerEffects
 hintsOf db a =
   let n = answered 0 (\(u : ()) -> sessionSize db (askedFile a))
-  in J.jArray (V.singleton (J.jObject (V.fromList #[
+  in V.fromList #[
     ("position", positionIn a (a |> askedText |> S.trimEnd |> S.byteLength)),
     ("label", J.jString ": ${showInt n} bytes"),
     ("paddingLeft", J.jBool True)
-  ])))
+  ]
+    |> J.jObject
+    |> V.singleton
+    |> J.jArray
 
 -- What the session's server will not do: make a name what no name can be.
 refusalOf : (db : [] SessionDb) -> Asked -> Maybe (Int, String) ! ServerEffects

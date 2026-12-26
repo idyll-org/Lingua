@@ -1884,7 +1884,7 @@ treeMatcher l p =
       readOf = \(i : Int) -> if isMany (fieldTy (fAt i)) then got i else "(LinguaV.get ${got i} 0)"
       req =
         V.filter (\(i : Int) ->
-          not (isMany (fieldTy (fAt i))) and not (isOpt (fieldTy (fAt i)))) idx
+          (i |> fAt |> fieldTy |> isMany |> not) and (i |> fAt |> fieldTy |> isOpt |> not)) idx
       valueOf = \(i : Int) -> if V.any (\(j : Int) -> j == i) req then "lingua_v${i}" else readOf i
       tuple = if V.len fs == 1 then valueOf 0 else "(${Gen.joinV ", " (V.map valueOf idx)})"
       matched =

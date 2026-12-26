@@ -206,8 +206,10 @@ filesOf us dir =
   case us.files of
     Just list -> sortStrings (list dir)
     Nothing ->
-      sortStrings (V.map (\(f : String) -> Path.join dir f) (V.filter (\(f : String) ->
-        S.endsWith us.ext f) (M.withDefault V.empty (M.map vec (okOf (readDir dir))))))
+      M.withDefault V.empty (M.map vec (okOf (readDir dir)))
+        |> V.filter (\(f : String) -> S.endsWith us.ext f)
+        |> V.map (\(f : String) -> Path.join dir f)
+        |> sortStrings
 
 -- Every unit `root` reaches, each with the units it depends on -- or the
 -- first thing wrong: a unit that is not one, or units that depend on each
@@ -1302,9 +1304,13 @@ sccs g =
               reaches reach n m and reaches reach m n) nodes)) V.empty nodes
   in -- A component reaches strictly more than any it depends on, which does
   -- not reach it back: by how much each reaches is an order to check them in.
-  V.map (\(x : ((Int, Int), Vector String)) ->
-    snd x) (V.fromList (sortBy bySize (V.toList (V.map (\(i : Int) ->
-    ((reachSize reach (V.getOr V.empty comps i), i), V.getOr V.empty comps i)) (V.range 0 (V.len comps))))))
+  V.range 0 (V.len comps)
+    |> V.map (\(i : Int) ->
+      ((reachSize reach (V.getOr V.empty comps i), i), V.getOr V.empty comps i))
+    |> V.toList
+    |> sortBy bySize
+    |> V.fromList
+    |> V.map (\(x : ((Int, Int), Vector String)) -> snd x)
 
 reaches : HashMap String (HashMap String Bool) -> String -> String -> Bool
 reaches reach a b = HashMap.member b (HashMap.getOr HashMap.empty a reach)
@@ -1357,7 +1363,7 @@ partKept m e =
 keepParts : String -> Vector (String, Int, Vector (String, Int), Int) -> Result String () ! Building
 keepParts dir kept =
   let u = makeDirAll dir
-  in writeFile (Path.join dir "parts.json") (J.render (J.jArray (V.map keptJson kept)))
+  in writeFile (Path.join dir "parts.json") (kept |> V.map keptJson |> J.jArray |> J.render)
 
 keptJson : (String, Int, Vector (String, Int), Int) -> Json
 keptJson (name, src, against, f) =

@@ -470,8 +470,10 @@ kinds spec =
 -- `s` as it goes inside a string literal.
 escape : String -> String
 escape s =
-  S.concatAll (V.toList (V.map (\(i : Int) ->
-    escapeByte (S.slice s i (i + 1))) (V.range 0 (S.byteLength s))))
+  V.range 0 (S.byteLength s)
+    |> V.map (\(i : Int) -> escapeByte (S.slice s i (i + 1)))
+    |> V.toList
+    |> S.concatAll
 
 escapeByte : String -> String
 escapeByte c
@@ -1214,7 +1216,7 @@ grammarLang spec =
           Sort (defName d) (V.map (\(a : String) -> prodOf spec a) (alternatives d))) enums
       loners =
         V.map (\(d : Def) ->
-          Sort (defName d) (V.singleton (prodOf spec (defName d)))) (V.filter (\(d : Def) ->
+          Sort (defName d) (d |> defName |> prodOf spec |> V.singleton)) (V.filter (\(d : Def) ->
           not (isEnum d) and not (hasS (defName d) alts)) spec.sDefs)
       tokenKinds =
         spec
