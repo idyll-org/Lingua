@@ -85,22 +85,16 @@ apply a at f x =
 primitive : Span -> String -> Value -> Value -> Value ! Exn Diagnostic
 primitive at op l r =
   case (l, r) of
-    (Value.Int a, Value.Int b) ->
-      if op == "+"
-        then Value.Int (a + b)
-        else if op == "-"
-          then Value.Int (a - b)
-          else if op == "*"
-            then Value.Int (a * b)
-            else if op == "/"
-              then (if b == 0 then throw (errorAt at "division by zero") else Value.Int (a / b))
-              else if op == "=="
-                then Value.Bool (a == b)
-                else if op == "<"
-                  then Value.Bool (a < b)
-                  else if op == ">"
-                    then Value.Bool (a > b)
-                    else if op == "<=" then Value.Bool (a <= b) else Value.Bool (a >= b)
+    (Value.Int a, Value.Int b)
+      | op == "+" -> Value.Int (a + b)
+      | op == "-" -> Value.Int (a - b)
+      | op == "*" -> Value.Int (a * b)
+      | op == "/" -> if b == 0 then throw (errorAt at "division by zero") else Value.Int (a / b)
+      | op == "==" -> Value.Bool (a == b)
+      | op == "<" -> Value.Bool (a < b)
+      | op == ">" -> Value.Bool (a > b)
+      | op == "<=" -> Value.Bool (a <= b)
+      | otherwise -> Value.Bool (a >= b)
     _ -> throw (errorAt at "`${op}` wants numbers")
 
 -- What a program evaluates to, or what went wrong running it, where.

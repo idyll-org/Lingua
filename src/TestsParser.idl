@@ -43,7 +43,7 @@ aNodeClosedCanBeWrappedInAnother u =
 @test
 whatIsMissingIsSaidAndNothingIsTaken : () -> () ! Test
 whatIsMissingIsSaidAndNothingIsTaken u =
-  assertEq (said #["+"; ] (\(k : String) -> "`${k}`") (\(v : ()) -> expect "num")) (vec #[
+  assertEq (said #["+";] (\(k : String) -> "`${k}`") (\(v : ()) -> expect "num")) (vec #[
     Error "expected `num`"
   ]) "an error, and the `+` still there"
 
@@ -56,7 +56,7 @@ spin n
 @test
 aLoopThatStopsMovingIsStopped : () -> () ! Test
 aLoopThatStopsMovingIsStopped u =
-  assertEq (V.last (said #["x"; ] (\(k : String) -> k) (\(v : ()) ->
+  assertEq (V.last (said #["x";] (\(k : String) -> k) (\(v : ()) ->
     spin 0))) (Just (Error "the parser is stuck here")) "stuck, said, and over"
 
 @terminating
@@ -71,7 +71,7 @@ spinNodes n
 @test
 openingAndClosingOnTheSpotIsStuckToo : () -> () ! Test
 openingAndClosingOnTheSpotIsStuckToo u =
-  assertEq (V.last (said #["x"; ] (\(k : String) -> k) (\(v : ()) ->
+  assertEq (V.last (said #["x";] (\(k : String) -> k) (\(v : ()) ->
     spinNodes 0))) (Just (Error "the parser is stuck here")) "no deeper, and no further"
 
 @terminating
@@ -98,5 +98,5 @@ isStuck _ = False
 @test
 unwindingDeepNestingAtTheEndIsNotStuck : () -> () ! Test
 unwindingDeepNestingAtTheEndIsNotStuck u =
-  assertEq (V.any isStuck (said #["x"; ] (\(k : String) -> k) (\(v : ()) ->
+  assertEq (V.any isStuck (said #["x";] (\(k : String) -> k) (\(v : ()) ->
     down 1000))) False "a thousand levels, each looking ten times"

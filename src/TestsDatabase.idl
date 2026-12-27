@@ -7,11 +7,12 @@ use Std.String as S
 use Std.Collections.Vector as V
 use Std.Collections.List as L
 use Std.Macro as M
-use Std.Macro.Ran.*
-use Std.Macro.Loc.*
+use Macro.Ran.*
+use Macro.Loc.*
 use Lingua.Internal.Database (generate, database)
 use Lingua.Internal.Decl (readTokens)
 use Lingua.Internal.Emit (toMacro)
+use Std.Macro as Macro
 
 sample : String
 sample =

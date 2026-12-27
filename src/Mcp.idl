@@ -3,8 +3,6 @@
 
 -- A `String` and a `Json` are answers already; another type is one by an
 -- instance of this.
-@pub
-use Lingua.Internal.Mcp (Answer)
+@pub use Lingua.Internal.Mcp (Answer)
 
-@pub
-use Lingua.Internal.Mcp (told)
+@pub use Lingua.Internal.Mcp (told)

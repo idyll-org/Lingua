@@ -67,9 +67,7 @@ lineOf starts offset =
 
 -- How many UTF-16 code units `s` is: what the protocol counts a column in.
 units : String -> Int
-units s =
-  Std.Collections.List.foldl (\(n : Int) (c : Char) ->
-    n + (if C.code c >= 65536 then 2 else 1)) 0 (S.chars s)
+units s = foldl (\(n : Int) (c : Char) -> n + (if C.code c >= 65536 then 2 else 1)) 0 (S.chars s)
 
 clamp : String -> Int -> Int
 clamp t offset = t |> S.byteLength |> min offset |> max 0
@@ -90,7 +88,7 @@ offsetOf t starts line col =
       st = min len (V.getOr len starts line)
       stop = V.getOr len starts (line + 1)
       walked =
-        Std.Collections.List.foldl (\(acc : (Int, Int)) (c : Char) ->
+        foldl (\(acc : (Int, Int)) (c : Char) ->
           walkStep col acc c) (0, 0) (S.chars (S.slice t st stop))
   in st + snd walked
 
@@ -422,11 +420,11 @@ tokenClass name t
   | S.contains "Comment" name = Just (classOf "comment")
   | S.contains "Ident" name or S.contains "Name" name = Just (classOf "variable")
   | S.contains "String" name or S.contains "Str" name = Just (classOf "string")
-  | S.contains "Number" name or S.contains "Int" name or S.contains "Float" name or Std.Collections.List.all (\(c
+  | S.contains "Number" name or S.contains "Int" name or S.contains "Float" name or all (\(c
      : Char) ->
     C.isDigit c) cs =
     Just (classOf "number")
-  | Std.Collections.List.all (\(c : Char) -> C.isAlpha c or c == '_') cs = Just (classOf "keyword")
+  | all (\(c : Char) -> C.isAlpha c or c == '_') cs = Just (classOf "keyword")
   | otherwise = Just (classOf "operator")
   where
     cs = S.chars t
@@ -814,6 +812,7 @@ notify method params =
 data Stage = Starting | Serving | Ending
 
 use Stage.*
+use Std.Collections.List (all, foldl)
 
 -- What a request is answered with when the server is in no state to answer
 -- it.

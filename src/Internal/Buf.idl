@@ -20,12 +20,12 @@ data Buf a = Buf (Array a)
 -- An empty buffer.
 @pub
 buffer : {a : Type} -> Buf a
-buffer = Buf #[; ]
+buffer = Buf #[;]
 
 -- An empty buffer that will come to hold about `slots`.
 @pub
 bufferFor : {a : Type} -> Int -> Buf a
-bufferFor slots = Buf #[; ]
+bufferFor slots = Buf #[;]
 
 -- How many slots have been pushed.
 @pub

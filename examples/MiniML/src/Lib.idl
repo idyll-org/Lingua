@@ -34,29 +34,21 @@
 --
 -- `Units` and `Blocks` are not re-exported here: Blocks' `Token` is its own.
 
-@pub
-use MiniLanguage.Tokens
+@pub use MiniLanguage.Tokens
 
-@pub
-use MiniLanguage.Syntax
+@pub use MiniLanguage.Syntax
 
-@pub
-use MiniLanguage.Names
+@pub use MiniLanguage.Names
 
-@pub
-use MiniLanguage.Desugar
+@pub use MiniLanguage.Desugar
 
-@pub
-use MiniLanguage.Types
+@pub use MiniLanguage.Types
 
-@pub
-use MiniLanguage.Typing
+@pub use MiniLanguage.Typing
 
-@pub
-use MiniLanguage.Eval
+@pub use MiniLanguage.Eval
 
-@pub
-use MiniLanguage.Work
+@pub use MiniLanguage.Work
 
 -- --- the command line --------------------------------------------------------
 --

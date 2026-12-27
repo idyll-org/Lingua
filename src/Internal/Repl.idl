@@ -1308,6 +1308,9 @@ findCommand name commands =
 
 -- A line that starts with `:`: a pane it opens, the language's command, or
 -- the prompt's own.
+-- Its `if` chain sits in a `case` branch with a comment inside it, where
+-- guards would need a helper of their own.
+@allow("guards")
 @terminating
 commanded
    : {d : Type}

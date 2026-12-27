@@ -65,14 +65,13 @@ toyOutput t = (t, "")
 -- with a breakpoint other than the one it began on, and ends after the last.
 @terminating
 toyRun : Toy -> Int -> (Toy, Maybe Stop)
-toyRun t budget =
-  if budget <= 0
-    then (t, Nothing)
-    else if t.tLimit > 0 and t.tAt >= t.tLimit
-      then (t, Just (Stop.Exited "done"))
-      else (let next = { t | tAt = t.tAt + 1 }
-            in if t.tMode != Mode.Continue
-              then (next, Just Stop.Step)
-              else if V.any (\(s : Int) -> s == next.tAt) t.tStops
-                then (next, Just Stop.Breakpoint)
-                else toyRun next (budget - 1))
+toyRun t budget
+  | budget <= 0 = (t, Nothing)
+  | t.tLimit > 0 and t.tAt >= t.tLimit = (t, Just (Stop.Exited "done"))
+  | otherwise =
+    let next = { t | tAt = t.tAt + 1 }
+    in if t.tMode != Mode.Continue
+      then (next, Just Stop.Step)
+      else if V.any (\(s : Int) -> s == next.tAt) t.tStops
+        then (next, Just Stop.Breakpoint)
+        else toyRun next (budget - 1)

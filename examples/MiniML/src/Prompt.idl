@@ -119,10 +119,10 @@ scratchCommands =
     ("drop", "", "leave, with nothing", dropAll)
   ]
 
-keepLast : SessionDb -> (rest : [] String) -> Reply ! ScratchEffects
+keepLast : SessionDb -> String -> Reply ! ScratchEffects
 keepLast db rest = Reply.Back (answered "" (\(u : ()) -> sessionSource db keptFile))
 
-dropAll : (db : [] SessionDb) -> (rest : [] String) -> Reply ! ScratchEffects
+dropAll : SessionDb -> String -> Reply ! ScratchEffects
 dropAll db rest = Reply.Leave ""
 
 -- MiniML's own lines at the prompt: `:type`, what an expression is without
@@ -143,10 +143,10 @@ typeOfEntry db rest =
     Ok (Err ds) -> Reply.Said (renderAll "input.ml" rest ds)
     Err e -> Reply.Said "miniml: a query could not be answered"
 
-tryOne : (db : [] SessionDb) -> (rest : [] String) -> Reply ! PromptEffects
+tryOne : SessionDb -> String -> Reply ! PromptEffects
 tryOne db rest = Reply.Entry "let double = fun x -> x + x in double 21"
 
-scratchOne : (db : [] SessionDb) -> (rest : [] String) -> Reply ! PromptEffects
+scratchOne : SessionDb -> String -> Reply ! PromptEffects
 scratchOne db rest = Reply.Mode "scratch" rest
 
 -- --- tests: the prompt, given keys -------------------------------------------
