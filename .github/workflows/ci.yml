@@ -43,8 +43,10 @@ jobs:
         if: matrix.runtime == 'glade'
         run: idyll fmt --check .
 
+      # A lint warning fails CI as an unformatted file does; `idyll lint --fix` makes the safe fixes
       - name: Lint
-        run: idyll lint --deny pipe .
+        if: matrix.runtime == 'glade'
+        run: idyll lint --deny warnings .
 
       # What a compiler imports is `Lingua` and the modules beside it: an
       # example that has to reach further is something the macros should write.

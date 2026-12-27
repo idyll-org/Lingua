@@ -95,10 +95,10 @@ columnOf input at =
 closeTo : Vector Token -> Vector (Int, Bool) -> Int -> (Vector Token, Vector (Int, Bool))
 closeTo out stack col =
   case V.last stack of
-    Just (c, _) ->
-      if c > col
-        then closeTo (V.pushBack out Token.Close) (V.take stack (V.len stack - 1)) col
-        else if c == col then (V.pushBack out Token.Semi, stack) else (out, stack)
+    Just (c, _)
+      | c > col -> closeTo (V.pushBack out Token.Close) (V.take stack (V.len stack - 1)) col
+      | c == col -> (V.pushBack out Token.Semi, stack)
+      | otherwise -> (out, stack)
     Nothing -> (out, stack)
 
 kindAt : Vector (Token, Int, Int) -> Int -> Token
@@ -184,17 +184,17 @@ closing t from opened =
     _ -> opened
 
 layStep : String -> Laying -> (Token, Int, Int) -> Laying
-layStep input (Laying out stack afterLet lineStart) (t, from, to) =
-  if t == Token.Comment
-    then Laying (V.pushBack out (t, from, to)) stack afterLet lineStart
-    else if t == Token.Space
-      then Laying
-        (V.pushBack out (t, from, to))
-        stack
-        afterLet
-        (lineStart or S.contains "\n" (S.slice input from to))
-      else (let closed = closing t from (opening input out stack afterLet lineStart from)
-            in Laying (V.pushBack (fst closed) (t, from, to)) (snd closed) (t == Token.Let) False)
+layStep input (Laying out stack afterLet lineStart) (t, from, to)
+  | t == Token.Comment = Laying (V.pushBack out (t, from, to)) stack afterLet lineStart
+  | t == Token.Space =
+    Laying
+      (V.pushBack out (t, from, to))
+      stack
+      afterLet
+      (lineStart or S.contains "\n" (S.slice input from to))
+  | otherwise =
+    let closed = closing t from (opening input out stack afterLet lineStart from)
+    in Laying (V.pushBack (fst closed) (t, from, to)) (snd closed) (t == Token.Let) False
 
 -- The tokens laid out.
 @pub

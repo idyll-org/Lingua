@@ -194,17 +194,17 @@ tyDatum (Ty.Prim s) = ctor "Prim" (V.singleton (toDatum s))
 
 @terminating
 tyOf : Datum -> Result String Ty
-tyOf (Datum.Tag "Sort" ds) = Std.Result.map (\(s : String) -> Ty.Sort s) (fieldAt ds 0)
+tyOf (Datum.Tag "Sort" ds) = map (\(s : String) -> Ty.Sort s) (fieldAt ds 0)
 tyOf (Datum.Tag "Many" ds) = tyIn ds (\(t : Ty) -> Ty.Many t)
 tyOf (Datum.Tag "Opt" ds) = tyIn ds (\(t : Ty) -> Ty.Opt t)
-tyOf (Datum.Tag "Prim" ds) = Std.Result.map (\(s : String) -> Ty.Prim s) (fieldAt ds 0)
+tyOf (Datum.Tag "Prim" ds) = map (\(s : String) -> Ty.Prim s) (fieldAt ds 0)
 tyOf _ = Err "not a `Ty`"
 
 @terminating
 tyIn : Vector Datum -> (Ty -> Ty) -> Result String Ty
 tyIn ds f =
   case V.get ds 0 of
-    Just d -> Std.Result.map f (tyOf d)
+    Just d -> map f (tyOf d)
     Nothing -> Err "not a `Ty`"
 
 instance Reflect Field where
@@ -354,6 +354,7 @@ use LangTables.*
 data LangWriting = LangWriting (Buf Int) (Buf Int) (Buf Int) (Buf Int) (Buf Int)
 
 use LangWriting.*
+use Std.Result (map)
 
 -- Empty rows, to write a program into.
 @pub

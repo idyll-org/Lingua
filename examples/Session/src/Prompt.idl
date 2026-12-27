@@ -88,10 +88,10 @@ scratchCommands =
     ("drop", "", "leave, with nothing", dropAll)
   ]
 
-keepLast : SessionDb -> (rest : [] String) -> Reply ! ScratchEffects
+keepLast : SessionDb -> String -> Reply ! ScratchEffects
 keepLast db rest = Reply.Back (answered "" (\(u : ()) -> sessionSource db keptFile))
 
-dropAll : (db : [] SessionDb) -> (rest : [] String) -> Reply ! ScratchEffects
+dropAll : SessionDb -> String -> Reply ! ScratchEffects
 dropAll db rest = Reply.Leave ""
 
 -- The session's own lines at the prompt: `:size`, how many bytes a text has
@@ -109,10 +109,10 @@ sizeOfEntry db rest =
   let u = setSessionSource db 0 rest
   in Reply.Said "${rest} : ${answered "no text" (\(v : ()) -> showInt (sessionSize db 0))}"
 
-tryOne : (db : [] SessionDb) -> (rest : [] String) -> Reply ! PromptEffects
+tryOne : SessionDb -> String -> Reply ! PromptEffects
 tryOne db rest = Reply.Entry "hello, world"
 
-scratchOne : (db : [] SessionDb) -> (rest : [] String) -> Reply ! PromptEffects
+scratchOne : SessionDb -> String -> Reply ! PromptEffects
 scratchOne db rest = Reply.Mode "scratch" rest
 
 -- --- tests: the prompt, given keys -------------------------------------------

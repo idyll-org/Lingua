@@ -154,10 +154,10 @@ adjust at id level t =
   case repr t of
     MType.Var r ->
       (case cellAt r of
-        Unbound l ->
-          if r == id
-            then throw (errorAt at "occurs check: a type would contain itself")
-            else if l > level then setCell (r, Unbound level) else ()
+        Unbound l
+          | r == id -> throw (errorAt at "occurs check: a type would contain itself")
+          | l > level -> setCell (r, Unbound level)
+          | otherwise -> ()
         Bound _ -> ())
     MType.Fun a b -> let _ = adjust at id level a in adjust at id level b
     _ -> ()

@@ -173,8 +173,11 @@ lookup env name =
 
 @pub
 apply : String -> Int -> Int -> Int
-apply op a b =
-  if op == "+" then a + b else if op == "-" then a - b else if op == "*" then a * b else a / b
+apply op a b
+  | op == "+" = a + b
+  | op == "-" = a - b
+  | op == "*" = a * b
+  | otherwise = a / b
 
 @pub
 bindingsOf : CoreProgram -> Vector (String, Int)

@@ -16,8 +16,8 @@
 
 use Std.Macro (TokenTree, Expand, Loc, Datum, Reflect, defineAs, lookupAs)
 use Std.Macro as M
-use Std.Macro.TokenTree.*
-use Std.Macro.Loc.*
+use Macro.TokenTree.*
+use Macro.Loc.*
 use Std.Collections.List as L
 use Std.Collections.Vector as V
 use Std.Collections.Vector (Vector)
@@ -27,6 +27,7 @@ use Lingua.Data as D
 use Lingua.Internal.Lang (Lang, langName)
 use Lingua.Internal.Gen as Gen
 use Lingua.Internal.Pass as Pass
+use Std.Macro as Macro
 
 -- --- the macros -----------------------------------------------------------------
 

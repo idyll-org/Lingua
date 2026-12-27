@@ -75,24 +75,22 @@ tyDatum t =
 tyOfDatum : Datum -> Result String Ty
 tyOfDatum d =
   case d of
-    Datum.Tag t xs ->
-      if t == "Int"
-        then Ok Ty.Int
-        else if t == "Bool"
-          then Ok Ty.Bool
-          else if t == "Var"
-            then (case V.get xs 0 of
-              Just (Datum.Int n) -> Ok (Ty.Var n)
-              _ -> Err "a variable's number")
-            else if t == "Fun"
-              then (case (V.get xs 0, V.get xs 1) of
-                (Just a, Just b) ->
-                  (case (tyOfDatum a, tyOfDatum b) of
-                    (Ok x, Ok y) -> Ok (Ty.Fun x y)
-                    (Err e, _) -> Err e
-                    (_, Err e) -> Err e)
-                _ -> Err "a function's two sides")
-              else Err ("`" ++ t ++ "` is not a type")
+    Datum.Tag t xs
+      | t == "Int" -> Ok Ty.Int
+      | t == "Bool" -> Ok Ty.Bool
+      | t == "Var" ->
+        case V.get xs 0 of
+          Just (Datum.Int n) -> Ok (Ty.Var n)
+          _ -> Err "a variable's number"
+      | t == "Fun" ->
+        case (V.get xs 0, V.get xs 1) of
+          (Just a, Just b) ->
+            (case (tyOfDatum a, tyOfDatum b) of
+              (Ok x, Ok y) -> Ok (Ty.Fun x y)
+              (Err e, _) -> Err e
+              (_, Err e) -> Err e)
+          _ -> Err "a function's two sides"
+      | otherwise -> Err ("`" ++ t ++ "` is not a type")
     _ -> Err "not a type"
 
 @pub
