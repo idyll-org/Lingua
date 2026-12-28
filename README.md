@@ -142,3 +142,7 @@ and [Build](examples/Build) a small one of each macro.
 idyll build
 idyll test
 ```
+
+## Licence
+
+BSD 3-Clause: see [LICENSE](LICENSE).
