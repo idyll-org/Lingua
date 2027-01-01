@@ -708,11 +708,11 @@ aLineNoCommandTakesIsTheLanguagesWhereItSaysSo u =
 keptIn
    : {a : Type}
   -> (() -> a ! {Fs | e})
-  -> ((saved : [1] List String)
+  -> (saved : [1] List String)
   -> (seen : [1] List String)
-  -> (a, List String, List String) ! e) ! e
-keptIn body =
-  handle body () with
+  -> (a, List String, List String) ! e
+keptIn body saved seen =
+  ((handle body () with
     return x -> \(saved : List String) (seen : List String) -> (x, saved, seen)
     readToString p k ->
       \(saved : List String) (seen : List String) -> k (Err "none") saved (p :: seen)
@@ -734,7 +734,11 @@ keptIn body =
     exists p k -> \(saved : List String) (seen : List String) -> k False saved (p :: seen)
     isFile p k -> \(saved : List String) (seen : List String) -> k False saved (p :: seen)
     isDir p k -> \(saved : List String) (seen : List String) -> k False saved (p :: seen)
-    metadata p k -> \(saved : List String) (seen : List String) -> k (Err "none") saved (p :: seen)
+    metadata p k -> \(saved : List String) (seen : List String) -> k (Err "none") saved (p :: seen))
+     : (saved : [1] List String)
+    -> (seen : [1] List String)
+    -> (a, List String, List String) ! e)
+    saved seen
 
 -- Bytes written, kept among the paths as that they were.
 bytesSeen : (bs : [1] Array UInt8) -> String
