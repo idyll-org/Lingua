@@ -42,8 +42,8 @@ tree = "aa16434781f4abb40465fa030e308814280b73c7"
 [[package]]
 name = "Scythe"
 source = "git+https://github.com/idyll-org/Scythe?branch=main"
-rev = "d9ea5ae24ec4c0656eb598315f45cd37eaec06bb"
-tree = "fd0b8e081f2cad86c322d261a95df486d26e7fcc"
+rev = "b8d7fb6def2f76592417fe309b700d8ca0b448d7"
+tree = "1fcc2e04ca7b3ffe88da73a9e3695b18e8530806"
 
 [[package]]
 name = "UnicodeWidth"
