@@ -55,13 +55,14 @@ effect Cells where
   setCell : (Int, TyVar) -> ()
   newCell : TyVar -> Int
 
-celledFrom : {a : Type} -> (() -> a ! {Cells | e}) -> (Vector TyVar -> a ! e) ! e
-celledFrom body =
-  handle body () with
+celledFrom : {a : Type} -> (() -> a ! {Cells | e}) -> Vector TyVar -> a ! e
+celledFrom body start =
+  ((handle body () with
     return x -> \(cs : Vector TyVar) -> x
     cellAt i k -> \(cs : Vector TyVar) -> k (V.getOr (Unbound 0) cs i) cs
     setCell p k -> \(cs : Vector TyVar) -> k () (V.set cs (fst p) (snd p))
-    newCell v k -> \(cs : Vector TyVar) -> k (V.len cs) (V.pushBack cs v)
+    newCell v k -> \(cs : Vector TyVar) -> k (V.len cs) (V.pushBack cs v)) : Vector TyVar -> a ! e)
+    start
 
 celled : {a : Type} -> (() -> a ! {Cells | e}) -> a ! e
 celled body = celledFrom body V.empty
