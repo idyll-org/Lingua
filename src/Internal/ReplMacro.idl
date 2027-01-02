@@ -52,6 +52,7 @@
 -- E }`. A database with a language server whose tree it colours (`lsp!`,
 -- anywhere in the package) is coloured by the server's tokens.
 
+use Std.Char as C
 use Std.Collections.Vector as V
 use Std.Collections.Vector (Vector)
 use Std.Collections.List as L
@@ -255,7 +256,7 @@ escaped c
   | c == '"' = "\\\""
   | c == '\\' = "\\\\"
   | c == '$' = "\\$"
-  | otherwise = charString c
+  | otherwise = C.toString c
 
 -- What feature `k` was given, if it was.
 given : Vector ReplFeature -> String -> Maybe String
