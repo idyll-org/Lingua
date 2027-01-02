@@ -6,44 +6,44 @@ version = 1
 [[package]]
 name = "Anstyle"
 source = "git+https://github.com/idyll-org/Bloom?branch=main"
-rev = "6fb82030359db0a0ff4ca07507cc33d4115b94e4"
-tree = "8fac07c2e68531759ca9a8c28892548010c75281"
+rev = "ebdd9905119ddc90f47640eb716e32992dab349a"
+tree = "6f8de69afd53baa61397d77d71f8b0480938933b"
 
 [[package]]
 name = "Doodle"
 source = "git+https://github.com/idyll-org/Doodle?branch=main"
-rev = "657f50d2d78279c78daa341d03dc4ff35d18418e"
-tree = "00e273e85365dd1823565a9b7978e0d48e2020d0"
+rev = "4d21fd15c71d94eae8f4d77fd5a60ed0fbd221dd"
+tree = "f19ba5abed44b893e416f07321cf04ecfa286c32"
 
 [[package]]
 name = "Fuzzy"
 source = "git+https://github.com/idyll-org/Fuzzy?branch=main"
-rev = "23c348848f7965bf0a3e138661a18e01c58ec1e0"
-tree = "19f0237b07ba457d5abd091f23506adf75e86594"
+rev = "a03e1243be8dece1786c93188c10b97e42a25c34"
+tree = "de7df4f0c8cb50475d7de199b5fdfbac71c8ca85"
 
 [[package]]
 name = "LineEditor"
 source = "git+https://github.com/idyll-org/LineEditor?branch=main"
-rev = "f919a36ffcba6bfe576c14b2cf98884cd1d29fd7"
-tree = "3c28bc050fd890d95b5845b9b4819b279215f021"
+rev = "32dcd6fd2af2bcabc4d7635c101f6ca63a613583"
+tree = "e542125fce515a7a12158731c173f3585e77d4ff"
 
 [[package]]
 name = "Nettle"
 source = "git+https://github.com/idyll-org/Nettle?branch=main"
-rev = "272da4f307eb79c8d2bb234c7b4d06663850593d"
-tree = "b9c1adc55a871b6b2939015d8694363f27f58487"
+rev = "0420228af5b5232fe90e09515d7223cc4123d0e1"
+tree = "b3e089932d3535fca41ada3b4caa5a8b0d23a4a1"
 
 [[package]]
 name = "Pretty"
 source = "git+https://github.com/idyll-org/Pretty?branch=main"
-rev = "465734a4e5686ec168944f36a40f077e914af177"
-tree = "d3d1b64c4fdca528602440044564922b9c621792"
+rev = "0e12a9f55c1ab0adcbd2a4b1df2d8f3542d9a767"
+tree = "e77d771d457ba7de55a1dbd4525ea81b388888b8"
 
 [[package]]
 name = "Scythe"
 source = "git+https://github.com/idyll-org/Scythe?branch=main"
-rev = "175d53967d67ea020cf9efa570aaff4d6edad8a1"
-tree = "f4388e9f6305942dbcce6971ebbc496e6ab69ec3"
+rev = "4caed5df6de642910885d495ba408c3c33db7422"
+tree = "21a5ce857fe1f77b5bc7acb541f505c07cb4663b"
 
 [[package]]
 name = "UnicodeWidth"

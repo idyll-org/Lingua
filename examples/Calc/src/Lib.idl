@@ -21,7 +21,7 @@ use Std.Tuple (fst, snd)
 use Std.Test (assertEq)
 use Std.Bool (not)
 use Std.Maybe as M
-use Std.State (runState)
+use Std.State as State
 use Lingua.Span.Span.*
 use Lingua.Query (QueryError)
 use Std.Exn (toResult)
@@ -32,7 +32,7 @@ drawn : String -> String
 drawn input = input |> parseCalc |> fst |> drawCalc
 
 main : () -> () ! Eff
-main u = let input = "let rate = 2 * (x + 40); // how much\nf(rate, 1);\n" in putStrLn (drawn input)
+main u = let input = "let rate = 2 * (x + 40); // how much\nf(rate, 1);\n" in println (drawn input)
 
 vec : {a : Type} -> List a -> Vector a
 vec xs = V.fromList xs
@@ -288,7 +288,7 @@ aPassMayPerformEffects : () -> () ! Test
 aPassMayPerformEffects u =
   case surfaceFromCalc (fst (parseCalc "let x = 1 + 2 * 3;")) of
     Just s ->
-      case runState 0 (\(u2 : ()) -> lowerCounting s) of (_, n) -> assertEq n 2 "two operators"
+      case State.run 0 (\(u2 : ()) -> lowerCounting s) of (_, n) -> assertEq n 2 "two operators"
     Nothing -> assertEq 0 1 "a program"
 
 @test
