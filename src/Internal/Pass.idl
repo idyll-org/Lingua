@@ -36,6 +36,7 @@
 -- A node is written in the effect `CoreWriting` (the tables so far), which a
 -- pass runs.
 
+use Std.Collections.Array as Array
 use Std.Collections.Vector as V
 use Std.Collections.Vector (Vector)
 use Std.String as S
@@ -436,7 +437,8 @@ decode l (Ty.Sort _) raw = raw
 decode l (Ty.Prim n) raw
   | n == "Int" = raw
   | n == "Bool" = "(${raw} != 0)"
-  | otherwise = "(arrayGetOr ${defaultOf n} (lingua_${langName l}_c${columnOf l n} a) ${raw})"
+  | otherwise =
+    "(Std.Collections.Array.getOr ${defaultOf n} (lingua_${langName l}_c${columnOf l n} a) ${raw})"
 decode l (Ty.Many x) raw
   | isWordTy x = "(LinguaL.listFrom (lingua_${langName l}_t a) ${raw})"
   | otherwise =

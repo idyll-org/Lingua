@@ -44,6 +44,7 @@
 -- A setting's function and an option's default are the caller's own tokens
 -- where they were written, so an error in one is said there.
 
+use Std.Char as C
 use Std.Collections.Vector as V
 use Std.Collections.Vector (Vector)
 use Std.Collections.List as L
@@ -528,7 +529,7 @@ escapedChar : Char -> String
 escapedChar c
   | c == '"' = "\\\""
   | c == '\\' = "\\\\"
-  | otherwise = charString c
+  | otherwise = C.toString c
 
 -- A value as it was written: a choice's name by its type, or the caller's
 -- own tokens (`hole`).

@@ -25,6 +25,7 @@
 -- given when it is called; and `indentStyle : Green Mini -> String`, what the
 -- line after an unfinished entry opens with.
 
+use Std.Char as C
 use Std.Collections.Vector as V
 use Std.Collections.Vector (Vector)
 use Std.Collections.List as L
@@ -329,7 +330,7 @@ escapeByte c
   | c == '"' = "\\\""
   | c == '\\' = "\\\\"
   | c == '$' = "\\$"
-  | otherwise = charString c
+  | otherwise = C.toString c
 
 -- A kind as its `Display` writes it: `syntax!` keeps a token's kind as its
 -- constructor (`TokenWhitespace`) and displays it by the token's name.

@@ -1,5 +1,6 @@
 -- The original's tests of `Lingua.Internal.Buf` and `Lingua.Internal.Green`.
 
+use Std.Collections.Array as Array
 use Std.Test (assertEq)
 use Std.Collections.Vector as V
 use Std.Collections.Vector (Vector)
@@ -23,14 +24,14 @@ aBufferGrowsPastItsFirstArray u =
   let b = B.put (fill B.buffer 0) 3 7
       xs = B.freeze b
   in assertEq
-    (B.len b, B.at 0 b 199, arrayLen xs, arrayGetOr 0 xs 3, arrayGetOr 0 xs 4)
+    (B.len b, B.at 0 b 199, Array.length xs, Array.getOr 0 xs 3, Array.getOr 0 xs 4)
     (200, 398, 200, 7, 8)
     "every push kept, in order"
 
 @test
 anEmptyBufferFreezesEmpty : () -> () ! Test
 anEmptyBufferFreezesEmpty u =
-  assertEq (arrayLen (B.freeze (B.buffer : Buf Int))) 0 "nothing pushed, nothing there"
+  assertEq (Array.length (B.freeze (B.buffer : Buf Int))) 0 "nothing pushed, nothing there"
 
 @test
 theSlotsUnderANodeAreFoundByKind : () -> () ! Test
@@ -85,7 +86,7 @@ aPlacedNodeStandsWhereItsTokensDo u =
 onlyTokens : Array Int -> Array Int -> Array Int
 onlyTokens zs xs =
   V.toArray (V.map (\(j : Int) ->
-    if arrayGetOr 0 zs j == 0 then arrayGetOr 0 xs j else 0 - 1) (V.range 0 (arrayLen xs)))
+    if Array.getOr 0 zs j == 0 then Array.getOr 0 xs j else 0 - 1) (V.range 0 (Array.length xs)))
 
 @test
 everyNodesOriginIsSettledFromItsTokens : () -> () ! Test

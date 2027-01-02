@@ -12,41 +12,41 @@ tree = "6f8de69afd53baa61397d77d71f8b0480938933b"
 [[package]]
 name = "Doodle"
 source = "git+https://github.com/idyll-org/Doodle?branch=main"
-rev = "4d21fd15c71d94eae8f4d77fd5a60ed0fbd221dd"
-tree = "f19ba5abed44b893e416f07321cf04ecfa286c32"
+rev = "a56b5f103c620ea8d5af1179ecb95886965122b6"
+tree = "c4a941321651e192910b76cfc8d0bf6bf473071f"
 
 [[package]]
 name = "Fuzzy"
 source = "git+https://github.com/idyll-org/Fuzzy?branch=main"
-rev = "a03e1243be8dece1786c93188c10b97e42a25c34"
-tree = "de7df4f0c8cb50475d7de199b5fdfbac71c8ca85"
+rev = "08bd062be20128cf3fc97ac1c493f5d70e032c1a"
+tree = "1794ac85c079a99287ca3f2f3b3a33f539944299"
 
 [[package]]
 name = "LineEditor"
 source = "git+https://github.com/idyll-org/LineEditor?branch=main"
-rev = "32dcd6fd2af2bcabc4d7635c101f6ca63a613583"
-tree = "e542125fce515a7a12158731c173f3585e77d4ff"
+rev = "fa0c9a4f7b5024c7b40a1a1ede719665b30e4a5b"
+tree = "8872b1b0805393fbffe1760b178646b38e93c780"
 
 [[package]]
 name = "Nettle"
 source = "git+https://github.com/idyll-org/Nettle?branch=main"
-rev = "0420228af5b5232fe90e09515d7223cc4123d0e1"
-tree = "b3e089932d3535fca41ada3b4caa5a8b0d23a4a1"
+rev = "64125a693b3f2974193687af63e8420814bf9c14"
+tree = "bdfee05be95553919bfa45df2ee7ee8f11d32392"
 
 [[package]]
 name = "Pretty"
 source = "git+https://github.com/idyll-org/Pretty?branch=main"
-rev = "0e12a9f55c1ab0adcbd2a4b1df2d8f3542d9a767"
-tree = "e77d771d457ba7de55a1dbd4525ea81b388888b8"
+rev = "0ae91174d95d75ceda1eeb553355ab172bd2ffc3"
+tree = "aa16434781f4abb40465fa030e308814280b73c7"
 
 [[package]]
 name = "Scythe"
 source = "git+https://github.com/idyll-org/Scythe?branch=main"
-rev = "4caed5df6de642910885d495ba408c3c33db7422"
-tree = "21a5ce857fe1f77b5bc7acb541f505c07cb4663b"
+rev = "d9ea5ae24ec4c0656eb598315f45cd37eaec06bb"
+tree = "fd0b8e081f2cad86c322d261a95df486d26e7fcc"
 
 [[package]]
 name = "UnicodeWidth"
 source = "git+https://github.com/idyll-org/UnicodeWidth?branch=main"
-rev = "6b04372b1ef331d92f87798b806895e34245e950"
-tree = "3a23eec84213481fddd28a8949d5168c44ad8f32"
+rev = "80aa6dffdb109874fe958bea3341585ed2ae8094"
+tree = "aa329e974b8c8fbcd13ede6cd1538b8306e07523"
